@@ -205,7 +205,8 @@ def compose(mark_svg: str, mark_ink: ViewBox, word: ShapedWord, fill: str, gap: 
     """Return the wordmark SVG: the mark unchanged, then the word to its right.
 
     The word sits on the mark's baseline at y = 0, starts ``gap`` units after the mark's ink,
-    and the right margin repeats the mark's left margin.
+    and the right margin repeats the mark's left margin. The box keeps the mark's height unless
+    the word reaches beyond it.
     """
     mark_box = read_viewbox(mark_svg)
     scale = BOWL_HEIGHT / word.x_height
@@ -215,7 +216,12 @@ def compose(mark_svg: str, mark_ink: ViewBox, word: ShapedWord, fill: str, gap: 
         _draw(segment, pen)
     margin = mark_ink.x - mark_box.x
     right = word_left + (word.ink[1] - word.ink[0]) * scale + margin
-    box = ViewBox(mark_box.x, mark_box.y, right - mark_box.x, mark_box.height)
+    # Control points bound a glyph from outside, so the box never clips a word taller or
+    # deeper than the mark.
+    heights = [y for _, points in word.segments for _, y in points]
+    top = min(mark_box.y, -max(heights, default=0) * scale - margin)
+    bottom = max(mark_box.y + mark_box.height, -min(heights, default=0) * scale + margin)
+    box = ViewBox(mark_box.x, top, right - mark_box.x, bottom - top)
     root = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}" role="img" '
         f'aria-label="{WORD}"><title>{WORD}</title>'
