@@ -47,10 +47,11 @@ class UndoService:
         """Put the text produced by ``fix`` on the clipboard."""
         self._clipboard.write_text(fix.fixed)
 
-    def revert(self, text: str) -> str | None:
-        """Return the original of the newest fix that produced ``text``, if any.
+    def revert(self, text: str, fixer_id: str) -> str | None:
+        """Return the original of the newest fix by ``fixer_id`` that produced ``text``, if any.
 
-        Pressing a fixer's hotkey again on its own output uses this to undo the fix in place.
+        Pressing a fixer's hotkey again on its own output uses this to undo the fix in place;
+        another fixer's hotkey applies its own fix instead.
         """
-        fix = self._history.find_by_output(text)
+        fix = self._history.find_by_output(text, fixer_id)
         return None if fix is None else fix.original

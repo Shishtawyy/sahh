@@ -36,8 +36,15 @@ def test_finds_the_newest_fix_that_produced_a_text() -> None:
     second = FixRecord("other", "b", "A", 0.7)
     history.record(first)
     history.record(second)
-    assert history.find_by_output("A") == second
-    assert history.find_by_output("missing") is None
+    assert history.find_by_output("A", "other") == second
+    assert history.find_by_output("A", "upper") == first
+    assert history.find_by_output("missing", "upper") is None
+
+
+def test_finds_only_fixes_of_the_given_fixer() -> None:
+    history = FixHistory()
+    history.record(FixRecord("upper", "a", "A", 0.9))
+    assert history.find_by_output("A", "lower") is None
 
 
 def test_clear_forgets_every_fix() -> None:

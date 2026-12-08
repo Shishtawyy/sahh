@@ -67,9 +67,12 @@ class FixHistory:
         """Return the newest entry, if any."""
         return self._records[0] if self._records else None
 
-    def find_by_output(self, text: str) -> FixRecord | None:
-        """Return the newest entry whose fixed text is ``text``, if any."""
-        return next((fix for fix in self._records if fix.fixed == text), None)
+    def find_by_output(self, text: str, fixer_id: str) -> FixRecord | None:
+        """Return the newest entry of ``fixer_id`` whose fixed text is ``text``, if any."""
+        return next(
+            (fix for fix in self._records if fix.fixed == text and fix.fixer_id == fixer_id),
+            None,
+        )
 
     def clear(self) -> None:
         """Forget every entry."""
