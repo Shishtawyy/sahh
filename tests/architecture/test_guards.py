@@ -9,6 +9,8 @@ import pytest
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2] / "src" / "lafz"
 PACK_DATA_ROOT = PACKAGE_ROOT / "packs"
+PYPROJECT = PACKAGE_ROOT.parents[1] / "pyproject.toml"
+SHARED_FIXER_PACKAGES = frozenset({"common"})
 LANGUAGE_NEUTRAL_PACKAGES = ("core", "fixers", "adapters", "cli")
 NETWORK_MODULES = frozenset(
     {
@@ -152,3 +154,24 @@ def test_platform_guard_scan_detects_sys_platform_comparisons() -> None:
 def test_annotation_scan_requires_the_future_import() -> None:
     assert _defers_annotations(ast.parse("from __future__ import annotations\n"))
     assert not _defers_annotations(ast.parse("from __future__ import division\n"))
+
+
+def _independent_fixer_modules() -> set[str]:
+    config = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    contracts = config["tool"]["importlinter"]["contracts"]
+    return {
+        module
+        for contract in contracts
+        if contract["type"] == "independence"
+        for module in contract["modules"]
+        if module.startswith("lafz.fixers.")
+    }
+
+
+def test_every_fixer_plugin_is_independent_of_the_others() -> None:
+    plugins = {
+        f"lafz.fixers.{path.parent.name}"
+        for path in (PACKAGE_ROOT / "fixers").glob("*/__init__.py")
+        if path.parent.name not in SHARED_FIXER_PACKAGES
+    }
+    assert _independent_fixer_modules() == plugins
