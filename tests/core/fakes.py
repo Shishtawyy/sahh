@@ -1,0 +1,46 @@
+"""Test doubles for fixer plugins."""
+
+from dataclasses import dataclass, field
+
+from lafz.core.detection import Detection
+from lafz.core.language_pack import LanguagePack
+from lafz.core.script import Script, TextDirection
+
+EMPTY_SCRIPT = Script(
+    script_id="Test",
+    direction=TextDirection.LTR,
+    letter_ranges=(),
+    presentation_form_ranges=(),
+    mirrored_pairs=(),
+)
+
+
+def make_pack(*capabilities: str, pack_id: str = "tt") -> LanguagePack:
+    return LanguagePack(pack_id, {"en": "Test"}, EMPTY_SCRIPT, frozenset(capabilities))
+
+
+@dataclass(frozen=True)
+class UppercaseFixer:
+    """Treats lowercase letters as the defect, with confidence equal to their share."""
+
+    fixer_id: str = "upper"
+
+    def detect(self, text: str) -> Detection:
+        letters = [char for char in text if char.isalpha()]
+        if not letters:
+            return Detection.none("no letters")
+        lowercase = sum(char.islower() for char in letters)
+        return Detection(lowercase / len(letters), f"{lowercase} lowercase letters")
+
+    def fix(self, text: str) -> str:
+        return text.upper()
+
+
+@dataclass(frozen=True)
+class UppercaseFactory:
+    fixer_id: str = "upper"
+    required_capabilities: frozenset[str] = field(default_factory=lambda: frozenset({"case"}))
+
+    def create(self, pack: LanguagePack) -> UppercaseFixer:
+        del pack
+        return UppercaseFixer(self.fixer_id)

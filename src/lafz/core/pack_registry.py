@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from lafz.core.language_pack import LanguagePack
 from lafz.core.pack_loader import load_language_pack, load_script
+from lafz.core.rejection import Rejection
 from lafz.errors import LanguagePackError, PackNotFoundError, PluginLoadError
 
 if TYPE_CHECKING:
@@ -94,14 +95,6 @@ def entry_point_pack_sources(
     return tuple(EntryPointPackSource(entry_point) for entry_point in entry_points(group=group))
 
 
-@dataclass(frozen=True, slots=True)
-class RejectedPack:
-    """Data file or source that failed to load, kept for diagnostics."""
-
-    source: str
-    reason: str
-
-
 def _data_files(root: Traversable, directory: str) -> Iterator[Traversable]:
     folder = root.joinpath(directory)
     if not folder.is_dir():
@@ -127,11 +120,11 @@ class _RegistryBuilder:
     def __init__(self) -> None:
         self.scripts: dict[str, Script] = {}
         self.packs: dict[str, LanguagePack] = {}
-        self.rejected: list[RejectedPack] = []
+        self.rejected: list[Rejection] = []
 
     def reject(self, source: str, error: LanguagePackError | PluginLoadError) -> None:
         logger.warning("Language pack data rejected: %s", error)
-        self.rejected.append(RejectedPack(source, str(error)))
+        self.rejected.append(Rejection(source, str(error)))
 
     def resolve_roots(self, sources: Sequence[PackSource]) -> list[Traversable]:
         roots: list[Traversable] = []
@@ -168,9 +161,7 @@ class _RegistryBuilder:
 class LanguagePackRegistry:
     """Immutable set of loaded language packs."""
 
-    def __init__(
-        self, packs: Sequence[LanguagePack], rejected: Sequence[RejectedPack] = ()
-    ) -> None:
+    def __init__(self, packs: Sequence[LanguagePack], rejected: Sequence[Rejection] = ()) -> None:
         self._packs = {pack.pack_id: pack for pack in packs}
         self._rejected = tuple(rejected)
 
@@ -201,7 +192,7 @@ class LanguagePackRegistry:
         return tuple(self._packs[pack_id] for pack_id in sorted(self._packs))
 
     @property
-    def rejected(self) -> tuple[RejectedPack, ...]:
+    def rejected(self) -> tuple[Rejection, ...]:
         """Data that failed to load, in discovery order."""
         return self._rejected
 

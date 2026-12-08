@@ -36,3 +36,19 @@ class PackNotFoundError(LanguagePackError, LookupError):
 
 class PluginLoadError(LafzError):
     """Raised when an entry point cannot be loaded or exposes the wrong kind of object."""
+
+
+class FixerError(LafzError):
+    """Base class for errors about fixer plugins."""
+
+
+class FixerNotFoundError(FixerError, LookupError):
+    """Raised when no registered fixer has the requested identifier."""
+
+
+class DuplicateFixerError(FixerError):
+    """Raised when two fixer factories share an identifier."""
+
+
+class CapabilityMismatchError(FixerError):
+    """Raised when a language pack lacks capabilities that a fixer requires."""
