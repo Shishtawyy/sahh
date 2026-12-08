@@ -33,6 +33,7 @@ lafz = "lafz.cli.main:main"
 
 [project.entry-points."lafz.fixers"]
 baked_repair = "lafz.fixers.baked_repair:BakedRepairFactory"
+layout_swap = "lafz.fixers.layout_swap:LayoutSwapFactory"
 
 [project.entry-points."lafz.language_packs"]
 builtin = "lafz.packs"
