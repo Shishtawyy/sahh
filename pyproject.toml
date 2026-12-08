@@ -51,6 +51,11 @@ dev = [
     "pytest-cov>=6.0",
     "ruff>=0.8",
 ]
+fixtures = [
+    "pdfminer-six>=20260107",
+    "pypdf>=7.3.0",
+    "reportlab>=5.1.3",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]
