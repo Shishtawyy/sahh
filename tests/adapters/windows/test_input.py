@@ -1,6 +1,6 @@
 import pytest
 
-from lafz.adapters.windows.input import (
+from sahh.adapters.windows.input import (
     UNASSIGNED_KEY,
     VK_C,
     VK_CONTROL,
@@ -13,8 +13,8 @@ from lafz.adapters.windows.input import (
     KeyEvent,
     WindowsInputInjector,
 )
-from lafz.core.ports import InputInjector
-from lafz.errors import InputInjectionError
+from sahh.core.ports import InputInjector
+from sahh.errors import InputInjectionError
 from tests.adapters.windows.fakes import FakeInputApi
 
 

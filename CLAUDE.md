@@ -27,9 +27,9 @@ before changing code.
 - Keep functions small with a single responsibility. Use descriptive names, no unexplained
   abbreviations, and named constants instead of magic numbers.
 - Type everything; `mypy --strict` must pass; avoid `Any`.
-- Raise specific exceptions from the hierarchy in `lafz.errors`. No bare or broad `except`
+- Raise specific exceptions from the hierarchy in `sahh.errors`. No bare or broad `except`
   without re-raise.
-- Respect the layering enforced by import-linter: `lafz.core` never imports adapters, UI or
+- Respect the layering enforced by import-linter: `sahh.core` never imports adapters, UI or
   CLI code. Language data lives only in language packs.
 - Add no speculative abstractions: every abstraction has a real use now or a planned one in
   `docs/design.md`.

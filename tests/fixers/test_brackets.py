@@ -1,5 +1,5 @@
-from lafz.core.script import MirroredPair
-from lafz.fixers.common.brackets import repair_mirrored_pairs
+from sahh.core.script import MirroredPair
+from sahh.fixers.common.brackets import repair_mirrored_pairs
 
 PAIRS = (MirroredPair("(", ")"), MirroredPair("[", "]"), MirroredPair("<", ">"))
 

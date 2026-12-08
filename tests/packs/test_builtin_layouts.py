@@ -2,9 +2,9 @@ import unicodedata
 
 import pytest
 
-from lafz.core.language_pack import LanguagePack
-from lafz.core.layout import KeyboardLayout, KeyStroke
-from lafz.core.pack_registry import LanguagePackRegistry, entry_point_pack_sources
+from sahh.core.language_pack import LanguagePack
+from sahh.core.layout import KeyboardLayout, KeyStroke
+from sahh.core.pack_registry import LanguagePackRegistry, entry_point_pack_sources
 
 # Every letter of the Arabic alphabet, the hamza carriers, taa marbuta and alef maqsura, which
 # the Windows "Arabic (101)" layout places on dedicated keys.

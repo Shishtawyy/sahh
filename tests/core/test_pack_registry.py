@@ -5,13 +5,13 @@ from unittest import mock
 
 import pytest
 
-from lafz.core.pack_registry import (
+from sahh.core.pack_registry import (
     DirectoryPackSource,
     EntryPointPackSource,
     LanguagePackRegistry,
     pack_data_files,
 )
-from lafz.errors import LanguagePackError, PackNotFoundError
+from sahh.errors import LanguagePackError, PackNotFoundError
 
 SCRIPT = """
 schema_version = 1
@@ -121,7 +121,7 @@ def test_unknown_pack_raises_lookup_error() -> None:
 
 def test_entry_point_that_is_not_a_module_is_rejected() -> None:
     entry_point = EntryPoint(
-        name="broken", value="lafz.core.detection:Detection", group="lafz.language_packs"
+        name="broken", value="sahh.core.detection:Detection", group="sahh.language_packs"
     )
     registry = LanguagePackRegistry.load([EntryPointPackSource(entry_point)])
     assert registry.packs == ()
@@ -130,7 +130,7 @@ def test_entry_point_that_is_not_a_module_is_rejected() -> None:
 
 def test_entry_point_that_cannot_be_imported_is_rejected() -> None:
     entry_point = EntryPoint(
-        name="missing", value="lafz_missing_pack_module", group="lafz.language_packs"
+        name="missing", value="sahh_missing_pack_module", group="sahh.language_packs"
     )
     registry = LanguagePackRegistry.load([EntryPointPackSource(entry_point)])
     assert registry.rejected[0].source == "entry point 'missing'"
@@ -161,7 +161,7 @@ def test_directory_source_label_names_the_path(tmp_path: Path) -> None:
 
 def test_entry_point_failing_on_import_is_rejected() -> None:
     entry_point = EntryPoint(
-        name="failing", value="tests.core.broken_plugin", group="lafz.language_packs"
+        name="failing", value="tests.core.broken_plugin", group="sahh.language_packs"
     )
     registry = LanguagePackRegistry.load([EntryPointPackSource(entry_point)])
     assert registry.packs == ()

@@ -1,14 +1,14 @@
 import pytest
 
-from lafz.core.detection import Detection
-from lafz.core.policy import (
+from sahh.core.detection import Detection
+from sahh.core.policy import (
     DEFAULT_CONFIDENCE_THRESHOLD,
     ClipboardMode,
     ConfidencePolicy,
     PolicyDecision,
     apply_if_confident,
 )
-from lafz.errors import InvalidConfidenceError
+from sahh.errors import InvalidConfidenceError
 from tests.core.fakes import UppercaseFixer
 
 

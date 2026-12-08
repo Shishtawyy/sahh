@@ -2,14 +2,14 @@ import logging
 
 import pytest
 
-from lafz.adapters.windows.clipboard import (
+from sahh.adapters.windows.clipboard import (
     CF_UNICODETEXT,
     OWN_CONTENT_FORMAT,
     RetryPolicy,
     WindowsClipboard,
 )
-from lafz.core.ports import ClipboardBackend
-from lafz.errors import ClipboardUnavailableError
+from sahh.core.ports import ClipboardBackend
+from sahh.errors import ClipboardUnavailableError
 from tests.adapters.windows.fakes import FakeClipboardApi
 
 

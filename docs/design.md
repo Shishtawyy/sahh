@@ -1,19 +1,19 @@
-# Lafz Design
+# Sahh Design
 
 Status: accepted for v1. Decisions with lasting impact are recorded in [`adr/`](adr/).
 
 ## 1. Purpose
 
-Lafz is an offline system-tray application for Windows and Linux that fixes three recurring
+Sahh is an offline system-tray application for Windows and Linux that fixes three recurring
 problems with Arabic-script text on the desktop:
 
 1. **Wrong keyboard layout.** Text typed with the wrong layout active (`lvpfh` instead of
    `مرحبا`) is converted between two installed layouts with a global hotkey.
 2. **Baked text.** Text copied from PDFs, design tools and legacy software often arrives as
-   Unicode presentation forms in visual (reversed) order. Lafz detects such text and restores
+   Unicode presentation forms in visual (reversed) order. Sahh detects such text and restores
    logical Unicode.
 3. **Missing shaping.** Games and legacy applications that cannot shape Arabic display
-   disconnected, reversed letters. Lafz produces pre-shaped, visually ordered text for them.
+   disconnected, reversed letters. Sahh produces pre-shaped, visually ordered text for them.
 
 The project name is language-neutral. v1 ships Arabic; further Arabic-script languages follow
 as language packs.
@@ -44,7 +44,7 @@ as language packs.
   (*Restore original*, *Copy original*, *Copy fixed*).
 - History is held in memory only and cleared on exit. Excluded applications, such as password
   managers, are never inspected.
-- Clipboard writes made by Lafz are tagged so they never trigger detection again.
+- Clipboard writes made by Sahh are tagged so they never trigger detection again.
 
 ### 2.3 Wrong-layout fix
 
@@ -105,22 +105,22 @@ script letters. Details and known limitations are recorded in ADR 0008.
 ### 4.1 Layers
 
 ```
-lafz.cli / lafz.ui            entry points and presentation
-lafz.bootstrap                composition root: discovers plugins, selects adapters
-lafz.fixers.*                 fixer plugins (code)
-lafz.packs                    built-in language packs (data only)
-lafz.adapters.*               platform adapters (Windows, X11, Wayland, test doubles)
-lafz.core                     models, protocols, registries, services; no OS, UI or language data
+sahh.cli / sahh.ui            entry points and presentation
+sahh.bootstrap                composition root: discovers plugins, selects adapters
+sahh.fixers.*                 fixer plugins (code)
+sahh.packs                    built-in language packs (data only)
+sahh.adapters.*               platform adapters (Windows, X11, Wayland, test doubles)
+sahh.core                     models, protocols, registries, services; no OS, UI or language data
 ```
 
-Dependencies point inwards. `lafz.core` imports nothing from the outer layers; fixers import
+Dependencies point inwards. `sahh.core` imports nothing from the outer layers; fixers import
 only the core. The rules are enforced by import-linter contracts.
 
 ### 4.2 Extension points
 
-1. **Fixer plugins** (entry point group `lafz.fixers`): a factory that declares the pack
+1. **Fixer plugins** (entry point group `sahh.fixers`): a factory that declares the pack
    capabilities it requires and creates a fixer for a given language pack.
-2. **Language packs** (entry point group `lafz.language_packs`, plus a user folder): TOML data
+2. **Language packs** (entry point group `sahh.language_packs`, plus a user folder): TOML data
    describing scripts, languages, layouts and detection hints. Adding a language requires data
    files and tests only.
 
@@ -167,7 +167,7 @@ PyInstaller with Inno Setup on Windows, AppImage and pipx on Linux.
 7. **Manual release checklist:** common applications, GNOME and KDE on Wayland, X11, NVDA and
    Orca, Arabic UI.
 
-Coverage of `lafz.core` must stay at or above 90 percent.
+Coverage of `sahh.core` must stay at or above 90 percent.
 
 ## 6. Delivery plan
 
@@ -175,7 +175,7 @@ Four weeks, about fourteen hours per week.
 
 | Week | Goal | Exit criteria |
 |---|---|---|
-| 1 | Pure core and first fixer | Architecture guard tests; fixer protocol, registry and language-pack loader; Arabic pack as data; baked-text repair with property and fixture tests; `lafz repair` CLI; architecture documentation |
+| 1 | Pure core and first fixer | Architecture guard tests; fixer protocol, registry and language-pack loader; Arabic pack as data; baked-text repair with property and fixture tests; `sahh repair` CLI; architecture documentation |
 | 2 | Remaining fixers and core services | Layout data and `layout_swap`; `preshape` with both output modes; history and undo services; confidence policy service; Windows clipboard, hotkey and input adapters |
 | 3 | Desktop shell | Tray, Ask-first prompt, history menu, settings, input box, Arabic and English UI on Windows |
 | 4 | Linux and release | X11 adapters, Wayland CLI flow, PyInstaller and AppImage builds, signing pipeline, package manifests, accessibility pass, release candidate |

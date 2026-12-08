@@ -2,12 +2,12 @@ import dataclasses
 
 import pytest
 
-from lafz.core.fixer import Fixer
-from lafz.core.fixer_registry import FixerRegistry
-from lafz.core.language_pack import LanguagePack
-from lafz.core.layout import KeyboardLayout, KeyStroke
-from lafz.errors import CapabilityMismatchError
-from lafz.fixers.layout_swap import LayoutConversion, LayoutSwapFactory, LayoutSwapFixer
+from sahh.core.fixer import Fixer
+from sahh.core.fixer_registry import FixerRegistry
+from sahh.core.language_pack import LanguagePack
+from sahh.core.layout import KeyboardLayout, KeyStroke
+from sahh.errors import CapabilityMismatchError
+from sahh.fixers.layout_swap import LayoutConversion, LayoutSwapFactory, LayoutSwapFixer
 
 
 @pytest.fixture(scope="module")

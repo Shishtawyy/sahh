@@ -1,7 +1,7 @@
 import pytest
 
-from lafz.core.history import DEFAULT_HISTORY_CAPACITY, FixHistory, FixRecord
-from lafz.errors import InvalidHistoryCapacityError
+from sahh.core.history import DEFAULT_HISTORY_CAPACITY, FixHistory, FixRecord
+from sahh.errors import InvalidHistoryCapacityError
 
 
 def _record(number: int) -> FixRecord:

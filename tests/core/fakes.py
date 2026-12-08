@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass, field
 
-from lafz.core.detection import Detection
-from lafz.core.language_pack import LanguagePack
-from lafz.core.script import Script, TextDirection
+from sahh.core.detection import Detection
+from sahh.core.language_pack import LanguagePack
+from sahh.core.script import Script, TextDirection
 
 EMPTY_SCRIPT = Script(
     script_id="Test",
@@ -56,7 +56,7 @@ class FailingFactory:
 
 
 class FakeClipboard:
-    """In-memory clipboard that remembers whether Lafz wrote its content."""
+    """In-memory clipboard that remembers whether Sahh wrote its content."""
 
     def __init__(self) -> None:
         self._text: str | None = None

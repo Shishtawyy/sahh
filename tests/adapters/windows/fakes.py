@@ -3,8 +3,8 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from lafz.adapters.windows.clipboard import GMEM_MOVEABLE
-from lafz.adapters.windows.input import KeyEvent
+from sahh.adapters.windows.clipboard import GMEM_MOVEABLE
+from sahh.adapters.windows.input import KeyEvent
 
 FIRST_REGISTERED_FORMAT = 0xC000
 POINTER_SCALE = 0x1000

@@ -1,11 +1,11 @@
 import pytest
 
-from lafz.core.fixer import Fixer
-from lafz.core.fixer_registry import FixerRegistry
-from lafz.core.language_pack import LanguagePack
-from lafz.core.script import Script
-from lafz.errors import InvalidWrapWidthError
-from lafz.fixers.preshape import PreshapeFactory, PreshapeFixer, ShapingMode
+from sahh.core.fixer import Fixer
+from sahh.core.fixer_registry import FixerRegistry
+from sahh.core.language_pack import LanguagePack
+from sahh.core.script import Script
+from sahh.errors import InvalidWrapWidthError
+from sahh.fixers.preshape import PreshapeFactory, PreshapeFixer, ShapingMode
 
 SALAM = "سلام"
 SALAM_VISUAL = "ﻡﻼﺳ"

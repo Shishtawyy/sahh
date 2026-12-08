@@ -1,7 +1,7 @@
 import pytest
 
-from lafz.core.language_pack import LanguagePack
-from lafz.core.script import CodepointRange, MirroredPair, Script, TextDirection
+from sahh.core.language_pack import LanguagePack
+from sahh.core.script import CodepointRange, MirroredPair, Script, TextDirection
 
 FULLWIDTH_CAPITAL_A = chr(0xFF21)
 
