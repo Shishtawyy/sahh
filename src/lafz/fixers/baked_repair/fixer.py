@@ -1,28 +1,21 @@
 """Repair of text whose shaping and visual reordering were baked in by a producer."""
 
-import re
 import unicodedata
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lafz.core.detection import MAX_CONFIDENCE, Detection
 from lafz.core.language_pack import LanguagePack
 from lafz.core.script import Script
-from lafz.fixers.baked_repair.brackets import repair_mirrored_pairs
 from lafz.fixers.baked_repair.folding import fold_presentation_forms
 from lafz.fixers.baked_repair.order import JoiningFormOrder, LexicalOrder, OrderDetector
 from lafz.fixers.baked_repair.reorder import paragraph_direction, reorder_visual_line
+from lafz.fixers.common.brackets import repair_mirrored_pairs
+from lafz.fixers.common.lines import split_line_ending, split_lines
 
 FIXER_ID = "baked_repair"
 REQUIRED_CAPABILITY = "baked_repair"
 LEXICAL_ORDER_CAPABILITY = "lexical_order"
-# Characters of bidi class B (UAX #9, rule P1): each ends a paragraph for the reordering, so
-# each must end a line here. str.splitlines also splits on form feeds and U+2028, which stay
-# inside a paragraph.
-PARAGRAPH_SEPARATORS = "\n\r\x1c\x1d\x1e\x85\u2029"
-_SEPARATOR_CLASS = re.escape(PARAGRAPH_SEPARATORS)
-LINE_PATTERN = re.compile(f"[^{_SEPARATOR_CLASS}]*(?:\r\n|[{_SEPARATOR_CLASS}])?")
-
 # A single letter carries no evidence of order and is the same in every form.
 MIN_SCRIPT_LETTERS = 2
 # Thresholds validated against the fixture corpus and the round-trip property tests; see
@@ -80,8 +73,8 @@ class BakedRepairFixer:
         """Return each line's strongest evidence, averaged over the script letters."""
         assessments = [
             assessment
-            for line in _lines(text)
-            if (assessment := self._assess(line.rstrip(PARAGRAPH_SEPARATORS))) is not None
+            for line in split_lines(text)
+            if (assessment := self._assess(split_line_ending(line)[0])) is not None
         ]
         if not assessments:
             return Detection.none("no lines with script letters")
@@ -97,11 +90,10 @@ class BakedRepairFixer:
 
     def fix(self, text: str) -> str:
         """Return ``text`` with every line that needs repair restored, keeping line endings."""
-        return "".join(self._fix_line(line) for line in _lines(text))
+        return "".join(self._fix_line(line) for line in split_lines(text))
 
     def _fix_line(self, line: str) -> str:
-        body = line.rstrip(PARAGRAPH_SEPARATORS)
-        ending = line[len(body) :]
+        body, ending = split_line_ending(line)
         assessment = self._assess(body)
         if assessment is None or not assessment.is_shaped:
             return line
@@ -162,7 +154,3 @@ class BakedRepairFactory:
         if pack.supports(frozenset({LEXICAL_ORDER_CAPABILITY})):
             detectors.append(LexicalOrder(pack.script))
         return BakedRepairFixer(pack.script, detectors)
-
-
-def _lines(text: str) -> Iterator[str]:
-    return (line for line in LINE_PATTERN.findall(text) if line)

@@ -2,11 +2,9 @@
 
 import unicodedata
 
-from bidi import get_display
-
 from lafz.core.script import Script, TextDirection
+from lafz.fixers.common.bidi import reorder_for_display
 
-_BASE_DIRECTION = {TextDirection.RTL: "R", TextDirection.LTR: "L"}
 LEFT_TO_RIGHT_CLASS = "L"
 
 
@@ -43,4 +41,4 @@ def reorder_visual_line(line: str, direction: TextDirection) -> str:
     does not mirror characters (rule L4), so the result matches producers that also reorder
     without mirroring; brackets inverted by other producers are left to bracket repair.
     """
-    return str(get_display(line, base_dir=_BASE_DIRECTION[direction]))
+    return reorder_for_display(line, direction)

@@ -10,7 +10,7 @@ from lafz.core.fixer_registry import FixerRegistry
 from lafz.core.language_pack import LanguagePack
 from lafz.core.policy import apply_if_confident
 from lafz.fixers.baked_repair import BakedRepairFactory
-from lafz.fixers.baked_repair.fixer import PARAGRAPH_SEPARATORS
+from lafz.fixers.common.lines import PARAGRAPH_SEPARATORS
 
 RIGHT_TO_LEFT_EMBEDDING = chr(0x202B)
 POP_DIRECTIONAL_FORMATTING = chr(0x202C)
