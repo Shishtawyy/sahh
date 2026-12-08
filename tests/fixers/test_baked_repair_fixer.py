@@ -1,3 +1,6 @@
+import sys
+from unicodedata import bidirectional
+
 import arabic_reshaper
 import pytest
 from bidi import get_display
@@ -6,6 +9,7 @@ from lafz.core.fixer import Fixer, FixerFactory
 from lafz.core.fixer_registry import FixerRegistry
 from lafz.core.language_pack import LanguagePack
 from lafz.fixers.baked_repair import BakedRepairFactory
+from lafz.fixers.baked_repair.fixer import PARAGRAPH_SEPARATORS
 
 RIGHT_TO_LEFT_EMBEDDING = chr(0x202B)
 POP_DIRECTIONAL_FORMATTING = chr(0x202C)
@@ -24,6 +28,10 @@ CLEAN_PHRASES = (
     "لا",
     "نعم",
 )
+
+
+def hex_codepoint(char: str) -> str:
+    return f"U+{ord(char):04X}"
 
 
 def _bake(text: str) -> str:
@@ -90,9 +98,22 @@ def test_right_to_left_lines_with_long_latin_words_stay_right_to_left(fixer: Fix
     assert fixer.fix(_bake("في Python من")) == "في Python من"
 
 
-def test_only_carriage_returns_and_line_feeds_end_lines(fixer: Fixer) -> None:
+def test_form_feeds_stay_inside_a_line(fixer: Fixer) -> None:
     sentence = "مرحبا\fبالعالم"
     assert fixer.fix(_bake(sentence)) == sentence
+
+
+@pytest.mark.parametrize("separator", sorted(PARAGRAPH_SEPARATORS), ids=hex_codepoint)
+def test_paragraph_separators_end_lines_in_place(fixer: Fixer, separator: str) -> None:
+    baked = f"{_bake('بكم')}{separator}{_bake('مرحبا')}"
+    assert fixer.fix(baked) == f"بكم{separator}مرحبا"
+
+
+def test_paragraph_separators_are_the_bidi_paragraph_class() -> None:
+    paragraph_class = {
+        char for char in map(chr, range(sys.maxunicode + 1)) if bidirectional(char) == "B"
+    }
+    assert set(PARAGRAPH_SEPARATORS) == paragraph_class
 
 
 def test_lexical_evidence_is_used_only_for_packs_that_declare_it(

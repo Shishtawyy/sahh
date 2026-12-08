@@ -15,10 +15,12 @@ from lafz.fixers.baked_repair.reorder import paragraph_direction, reorder_visual
 FIXER_ID = "baked_repair"
 REQUIRED_CAPABILITY = "baked_repair"
 LEXICAL_ORDER_CAPABILITY = "lexical_order"
-# Only CR, LF and CRLF end lines: str.splitlines also splits on form feeds, information
-# separators and U+2028, which producers leave inside a line.
-LINE_PATTERN = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)?")
-LINE_ENDINGS = "\r\n"
+# Characters of bidi class B (UAX #9, rule P1): each ends a paragraph for the reordering, so
+# each must end a line here. str.splitlines also splits on form feeds and U+2028, which stay
+# inside a paragraph.
+PARAGRAPH_SEPARATORS = "\n\r\x1c\x1d\x1e\x85\u2029"
+_SEPARATOR_CLASS = re.escape(PARAGRAPH_SEPARATORS)
+LINE_PATTERN = re.compile(f"[^{_SEPARATOR_CLASS}]*(?:\r\n|[{_SEPARATOR_CLASS}])?")
 
 # A single letter carries no evidence of order and is the same in every form.
 MIN_SCRIPT_LETTERS = 2
@@ -77,7 +79,7 @@ class BakedRepairFixer:
         assessments = [
             assessment
             for line in _lines(text)
-            if (assessment := self._assess(line.rstrip(LINE_ENDINGS))) is not None
+            if (assessment := self._assess(line.rstrip(PARAGRAPH_SEPARATORS))) is not None
         ]
         if not assessments:
             return Detection.none("no lines with script letters")
@@ -96,7 +98,7 @@ class BakedRepairFixer:
         return "".join(self._fix_line(line) for line in _lines(text))
 
     def _fix_line(self, line: str) -> str:
-        body = line.rstrip(LINE_ENDINGS)
+        body = line.rstrip(PARAGRAPH_SEPARATORS)
         ending = line[len(body) :]
         assessment = self._assess(body)
         if assessment is None or not assessment.is_shaped:

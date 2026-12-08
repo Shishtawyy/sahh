@@ -34,7 +34,8 @@ Compose the repair from narrow, well-defined steps, applied to each line indepen
    restored here. Packs list only UAX #9 paired brackets; `<`, `>` and guillemets also act as
    operators and quotation marks.
 
-Lines end only at CR, LF and CRLF.
+Lines end at CRLF and at every character of bidi class B (UAX #9, rule P1), such as LF,
+CR and U+2029, because the reordering treats each of them as the end of a paragraph.
 
 arafix scores common clean phrases, such as greetings, as reversed with full confidence, so
 its evidence never applies to lines without presentation forms. Poppler's pdftotext extracts
