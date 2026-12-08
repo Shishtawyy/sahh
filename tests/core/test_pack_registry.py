@@ -1,6 +1,7 @@
 import logging
 from importlib.metadata import EntryPoint
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -174,3 +175,10 @@ def test_pack_data_files_lists_scripts_and_languages(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("", encoding="utf-8")
     names = sorted(data_file.name for data_file in pack_data_files(tmp_path))
     assert names == ["pack.toml", "test.toml"]
+
+
+def test_unreadable_script_is_rejected(tmp_path: Path) -> None:
+    (tmp_path / "scripts" / "unreadable.toml").mkdir(parents=True)
+    with mock.patch.object(Path, "is_file", return_value=True):
+        registry = LanguagePackRegistry.load([DirectoryPackSource(tmp_path)])
+    assert "cannot be read" in registry.rejected[0].reason

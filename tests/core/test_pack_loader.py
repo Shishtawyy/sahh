@@ -109,3 +109,19 @@ def test_malformed_toml_is_reported_with_its_source(tmp_path: Path) -> None:
 
 def test_validation_error_belongs_to_pack_error_hierarchy() -> None:
     assert issubclass(PackValidationError, LanguagePackError)
+
+
+def test_file_that_cannot_be_read_is_a_validation_error(tmp_path: Path) -> None:
+    # Reading a directory fails with OSError on every platform, like a file without read
+    # permission, which must reject the file instead of stopping discovery.
+    unreadable = tmp_path / "unreadable.toml"
+    unreadable.mkdir()
+    with pytest.raises(PackValidationError, match="cannot be read"):
+        load_script(unreadable)
+
+
+def test_file_that_is_not_utf8_is_a_validation_error(tmp_path: Path) -> None:
+    latin1 = tmp_path / "latin1.toml"
+    latin1.write_bytes(b'id = "\xe9"\n')
+    with pytest.raises(PackValidationError, match="not valid UTF-8"):
+        load_script(latin1)

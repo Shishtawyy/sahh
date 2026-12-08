@@ -34,8 +34,14 @@ class _Document:
     def __init__(self, resource: Traversable, allowed_keys: frozenset[str]) -> None:
         self.source = str(resource)
         try:
-            self._data = tomllib.loads(resource.read_text(encoding="utf-8"))
-        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+            content = resource.read_text(encoding="utf-8")
+        except OSError as error:
+            raise PackValidationError(self.source, f"cannot be read: {error}") from error
+        except UnicodeDecodeError as error:
+            raise PackValidationError(self.source, f"is not valid UTF-8: {error}") from error
+        try:
+            self._data = tomllib.loads(content)
+        except tomllib.TOMLDecodeError as error:
             raise PackValidationError(self.source, f"unreadable TOML: {error}") from error
         for key in sorted(self._data.keys() - allowed_keys):
             self.fail(f"unknown key {key!r}")
