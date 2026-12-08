@@ -1,0 +1,166 @@
+import io
+import sys
+from pathlib import Path
+
+import arabic_reshaper
+import pytest
+from bidi import get_display
+
+from lafz.cli.main import Streams, main, run
+
+SENTENCE = "ذهب الطلاب إلى المكتبة لاستعارة الكتب"
+BAKED = str(get_display(arabic_reshaper.reshape(SENTENCE)))
+EXIT_OK = 0
+EXIT_INVALID = 1
+EXIT_USAGE = 2
+
+
+class Console:
+    def __init__(self, stdin: str | bytes = b"") -> None:
+        data = stdin.encode("utf-8") if isinstance(stdin, str) else stdin
+        self._output = io.BytesIO()
+        self._errors = io.StringIO()
+        self.streams = Streams(io.BytesIO(data), self._output, self._errors)
+
+    def run(self, *argv: str) -> int:
+        return run(list(argv), self.streams)
+
+    @property
+    def stdout(self) -> str:
+        return self._output.getvalue().decode("utf-8")
+
+    @property
+    def stderr(self) -> str:
+        return self._errors.getvalue()
+
+
+def test_repair_reads_stdin_and_writes_repaired_text() -> None:
+    console = Console(f"{BAKED}\r\n")
+    assert console.run("repair") == EXIT_OK
+    assert console.stdout == f"{SENTENCE}\r\n"
+
+
+def test_repair_reads_a_file(tmp_path: Path) -> None:
+    source = tmp_path / "extracted.txt"
+    source.write_text(BAKED, encoding="utf-8")
+    console = Console()
+    assert console.run("repair", str(source)) == EXIT_OK
+    assert console.stdout == SENTENCE
+
+
+def test_repair_leaves_text_below_the_threshold_unchanged_and_says_why() -> None:
+    text = f"{BAKED}\n{SENTENCE}\n{SENTENCE}\n"
+    console = Console(text)
+    assert console.run("repair", "--threshold", "0.9") == EXIT_OK
+    assert console.stdout == text
+    assert "below the threshold" in console.stderr
+
+
+def test_repair_with_force_ignores_the_threshold() -> None:
+    console = Console(f"{BAKED}\n{SENTENCE}\n{SENTENCE}\n")
+    assert console.run("repair", "--threshold", "0.9", "--force") == EXIT_OK
+    assert console.stdout == f"{SENTENCE}\n{SENTENCE}\n{SENTENCE}\n"
+
+
+def test_repair_accepts_an_explicit_pack() -> None:
+    console = Console(BAKED)
+    assert console.run("repair", "--pack", "ar") == EXIT_OK
+    assert console.stdout == SENTENCE
+
+
+def test_detect_reports_confidence_and_reason() -> None:
+    console = Console(BAKED)
+    assert console.run("detect") == EXIT_OK
+    assert console.stdout.startswith("confidence: 1.00\nreason: 1 of 1 lines")
+
+
+def test_verbose_logs_the_detection() -> None:
+    console = Console(BAKED)
+    assert console.run("--verbose", "repair") == EXIT_OK
+    assert "confidence 1.00" in console.stderr
+
+
+def test_packs_list_shows_built_in_packs() -> None:
+    console = Console()
+    assert console.run("packs", "list") == EXIT_OK
+    assert console.stdout.splitlines() == ["ar\tArabic\tArab\tbaked_repair"]
+
+
+def test_packs_validate_accepts_a_valid_directory(tmp_path: Path) -> None:
+    (tmp_path / "scripts").mkdir()
+    console = Console()
+    assert console.run("packs", "validate", str(tmp_path)) == EXIT_OK
+    assert "no problems" in console.stdout
+
+
+def test_packs_validate_reports_invalid_packs(tmp_path: Path) -> None:
+    (tmp_path / "languages" / "zz").mkdir(parents=True)
+    (tmp_path / "languages" / "zz" / "pack.toml").write_text("id = 1\n", encoding="utf-8")
+    console = Console()
+    assert console.run("packs", "validate", str(tmp_path)) == EXIT_INVALID
+    assert "pack.toml" in console.stdout
+
+
+def test_packs_dir_option_adds_packs(tmp_path: Path) -> None:
+    (tmp_path / "languages" / "zz").mkdir(parents=True)
+    (tmp_path / "languages" / "zz" / "pack.toml").write_text(
+        'schema_version = 1\nid = "zz"\nscript = "Arab"\ncapabilities = []\n\n'
+        '[names]\nen = "Test"\n',
+        encoding="utf-8",
+    )
+    console = Console()
+    assert console.run("--packs-dir", str(tmp_path), "packs", "list") == EXIT_OK
+    assert "zz\tTest\tArab\t" in console.stdout
+
+
+def test_repair_requires_a_pack_choice_when_several_are_compatible(tmp_path: Path) -> None:
+    (tmp_path / "languages" / "zz").mkdir(parents=True)
+    (tmp_path / "languages" / "zz" / "pack.toml").write_text(
+        'schema_version = 1\nid = "zz"\nscript = "Arab"\ncapabilities = ["baked_repair"]\n\n'
+        '[names]\nen = "Test"\n',
+        encoding="utf-8",
+    )
+    console = Console(BAKED)
+    assert console.run("--packs-dir", str(tmp_path), "repair") == EXIT_USAGE
+    assert "--pack" in console.stderr
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["repair", "--pack", "xx"], "xx"),
+        (["repair", "missing-file.txt"], "missing-file.txt"),
+    ],
+)
+def test_errors_are_reported_without_a_traceback(argv: list[str], message: str) -> None:
+    console = Console(BAKED)
+    assert console.run(*argv) == EXIT_USAGE
+    assert message in console.stderr
+    assert "Traceback" not in console.stderr
+
+
+def test_input_that_is_not_utf8_is_rejected() -> None:
+    console = Console(b"\xff\xfe")
+    assert console.run("repair") == EXIT_USAGE
+    assert "UTF-8" in console.stderr
+
+
+@pytest.mark.parametrize("threshold", ["1.5", "nan", "high"])
+def test_threshold_outside_the_unit_interval_is_a_usage_error(threshold: str) -> None:
+    console = Console(BAKED)
+    with pytest.raises(SystemExit) as raised:
+        console.run("repair", "--threshold", threshold)
+    assert raised.value.code == EXIT_USAGE
+
+
+def test_main_uses_the_process_streams(monkeypatch: pytest.MonkeyPatch) -> None:
+    stdin = io.TextIOWrapper(io.BytesIO(BAKED.encode("utf-8")), encoding="utf-8")
+    output = io.BytesIO()
+    stdout = io.TextIOWrapper(output, encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["lafz", "repair"])
+    monkeypatch.setattr(sys, "stdin", stdin)
+    monkeypatch.setattr(sys, "stdout", stdout)
+    with pytest.raises(SystemExit) as raised:
+        main()
+    assert raised.value.code == EXIT_OK
+    assert output.getvalue().decode("utf-8") == SENTENCE

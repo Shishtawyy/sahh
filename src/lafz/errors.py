@@ -34,6 +34,10 @@ class PackNotFoundError(LanguagePackError, LookupError):
     """Raised when no loaded pack has the requested identifier."""
 
 
+class PackSelectionError(LanguagePackError):
+    """No single language pack fits a request that names none."""
+
+
 class PluginLoadError(LafzError):
     """Raised when an entry point cannot be loaded or exposes the wrong kind of object."""
 
