@@ -1,0 +1,36 @@
+"""Language-pack model populated from pack data."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+from lafz.core.script import Script
+
+
+@dataclass(frozen=True, slots=True)
+class LanguagePack:
+    """Data that configures fixers for one language.
+
+    Attributes:
+        pack_id: BCP 47 language tag.
+        names: Display names keyed by BCP 47 language tag.
+        script: Writing system the language uses.
+        capabilities: Features the pack provides data for; fixer factories require them.
+    """
+
+    pack_id: str
+    names: Mapping[str, str]
+    script: Script
+    capabilities: frozenset[str]
+
+    def __post_init__(self) -> None:
+        # Frozen dataclasses do not freeze mutable containers handed to them.
+        object.__setattr__(self, "names", MappingProxyType(dict(self.names)))
+
+    def supports(self, required: frozenset[str]) -> bool:
+        """Return whether the pack provides every capability in ``required``."""
+        return required <= self.capabilities
+
+    def name_in(self, language: str) -> str:
+        """Return the display name in ``language``, or the pack identifier if absent."""
+        return self.names.get(language, self.pack_id)
