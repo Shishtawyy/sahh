@@ -15,8 +15,8 @@ request that is not for a local file is aborted.
 import argparse
 import html
 import logging
-import shutil
 import subprocess
+import sys
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -33,6 +33,7 @@ DEFAULT_TEMPLATE = Path(__file__).with_name("demo.html")
 DEFAULT_OUTPUT = ROOT / "assets" / "demo-repair.png"
 MARK = ROOT / "assets" / "brand" / "sahh-mark-dark.svg"
 VIEWPORT = ViewportSize(width=960, height=900)
+_CLI = "from sahh.cli.main import main; main()"
 # Twice the CSS size keeps the image sharp on high-density displays.
 DEVICE_SCALE_FACTOR = 2
 
@@ -47,15 +48,14 @@ def select(lines: Sequence[str], numbers: Sequence[int]) -> list[str]:
 def repair_with_cli(path: Path) -> list[str]:
     """Return the lines ``sahh repair`` prints for the file at ``path``.
 
-    Raises:
-        FileNotFoundError: The ``sahh`` command is not installed in the environment.
+    The command runs with the current interpreter, so the output comes from the code in this
+    environment rather than from another ``sahh`` that may come first on the ``PATH``.
     """
-    command = shutil.which("sahh")
-    if command is None:
-        message = "the sahh command is not installed; run uv sync"
-        raise FileNotFoundError(message)
     result = subprocess.run(
-        [command, "repair", str(path)], check=True, capture_output=True, encoding="utf-8"
+        [sys.executable, "-c", _CLI, "repair", str(path)],
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
     )
     return result.stdout.splitlines()
 
