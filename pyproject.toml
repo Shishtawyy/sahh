@@ -49,6 +49,7 @@ dev = [
     "mypy>=1.13",
     "pillow>=12",
     "pip-audit>=2.7",
+    "playwright>=1.55",
     "pre-commit>=4.0",
     "pytest>=8.3",
     "pytest-cov>=6.0",
