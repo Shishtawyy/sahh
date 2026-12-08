@@ -1,3 +1,5 @@
+import unicodedata
+
 import arabic_reshaper
 import pytest
 from bidi import get_display
@@ -84,13 +86,18 @@ WORDS = [
     "مرحبا",
     "شكرا",
 ]
+JOINED_FORM_SUFFIXES = ("INITIAL FORM", "MEDIAL FORM", "FINAL FORM")
 EMBEDDED_TOKENS = ("2024", "10:30", "Python", "(مثال)", "،", "؟", ".", "> 5", "< 3", "«نص»")
 
 
 def _carries_order_evidence(words: list[str]) -> bool:
-    # A line whose words all shape to one glyph, such as a run of lam-alef ligatures, reads
-    # the same in both orders, so no repair can tell which order it was stored in.
-    return any(len(arabic_reshaper.reshape(word)) > 1 for word in words)
+    # Joining forms are the order evidence that holds for every line. A line whose letters all
+    # take isolated forms depends on lexical evidence, which unit tests of LexicalOrder cover.
+    return any(_joins(arabic_reshaper.reshape(word)) for word in words)
+
+
+def _joins(shaped: str) -> bool:
+    return any(unicodedata.name(char, "").endswith(JOINED_FORM_SUFFIXES) for char in shaped)
 
 
 arabic_words = st.lists(st.sampled_from(WORDS), min_size=2, max_size=8).filter(

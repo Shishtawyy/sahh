@@ -49,8 +49,9 @@ transposition get no lexical evidence.
   are exact for every case the evidence can decide.
 - Lines of base letters stored in visual order are not repaired. A reliable order signal for
   them is future work.
-- Lines whose words all shape to a single glyph read the same in both orders and are not
-  reordered.
+- Lines whose letters all take isolated forms, such as "أن لا" or a run of lam-alef ligatures,
+  carry no joining evidence. They are reordered only when the lexical detector finds evidence,
+  and a line made only of single-glyph words reads the same in both orders.
 - A line that starts with Latin letters and ends with a baked run is ambiguous between a
   left-to-right paragraph and a right-to-left one; it is laid out right to left.
 - Digit and Latin runs fused to neighbouring words by pypdf, and lam-alef ligatures transposed
