@@ -29,6 +29,10 @@ class InvalidHotkeyError(LafzError, ValueError):
     """Raised when a hotkey description names an unknown key or modifier."""
 
 
+class InvalidHistoryCapacityError(LafzError, ValueError):
+    """Raised when a fix history is asked to hold no entries."""
+
+
 class LanguagePackError(LafzError):
     """Base class for errors about language packs."""
 

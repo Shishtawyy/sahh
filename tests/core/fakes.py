@@ -53,3 +53,25 @@ class FailingFactory:
     def __init__(self) -> None:
         message = "faulty plugin"
         raise RuntimeError(message)
+
+
+class FakeClipboard:
+    """In-memory clipboard that remembers whether Lafz wrote its content."""
+
+    def __init__(self) -> None:
+        self._text: str | None = None
+        self._own = False
+
+    def read_text(self) -> str | None:
+        return self._text
+
+    def write_text(self, text: str) -> None:
+        self._text = text
+        self._own = True
+
+    def holds_own_text(self) -> bool:
+        return self._own
+
+    def copy_from_another_application(self, text: str) -> None:
+        self._text = text
+        self._own = False

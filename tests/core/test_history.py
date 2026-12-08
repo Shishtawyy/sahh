@@ -1,0 +1,61 @@
+import pytest
+
+from lafz.core.history import DEFAULT_HISTORY_CAPACITY, FixHistory, FixRecord
+from lafz.errors import InvalidHistoryCapacityError
+
+
+def _record(number: int) -> FixRecord:
+    return FixRecord("upper", f"text {number}", f"TEXT {number}", 0.9)
+
+
+def test_lists_entries_newest_first() -> None:
+    history = FixHistory()
+    for number in range(3):
+        history.record(_record(number))
+    assert history.entries() == (_record(2), _record(1), _record(0))
+    assert history.latest() == _record(2)
+    assert len(history) == 3
+
+
+def test_keeps_only_the_last_twenty_fixes_by_default() -> None:
+    history = FixHistory()
+    for number in range(25):
+        history.record(_record(number))
+    assert DEFAULT_HISTORY_CAPACITY == 20
+    assert len(history) == 20
+    assert history.entries()[-1] == _record(5)
+
+
+def test_an_empty_history_has_no_latest_fix() -> None:
+    assert FixHistory().latest() is None
+
+
+def test_finds_the_newest_fix_that_produced_a_text() -> None:
+    history = FixHistory()
+    first = FixRecord("upper", "a", "A", 0.9)
+    second = FixRecord("other", "b", "A", 0.7)
+    history.record(first)
+    history.record(second)
+    assert history.find_by_output("A") == second
+    assert history.find_by_output("missing") is None
+
+
+def test_clear_forgets_every_fix() -> None:
+    history = FixHistory()
+    history.record(_record(1))
+    history.clear()
+    assert history.entries() == ()
+
+
+@pytest.mark.parametrize("capacity", [0, -1])
+def test_capacity_must_be_positive(capacity: int) -> None:
+    with pytest.raises(InvalidHistoryCapacityError, match="capacity must be positive"):
+        FixHistory(capacity)
+
+
+def test_record_representation_never_shows_text() -> None:
+    record = FixRecord("upper", "secret password", "SECRET PASSWORD", 0.9)
+    shown = repr(record)
+    assert "secret" not in shown.lower()
+    assert "upper" in shown
+    assert "15" in shown
