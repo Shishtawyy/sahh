@@ -39,3 +39,25 @@ Windows picks the tray icon size from the display scaling: 16 px at 100 percent,
 legible below 24 px, so the 16 and 20 px images use the compact form, which keeps the ح and the
 check and drops the ص. The icon file carries every size, and the tray follows the system theme:
 black on a light taskbar, white on a dark one.
+
+## Exports
+
+The PNG and ICO files are generated from the SVG sources and committed, so the application
+and packaging need no SVG renderer. Regenerate them after any change to a source:
+
+```bash
+uv run python -m tools.brand.export
+```
+
+| File | Content |
+|---|---|
+| `assets/brand/png/sahh-icon-<size>.png` | Application icon at 16, 24, 32, 48, 64, 128, 256, 512 and 1024 px |
+| `assets/brand/png/sahh-mark-light@2x.png`, `sahh-mark-dark@2x.png` | Mark at twice the README height of 72 px |
+| `assets/brand/ico/sahh.ico` | Application icon at 16, 20, 24, 32, 48 and 256 px |
+| `assets/brand/ico/tray-black.ico`, `tray-white.ico` | Tray icon: compact mark at 16 and 20 px, full mark at 24, 32 and 48 px |
+
+Sources that are not square are centred in a square canvas by widening the viewBox; the
+drawing is never edited. Frames below 256 px are stored as 32-bit bitmaps and the 256 px frame
+as PNG. At 16 px the counter of the ح closes up, but the check and the letter stay distinct;
+placing the mark on the pixel grid by sub-pixel offsets was measured and gained too little to
+justify moving it off centre.
