@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.brand.raster import render
+from tools.brand.raster import ink_bounds, render
 
 BRAND_DIR = Path(__file__).resolve().parents[2] / "assets" / "brand"
 OPAQUE = 255
@@ -38,3 +38,12 @@ def test_render_centres_a_non_square_source_in_a_square_canvas(name: str) -> Non
 
     assert abs((left + right) - 256) <= 2
     assert abs((top + bottom) - 256) <= 2
+
+
+def test_ink_bounds_measures_the_drawing_in_user_units() -> None:
+    bounds = ink_bounds(_source("tray-compact-black.svg"))
+
+    assert bounds.x == pytest.approx(20, abs=1)
+    assert bounds.y == pytest.approx(-800, abs=1)
+    assert bounds.x + bounds.width == pytest.approx(989, abs=1)
+    assert bounds.y + bounds.height == pytest.approx(201, abs=2)

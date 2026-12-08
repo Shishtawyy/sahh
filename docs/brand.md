@@ -13,6 +13,25 @@ with HarfBuzz so that the joined forms match the typeface. The added stroke and 
 share the stroke widths of the original glyphs: the long arm matches the ح diagonal and the
 kashida matches the 140-unit joining stroke.
 
+## Wordmark
+
+The wordmark sets the Latin name Sahh to the right of the mark, on the mark's baseline. The
+typeface is Outfit (version 1.100, by the Outfit Project Authors, SIL Open Font License 1.1),
+a geometric sans whose flat terminals and round bowls follow the construction of the Kufi
+letters. The word is set in the Black weight (900) at the scale where its x-height equals the
+340-unit bowl of the ص; at that scale its stems measure 140 units, the stroke width of the
+mark. Kerning comes from shaping with HarfBuzz. The letters are converted to outlines, so the
+wordmark displays without the font, and the mark inside it is the unchanged mark source. Two
+stroke widths separate the mark from the word, and the right margin repeats the mark's left
+margin.
+
+Regenerate the wordmark from the variable font
+([Outfit-Fonts](https://github.com/Outfitio/Outfit-Fonts), `Outfit[wght].ttf`):
+
+```bash
+uv run python -m tools.brand.wordmark --font path/to/Outfit[wght].ttf
+```
+
 ## Palette
 
 | Role | Hex | Use |
@@ -29,6 +48,8 @@ kashida matches the 140-unit joining stroke.
 | `assets/brand/sahh-icon.svg` | Application icon, installers, stores |
 | `assets/brand/sahh-mark-light.svg` | Mark on light backgrounds |
 | `assets/brand/sahh-mark-dark.svg` | Mark on dark backgrounds |
+| `assets/brand/sahh-wordmark-light.svg` | Wordmark on light backgrounds, README header |
+| `assets/brand/sahh-wordmark-dark.svg` | Wordmark on dark backgrounds, README header |
 | `assets/brand/tray-full-black.svg`, `tray-full-white.svg` | Tray icon at 24 px and above |
 | `assets/brand/tray-compact-black.svg`, `tray-compact-white.svg` | Tray icon at 16 and 20 px |
 

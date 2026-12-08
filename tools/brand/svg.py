@@ -8,11 +8,12 @@ import re
 from dataclasses import dataclass
 
 _VIEWBOX = re.compile(r'viewBox="([^"]*)"')
-_DECIMALS = 3
+_VIEWBOX_DECIMALS = 3
 
 
-def _format_number(value: float) -> str:
-    text = f"{value:.{_DECIMALS}f}".rstrip("0").rstrip(".")
+def format_number(value: float, decimals: int) -> str:
+    """Return ``value`` rounded to ``decimals`` places without trailing zeros."""
+    text = f"{value:.{decimals}f}".rstrip("0").rstrip(".")
     return "0" if text == "-0" else text
 
 
@@ -31,7 +32,8 @@ class ViewBox:
         return (self.x + self.width / 2, self.y + self.height / 2)
 
     def __str__(self) -> str:
-        return " ".join(_format_number(v) for v in (self.x, self.y, self.width, self.height))
+        values = (self.x, self.y, self.width, self.height)
+        return " ".join(format_number(value, _VIEWBOX_DECIMALS) for value in values)
 
 
 def read_viewbox(svg: str) -> ViewBox:
