@@ -52,6 +52,32 @@ def _string_constants(tree: ast.AST) -> Iterator[str]:
             yield node.value
 
 
+def _has_platform_guard(tree: ast.AST) -> bool:
+    return any(
+        isinstance(node, ast.If)
+        and isinstance(node.test, ast.Compare)
+        and ast.unparse(node.test.left) == "sys.platform"
+        for node in ast.walk(tree)
+    )
+
+
+def _defers_annotations(tree: ast.Module) -> bool:
+    return any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "__future__"
+        and any(alias.name == "annotations" for alias in node.names)
+        for node in tree.body
+    )
+
+
+def _platform_guarded_files() -> list[Path]:
+    return [
+        path
+        for path in _python_files()
+        if _has_platform_guard(ast.parse(path.read_text(encoding="utf-8")))
+    ]
+
+
 def _pack_identifiers() -> set[str]:
     identifiers: set[str] = set()
     for data_file in PACK_DATA_ROOT.rglob("*.toml"):
@@ -103,3 +129,26 @@ def test_import_scan_detects_network_modules_in_every_import_form() -> None:
 def test_string_scan_finds_literals_used_as_identifiers() -> None:
     source = 'PACK = "xx"\nvalue = lookup("yy")\n'
     assert set(_string_constants(ast.parse(source))) == {"xx", "yy"}
+
+
+def test_platform_guarded_modules_exist() -> None:
+    assert _platform_guarded_files()
+
+
+@pytest.mark.parametrize("path", _platform_guarded_files(), ids=str)
+def test_platform_guarded_modules_defer_annotations(path: Path) -> None:
+    # Guarded code never runs on the other platforms' CI jobs, and its annotations may name
+    # types that exist only in type stubs; evaluating them on import would fail on the target
+    # platform alone.
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    assert _defers_annotations(tree), "add 'from __future__ import annotations'"
+
+
+def test_platform_guard_scan_detects_sys_platform_comparisons() -> None:
+    assert _has_platform_guard(ast.parse('import sys\nif sys.platform == "win32":\n    pass\n'))
+    assert not _has_platform_guard(ast.parse("if DEBUG:\n    pass\n"))
+
+
+def test_annotation_scan_requires_the_future_import() -> None:
+    assert _defers_annotations(ast.parse("from __future__ import annotations\n"))
+    assert not _defers_annotations(ast.parse("from __future__ import division\n"))

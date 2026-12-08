@@ -4,11 +4,18 @@ The module imports on every platform so that tooling can load it; the bindings e
 Windows.
 """
 
+# Annotations below name types that exist only in the ctypes stubs, such as _NamedFuncPointer;
+# deferring them keeps the module importable on Windows before Python 3.14.
+from __future__ import annotations
+
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 if sys.platform == "win32":
     import ctypes
-    from collections.abc import Sequence
     from ctypes import wintypes
 
     from lafz.adapters.windows.input import VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RWIN, KeyEvent
