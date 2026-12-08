@@ -32,6 +32,8 @@ SHOWN_LINES = (1, 3, 5, 7)
 DEFAULT_TEMPLATE = Path(__file__).with_name("demo.html")
 DEFAULT_OUTPUT = ROOT / "assets" / "demo-repair.png"
 MARK = ROOT / "assets" / "brand" / "sahh-mark-dark.svg"
+# demo.html loads these two weights; without them Chromium falls back to another font.
+FONT_FILES = ("IBMPlexSansArabic-Regular.ttf", "IBMPlexSansArabic-SemiBold.ttf")
 VIEWPORT = ViewportSize(width=960, height=900)
 _CLI = "from sahh.cli.main import main; main()"
 # Twice the CSS size keeps the image sharp on high-density displays.
@@ -58,6 +60,18 @@ def repair_with_cli(path: Path) -> list[str]:
         encoding="utf-8",
     )
     return result.stdout.splitlines()
+
+
+def require_fonts(fonts: Path) -> None:
+    """Check that ``fonts`` holds every font file the page loads.
+
+    Raises:
+        FileNotFoundError: A font file is missing; the message names each one.
+    """
+    missing = [name for name in FONT_FILES if not (fonts / name).is_file()]
+    if missing:
+        message = f"{fonts} lacks {', '.join(missing)}"
+        raise FileNotFoundError(message)
 
 
 def _paragraphs(lines: Sequence[str]) -> str:
@@ -127,6 +141,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    require_fonts(arguments.fonts)
     broken = select(FIXTURE.read_text(encoding="utf-8").splitlines(), SHOWN_LINES)
     repaired = select(repair_with_cli(FIXTURE), SHOWN_LINES)
     page_html = build_page(
