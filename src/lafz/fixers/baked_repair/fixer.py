@@ -1,6 +1,7 @@
 """Repair of text whose shaping and visual reordering were baked in by a producer."""
 
 import re
+import unicodedata
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
@@ -29,6 +30,7 @@ MIN_SCRIPT_LETTERS = 2
 PRESENTATION_FORM_THRESHOLD = 0.3
 VISUAL_ORDER_THRESHOLD = 0.3
 NO_EVIDENCE = 0.0
+SURROGATE_CATEGORY = "Cs"
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +113,10 @@ class BakedRepairFixer:
         return repair_mirrored_pairs(repaired, self._script.mirrored_pairs) + ending
 
     def _assess(self, line: str) -> _LineAssessment | None:
+        # python-bidi encodes text as UTF-8, which cannot carry lone surrogates. They only come
+        # from text decoded with errors="surrogateescape", so such lines are left as they are.
+        if any(unicodedata.category(char) == SURROGATE_CATEGORY for char in line):
+            return None
         letters = [char for char in line if self._script.is_script_letter(char)]
         if len(letters) < MIN_SCRIPT_LETTERS:
             return None

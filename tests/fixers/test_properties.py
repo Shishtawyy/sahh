@@ -146,3 +146,18 @@ def test_repair_is_total(fixer: Fixer, text: str) -> None:
     repaired = fixer.fix(text)
     assert isinstance(repaired, str)
     assert fixer.detect(text).confidence >= 0.0
+
+
+@given(
+    sentence=sentences,
+    surrogate=st.characters(categories=["Cs"]),
+    position=st.integers(min_value=0),
+)
+def test_repair_is_total_on_baked_text_with_lone_surrogates(
+    fixer: Fixer, sentence: str, surrogate: str, position: int
+) -> None:
+    # Lone surrogates reach the fixer from text decoded with errors="surrogateescape".
+    baked = str(get_display(arabic_reshaper.reshape(sentence)))
+    index = position % (len(baked) + 1)
+    text = baked[:index] + surrogate + baked[index:]
+    assert fixer.fix(text) == text

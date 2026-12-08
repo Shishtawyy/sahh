@@ -160,6 +160,12 @@ def test_confidence_is_weighted_by_script_letters_per_line(fixer: Fixer) -> None
     assert "1 of 2" in detection.reason
 
 
+def test_lines_with_lone_surrogates_are_left_unchanged(fixer: Fixer) -> None:
+    line = f"{_bake('مرحبا بكم')} {chr(0xD800)}"
+    assert fixer.fix(line) == line
+    assert fixer.detect(line).confidence == 0.0
+
+
 def test_transposed_lam_alef_line_is_left_unchanged(fixer: Fixer) -> None:
     # Regression: a logical line extracted by Poppler from a Chromium PDF was reversed.
     line = f"{RIGHT_TO_LEFT_EMBEDDING}ال يوجد اتصال باإلنترنت{POP_DIRECTIONAL_FORMATTING}"
