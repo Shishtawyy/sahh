@@ -5,11 +5,12 @@ the layout Windows has documented since Vista. Bitmap frames load in every icon 
 including those that predate PNG frames, and the PNG frame keeps the largest image small.
 """
 
-import io
 import struct
 from collections.abc import Sequence
 
 from PIL import Image
+
+from tools.brand.raster import encode_png
 
 MAX_SIZE = 256
 _ICON_TYPE = 1
@@ -69,12 +70,6 @@ def _bitmap(frame: Image.Image) -> bytes:
     return header + colour + mask
 
 
-def _png(frame: Image.Image) -> bytes:
-    buffer = io.BytesIO()
-    frame.save(buffer, format="PNG", optimize=True)
-    return buffer.getvalue()
-
-
 def encode_ico(frames: Sequence[Image.Image]) -> bytes:
     """Return an ICO file holding ``frames``, smallest first.
 
@@ -84,7 +79,7 @@ def encode_ico(frames: Sequence[Image.Image]) -> bytes:
     """
     _validate(frames)
     ordered = sorted((frame.convert("RGBA") for frame in frames), key=lambda f: f.width)
-    payloads = [_png(f) if f.width == MAX_SIZE else _bitmap(f) for f in ordered]
+    payloads = [encode_png(f) if f.width == MAX_SIZE else _bitmap(f) for f in ordered]
     offset = _DIRECTORY.size + _ENTRY.size * len(ordered)
     entries = []
     for frame, payload in zip(ordered, payloads, strict=True):
