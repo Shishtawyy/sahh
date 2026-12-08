@@ -47,10 +47,12 @@ dev = [
     "hypothesis>=6.100",
     "import-linter>=2.1",
     "mypy>=1.13",
+    "pillow>=12",
     "pip-audit>=2.7",
     "pre-commit>=4.0",
     "pytest>=8.3",
     "pytest-cov>=6.0",
+    "resvg-py>=0.5",
     "ruff>=0.8",
 ]
 fixtures = [
@@ -112,6 +114,9 @@ ignore = [
     "TD003",  # TODOs do not require an issue link
 ]
 
+[tool.ruff.lint.isort]
+known-first-party = ["sahh", "tools"]
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
@@ -129,7 +134,7 @@ python_version = "3.11"
 strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
-files = ["src", "tests"]
+files = ["src", "tests", "tools/brand"]
 
 [[tool.mypy.overrides]]
 # Neither library ships type information. Runtime use of each is confined to one typed
@@ -141,6 +146,8 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
+# The repository root makes the brand tools importable as tools.brand for their tests.
+pythonpath = ["."]
 addopts = [
     "-ra",
     "--strict-markers",
