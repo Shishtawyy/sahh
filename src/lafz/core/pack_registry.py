@@ -11,15 +11,17 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Protocol
 
 from lafz.core.language_pack import LanguagePack
-from lafz.core.pack_loader import load_language_pack, load_script
+from lafz.core.pack_loader import load_language_pack, load_layout, load_script
 from lafz.core.rejection import Rejection
 from lafz.errors import LanguagePackError, PackNotFoundError, PluginLoadError
 
 if TYPE_CHECKING:
+    from lafz.core.layout import KeyboardLayout
     from lafz.core.script import Script
 
 LANGUAGE_PACK_ENTRY_POINT_GROUP = "lafz.language_packs"
 SCRIPTS_DIRECTORY = "scripts"
+LAYOUTS_DIRECTORY = "layouts"
 LANGUAGES_DIRECTORY = "languages"
 PACK_FILE = "pack.toml"
 DATA_FILE_SUFFIX = ".toml"
@@ -117,8 +119,12 @@ def _pack_files(root: Traversable) -> Iterator[Traversable]:
 
 
 def pack_data_files(root: Traversable) -> tuple[Traversable, ...]:
-    """Return the script and language files a pack root contributes, in loading order."""
-    return (*_data_files(root, SCRIPTS_DIRECTORY), *_pack_files(root))
+    """Return the script, layout and language files a pack root contributes, in loading order."""
+    return (
+        *_data_files(root, SCRIPTS_DIRECTORY),
+        *_data_files(root, LAYOUTS_DIRECTORY),
+        *_pack_files(root),
+    )
 
 
 class _RegistryBuilder:
@@ -126,6 +132,7 @@ class _RegistryBuilder:
 
     def __init__(self) -> None:
         self.scripts: dict[str, Script] = {}
+        self.layouts: dict[str, KeyboardLayout] = {}
         self.packs: dict[str, LanguagePack] = {}
         self.rejected: list[Rejection] = []
 
@@ -153,10 +160,21 @@ class _RegistryBuilder:
                 logger.warning("%s overrides script %r", data_file, script.script_id)
             self.scripts[script.script_id] = script
 
+    def add_layouts(self, root: Traversable) -> None:
+        for data_file in _data_files(root, LAYOUTS_DIRECTORY):
+            try:
+                layout = load_layout(data_file)
+            except LanguagePackError as error:
+                self.reject(str(data_file), error)
+                continue
+            if layout.layout_id in self.layouts:
+                logger.warning("%s overrides layout %r", data_file, layout.layout_id)
+            self.layouts[layout.layout_id] = layout
+
     def add_packs(self, root: Traversable) -> None:
         for pack_file in _pack_files(root):
             try:
-                pack = load_language_pack(pack_file, self.scripts)
+                pack = load_language_pack(pack_file, self.scripts, self.layouts)
             except LanguagePackError as error:
                 self.reject(str(pack_file), error)
                 continue
@@ -176,8 +194,9 @@ class LanguagePackRegistry:
     def load(cls, sources: Sequence[PackSource]) -> "LanguagePackRegistry":
         """Load every pack from ``sources`` without failing on invalid data.
 
-        Scripts from all sources are loaded before any pack, so a pack may reference a script
-        defined by another source. Invalid files are logged and listed in ``rejected``.
+        Scripts and layouts from all sources are loaded before any pack, so a pack may
+        reference a script or layout defined by another source. Invalid files are logged and
+        listed in ``rejected``.
 
         Args:
             sources: Pack roots in increasing order of precedence.
@@ -189,6 +208,7 @@ class LanguagePackRegistry:
         roots = builder.resolve_roots(sources)
         for root in roots:
             builder.add_scripts(root)
+            builder.add_layouts(root)
         for root in roots:
             builder.add_packs(root)
         return cls(list(builder.packs.values()), builder.rejected)

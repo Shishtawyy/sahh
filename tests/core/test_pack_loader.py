@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from lafz.core.pack_loader import load_language_pack, load_script
+from lafz.core.layout import KeyboardLayout, KeyStroke
+from lafz.core.pack_loader import load_language_pack, load_layout, load_script
 from lafz.core.script import CodepointRange, MirroredPair, Script, TextDirection
 from lafz.errors import LanguagePackError, PackValidationError
 
@@ -129,3 +130,110 @@ def test_file_that_is_not_utf8_is_a_validation_error(tmp_path: Path) -> None:
     latin1.write_bytes(b'id = "\xe9"\n')
     with pytest.raises(PackValidationError, match="not valid UTF-8"):
         load_script(latin1)
+
+
+VALID_LAYOUT = """
+schema_version = 1
+id = "test-layout"
+
+[names]
+en = "Test layout"
+
+[keys]
+D01 = ["q", "Q"]
+B05 = ["xy"]
+"""
+
+SWAP_PACK = (
+    VALID_PACK
+    + """
+[layout_swap]
+layouts = ["test-layout", "other-layout"]
+"""
+)
+
+
+@pytest.fixture
+def layouts(tmp_path: Path) -> dict[str, KeyboardLayout]:
+    first = load_layout(_write(tmp_path, "first.toml", VALID_LAYOUT))
+    second = load_layout(
+        _write(tmp_path, "second.toml", VALID_LAYOUT.replace("test-layout", "other-layout"))
+    )
+    return {first.layout_id: first, second.layout_id: second}
+
+
+def test_loads_layout_fields(tmp_path: Path) -> None:
+    layout = load_layout(_write(tmp_path, "layout.toml", VALID_LAYOUT))
+    assert layout.layout_id == "test-layout"
+    assert layout.name_in("en") == "Test layout"
+    assert dict(layout.items()) == {
+        KeyStroke("B05", 1): "xy",
+        KeyStroke("D01", 1): "q",
+        KeyStroke("D01", 2): "Q",
+    }
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement", "message"),
+    [
+        ('D01 = ["q", "Q"]', 'Z01 = ["q"]', "position"),
+        ('D01 = ["q", "Q"]', 'D01 = ["q", "Q", "x"]', "level"),
+        ('D01 = ["q", "Q"]', "D01 = []", "'D01'"),
+        ('D01 = ["q", "Q"]', 'D01 = ["", "Q"]', "empty"),
+        ('D01 = ["q", "Q"]', 'D01 = "q"', "'D01'"),
+        ('D01 = ["q", "Q"]', "D01 = [1]", "'D01'"),
+        ('id = "test-layout"', "", "missing key 'id'"),
+    ],
+)
+def test_invalid_layout_files_are_rejected(
+    tmp_path: Path, original: str, replacement: str, message: str
+) -> None:
+    content = VALID_LAYOUT.replace(original, replacement)
+    with pytest.raises(PackValidationError, match=message):
+        load_layout(_write(tmp_path, "bad.toml", content))
+
+
+def test_pack_without_layout_swap_has_no_swap_layouts(tmp_path: Path, script: Script) -> None:
+    pack = load_language_pack(_write(tmp_path, "pack.toml", VALID_PACK), {"Test": script})
+    assert pack.swap_layouts is None
+
+
+def test_pack_references_two_layouts_to_swap(
+    tmp_path: Path, script: Script, layouts: dict[str, KeyboardLayout]
+) -> None:
+    pack = load_language_pack(_write(tmp_path, "pack.toml", SWAP_PACK), {"Test": script}, layouts)
+    assert pack.swap_layouts == (layouts["test-layout"], layouts["other-layout"])
+
+
+@pytest.mark.parametrize(
+    ("replacement", "message"),
+    [
+        ('layouts = ["test-layout", "missing"]', "unknown layout 'missing'"),
+        ('layouts = ["test-layout"]', "two different layouts"),
+        ('layouts = ["test-layout", "test-layout"]', "two different layouts"),
+        ('layouts = "test-layout"', "'layouts'"),
+        ("other = 1", "unknown key 'other'"),
+    ],
+)
+def test_invalid_layout_swap_tables_are_rejected(
+    tmp_path: Path,
+    script: Script,
+    layouts: dict[str, KeyboardLayout],
+    replacement: str,
+    message: str,
+) -> None:
+    content = SWAP_PACK.replace('layouts = ["test-layout", "other-layout"]', replacement)
+    with pytest.raises(PackValidationError, match=message):
+        load_language_pack(_write(tmp_path, "bad.toml", content), {"Test": script}, layouts)
+
+
+def test_layout_swap_must_be_a_table(tmp_path: Path, script: Script) -> None:
+    content = VALID_PACK.replace("schema_version = 1", 'schema_version = 1\nlayout_swap = "x"')
+    with pytest.raises(PackValidationError, match="'layout_swap' must be a table"):
+        load_language_pack(_write(tmp_path, "bad.toml", content), {"Test": script})
+
+
+def test_layout_keys_must_be_a_table(tmp_path: Path) -> None:
+    content = 'schema_version = 1\nid = "x"\nkeys = 1\n[names]\nen = "X"\n'
+    with pytest.raises(PackValidationError, match="'keys' must be a table"):
+        load_layout(_write(tmp_path, "bad.toml", content))

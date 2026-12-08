@@ -183,3 +183,71 @@ def test_unreadable_script_is_rejected(tmp_path: Path) -> None:
     with mock.patch.object(Path, "is_file", return_value=True):
         registry = LanguagePackRegistry.load([DirectoryPackSource(tmp_path)])
     assert "cannot be read" in registry.rejected[0].reason
+
+
+LAYOUT = """
+schema_version = 1
+id = "{layout_id}"
+
+[names]
+en = "{layout_id}"
+
+[keys]
+D01 = ["q", "Q"]
+"""
+
+SWAP_TABLE = """
+[layout_swap]
+layouts = ["first", "second"]
+"""
+
+
+def _add_layouts(root: Path, *layout_ids: str) -> None:
+    (root / "layouts").mkdir(parents=True, exist_ok=True)
+    for layout_id in layout_ids:
+        (root / "layouts" / f"{layout_id}.toml").write_text(
+            LAYOUT.format(layout_id=layout_id), encoding="utf-8"
+        )
+
+
+def _add_swap_table(root: Path, pack_id: str) -> None:
+    pack_file = root / "languages" / pack_id / "pack.toml"
+    pack_file.write_text(pack_file.read_text(encoding="utf-8") + SWAP_TABLE, encoding="utf-8")
+
+
+def test_packs_may_use_layouts_from_another_source(tmp_path: Path) -> None:
+    base = _make_root(tmp_path / "base", scripts=("Test",))
+    _add_layouts(base, "first", "second")
+    addon = _make_root(tmp_path / "addon", packs=(("tt", "Test", "Addon"),))
+    _add_swap_table(addon, "tt")
+    registry = LanguagePackRegistry.load([DirectoryPackSource(base), DirectoryPackSource(addon)])
+    swap_layouts = registry.get("tt").swap_layouts
+    assert swap_layouts is not None
+    assert [layout.layout_id for layout in swap_layouts] == ["first", "second"]
+
+
+def test_invalid_layout_is_rejected(tmp_path: Path) -> None:
+    root = _make_root(tmp_path)
+    (root / "layouts").mkdir()
+    (root / "layouts" / "bad.toml").write_text("schema_version = 1\n", encoding="utf-8")
+    registry = LanguagePackRegistry.load([DirectoryPackSource(root)])
+    assert "bad.toml" in registry.rejected[0].source
+
+
+def test_later_source_overrides_earlier_layout_with_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    first = _make_root(tmp_path / "first")
+    second = _make_root(tmp_path / "second")
+    _add_layouts(first, "first")
+    _add_layouts(second, "first")
+    with caplog.at_level(logging.WARNING):
+        LanguagePackRegistry.load([DirectoryPackSource(first), DirectoryPackSource(second)])
+    assert "overrides layout 'first'" in caplog.text
+
+
+def test_pack_data_files_lists_layouts_between_scripts_and_languages(tmp_path: Path) -> None:
+    root = _make_root(tmp_path, scripts=("Test",), packs=(("tt", "Test", "T"),))
+    _add_layouts(root, "first")
+    names = [data_file.name for data_file in pack_data_files(root)]
+    assert names == ["test.toml", "first.toml", "pack.toml"]

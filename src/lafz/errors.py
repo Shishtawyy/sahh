@@ -17,6 +17,10 @@ class InvalidMirroredPairError(LafzError, ValueError):
     """Raised when a mirrored pair does not consist of two single characters."""
 
 
+class InvalidKeyStrokeError(LafzError, ValueError):
+    """Raised when a key position, level or output of a keyboard layout is invalid."""
+
+
 class LanguagePackError(LafzError):
     """Base class for errors about language packs."""
 

@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from lafz.core.layout import KeyboardLayout
 from lafz.core.script import Script
 
 
@@ -16,12 +17,15 @@ class LanguagePack:
         names: Display names keyed by BCP 47 language tag.
         script: Writing system the language uses.
         capabilities: Features the pack provides data for; fixer factories require them.
+        swap_layouts: The two keyboard layouts that wrong-layout conversion swaps between, or
+            None if the pack provides none.
     """
 
     pack_id: str
     names: Mapping[str, str]
     script: Script
     capabilities: frozenset[str]
+    swap_layouts: tuple[KeyboardLayout, KeyboardLayout] | None = None
 
     def __post_init__(self) -> None:
         # Frozen dataclasses do not freeze mutable containers handed to them.
