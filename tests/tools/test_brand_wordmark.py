@@ -130,3 +130,17 @@ def test_committed_wordmarks_embed_the_unchanged_mark(variant: str, fill: str) -
     assert mark_body(_mark(variant)) in wordmark
     assert f'<path fill="{fill}" d="' in wordmark
     assert "<text" not in wordmark
+
+
+def test_compose_grows_the_view_box_to_fit_a_tall_word() -> None:
+    tall = ShapedWord(
+        segments=(("moveTo", ((0, 0),)), ("lineTo", ((0, 2000),)), ("closePath", ())),
+        x_height=500,
+        ink=(0, 100),
+    )
+    mark_box = read_viewbox(_mark("light"))
+    box = read_viewbox(compose(_mark("light"), MARK_INK, tall, fill="#1E2A5A", gap=200))
+    margin = MARK_INK.x - mark_box.x
+
+    assert box.y == pytest.approx(-2000 * BOWL_HEIGHT / 500 - margin)
+    assert box.y + box.height == pytest.approx(mark_box.y + mark_box.height)
