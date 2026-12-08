@@ -11,6 +11,7 @@ EMPTY_SCRIPT = Script(
     direction=TextDirection.LTR,
     letter_ranges=(),
     presentation_form_ranges=(),
+    word_ligature_ranges=(),
     mirrored_pairs=(),
 )
 

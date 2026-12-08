@@ -10,6 +10,7 @@ LATIN_AS_TEST_SCRIPT = Script(
     direction=TextDirection.LTR,
     letter_ranges=(CodepointRange(0x41, 0x5A),),
     presentation_form_ranges=(CodepointRange(0xFF21, 0xFF3A),),
+    word_ligature_ranges=(CodepointRange(0xFF3A, 0xFF3A),),
     mirrored_pairs=(MirroredPair("(", ")"),),
 )
 
@@ -19,6 +20,11 @@ def test_codepoint_range_contains_its_bounds_only() -> None:
     assert letters.contains("A")
     assert letters.contains("Z")
     assert not letters.contains("a")
+
+
+def test_word_ligatures_are_classified_by_their_ranges() -> None:
+    assert LATIN_AS_TEST_SCRIPT.is_word_ligature(chr(0xFF3A))
+    assert not LATIN_AS_TEST_SCRIPT.is_word_ligature(FULLWIDTH_CAPITAL_A)
 
 
 def test_script_letter_requires_letter_category_inside_ranges() -> None:

@@ -19,7 +19,9 @@ pypdf, pdfminer.six and pdftotext) and against round trips of the shaping pipeli
 Compose the repair from narrow, well-defined steps, applied to each line independently:
 
 1. Presentation-form evidence: the share of the script's letters that lie in its
-   presentation-form ranges. Only lines where it reaches 0.3 are repaired.
+   presentation-form ranges. Only lines where it reaches 0.3 are repaired. Word ligatures,
+   such as U+FDF2 for "Allah", are left out of the count: arabic-reshaper emits U+FDF2, but
+   people also type these forms on purpose.
 2. Order evidence, only on those lines: each pair of adjacent joining forms that fits only one
    order votes for it, with word edges counting as non-joining neighbours. When no pair votes,
    and the pack declares the `lexical_order` capability, arafix's lexical detector reads the
@@ -27,8 +29,9 @@ Compose the repair from narrow, well-defined steps, applied to each line indepen
 3. Reorder lines with an order score of at least 0.3 using python-bidi (UAX #9). A line with
    left-to-right letters at both ends is laid out as a left-to-right paragraph; any other line
    uses the script's direction.
-4. Fold presentation forms one code point at a time with NFKC (UAX #15), after reordering so
-   that ligatures such as lam-alef expand in logical order.
+4. Fold presentation-form letters one code point at a time with NFKC (UAX #15), after
+   reordering so that ligatures such as lam-alef expand in logical order. Symbols among the
+   presentation forms, such as the rial sign, are kept.
 5. Swap the characters of a paired bracket that is balanced but closes before it opens.
    python-bidi does not mirror characters, so pairs inverted by producers that do are
    restored here. Packs list only UAX #9 paired brackets; `<`, `>` and guillemets also act as
@@ -52,6 +55,8 @@ transposition get no lexical evidence.
 - Lines whose letters all take isolated forms, such as "أن لا" or a run of lam-alef ligatures,
   carry no joining evidence. They are reordered only when the lexical detector finds evidence,
   and a line made only of single-glyph words reads the same in both orders.
+- A word ligature typed on purpose inside a line that is otherwise baked is expanded with the
+  rest of the line.
 - A line that starts with Latin letters and ends with a baked run is ambiguous between a
   left-to-right paragraph and a right-to-left one; it is laid out right to left.
 - Digit and Latin runs fused to neighbouring words by pypdf, and lam-alef ligatures transposed

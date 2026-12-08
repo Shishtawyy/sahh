@@ -12,6 +12,7 @@ id = "Test"
 direction = "rtl"
 letter_ranges = ["0041-005A"]
 presentation_form_ranges = ["FB50-FB5F"]
+word_ligature_ranges = ["FB5E-FB5F"]
 mirrored_pairs = [["(", ")"]]
 """
 
@@ -42,6 +43,7 @@ def test_loads_script_fields(script: Script) -> None:
     assert script.direction is TextDirection.RTL
     assert script.letter_ranges == (CodepointRange(0x41, 0x5A),)
     assert script.presentation_form_ranges == (CodepointRange(0xFB50, 0xFB5F),)
+    assert script.word_ligature_ranges == (CodepointRange(0xFB5E, 0xFB5F),)
     assert script.mirrored_pairs == (MirroredPair("(", ")"),)
 
 
@@ -69,6 +71,8 @@ def test_pack_with_unknown_script_is_rejected(tmp_path: Path) -> None:
         ('["0041-005A"]', '["0041"]', "range"),
         ('["0041-005A"]', '["ZZZZ-005A"]', "range"),
         ('["0041-005A"]', '["0041-110000"]', "range"),
+        ('word_ligature_ranges = ["FB5E-FB5F"]', "", "missing key 'word_ligature_ranges'"),
+        ('["FB5E-FB5F"]', '["FB5F"]', "range"),
         ('[["(", ")"]]', '[["(", ")", "]"]]', "mirrored"),
         ('[["(", ")"]]', '[["((", ")"]]', "mirrored"),
         ('[["(", ")"]]', '[["(", 1]]', "mirrored"),

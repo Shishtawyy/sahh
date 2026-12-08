@@ -117,7 +117,11 @@ class BakedRepairFixer:
         # from text decoded with errors="surrogateescape", so such lines are left as they are.
         if any(unicodedata.category(char) == SURROGATE_CATEGORY for char in line):
             return None
-        letters = [char for char in line if self._script.is_script_letter(char)]
+        letters = [
+            char
+            for char in line
+            if self._script.is_script_letter(char) and not self._script.is_word_ligature(char)
+        ]
         if len(letters) < MIN_SCRIPT_LETTERS:
             return None
         presentation_forms = sum(self._script.is_presentation_form(char) for char in letters)

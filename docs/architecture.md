@@ -91,6 +91,7 @@ id = "Arab"                       # ISO 15924 code
 direction = "rtl"                 # "rtl" or "ltr"
 letter_ranges = ["0600-06FF"]     # hexadecimal, inclusive
 presentation_form_ranges = ["FB50-FDFF", "FE70-FEFF"]
+word_ligature_ranges = ["FDF0-FDFB"]  # whole-word forms also typed on purpose; may be empty
 mirrored_pairs = [["(", ")"]]
 ```
 

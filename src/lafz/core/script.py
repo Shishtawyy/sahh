@@ -56,6 +56,8 @@ class Script:
         direction: Dominant text direction.
         letter_ranges: Blocks holding the script's logical letters.
         presentation_form_ranges: Blocks holding glyph-level compatibility forms.
+        word_ligature_ranges: Presentation forms that stand for whole words and are also typed
+            on purpose, so they are no evidence that text was baked.
         mirrored_pairs: Bracket pairs mirrored in right-to-left runs.
     """
 
@@ -63,11 +65,16 @@ class Script:
     direction: TextDirection
     letter_ranges: tuple[CodepointRange, ...]
     presentation_form_ranges: tuple[CodepointRange, ...]
+    word_ligature_ranges: tuple[CodepointRange, ...]
     mirrored_pairs: tuple[MirroredPair, ...]
 
     def is_presentation_form(self, char: str) -> bool:
         """Return whether ``char`` is one of the script's presentation forms."""
         return any(block.contains(char) for block in self.presentation_form_ranges)
+
+    def is_word_ligature(self, char: str) -> bool:
+        """Return whether ``char`` is a word ligature of the script."""
+        return any(block.contains(char) for block in self.word_ligature_ranges)
 
     def is_script_letter(self, char: str) -> bool:
         """Return whether ``char`` is a letter of the script, in any form."""

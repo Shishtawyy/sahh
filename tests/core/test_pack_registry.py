@@ -19,6 +19,7 @@ id = "{script_id}"
 direction = "ltr"
 letter_ranges = ["0041-005A"]
 presentation_form_ranges = []
+word_ligature_ranges = []
 mirrored_pairs = []
 """
 

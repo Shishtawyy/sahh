@@ -22,6 +22,7 @@ SCRIPT_KEYS = frozenset(
         "direction",
         "letter_ranges",
         "presentation_form_ranges",
+        "word_ligature_ranges",
         "mirrored_pairs",
     }
 )
@@ -99,6 +100,10 @@ def _parse_range(document: _Document, spec: str) -> CodepointRange:
         raise PackValidationError(document.source, str(error)) from error
 
 
+def _parse_ranges(document: _Document, key: str) -> tuple[CodepointRange, ...]:
+    return tuple(_parse_range(document, spec) for spec in document.text_list(key))
+
+
 def _parse_direction(document: _Document) -> TextDirection:
     value = document.text("direction")
     try:
@@ -133,12 +138,9 @@ def load_script(resource: Traversable) -> Script:
     return Script(
         script_id=document.text("id"),
         direction=_parse_direction(document),
-        letter_ranges=tuple(
-            _parse_range(document, spec) for spec in document.text_list("letter_ranges")
-        ),
-        presentation_form_ranges=tuple(
-            _parse_range(document, spec) for spec in document.text_list("presentation_form_ranges")
-        ),
+        letter_ranges=_parse_ranges(document, "letter_ranges"),
+        presentation_form_ranges=_parse_ranges(document, "presentation_form_ranges"),
+        word_ligature_ranges=_parse_ranges(document, "word_ligature_ranges"),
         mirrored_pairs=_parse_mirrored_pairs(document),
     )
 

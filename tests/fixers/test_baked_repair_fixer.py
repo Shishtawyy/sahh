@@ -8,6 +8,7 @@ from bidi import get_display
 from lafz.core.fixer import Fixer, FixerFactory
 from lafz.core.fixer_registry import FixerRegistry
 from lafz.core.language_pack import LanguagePack
+from lafz.core.policy import apply_if_confident
 from lafz.fixers.baked_repair import BakedRepairFactory
 from lafz.fixers.baked_repair.fixer import PARAGRAPH_SEPARATORS
 
@@ -164,6 +165,29 @@ def test_lines_with_lone_surrogates_are_left_unchanged(fixer: Fixer) -> None:
     line = f"{_bake('مرحبا بكم')} {chr(0xD800)}"
     assert fixer.fix(line) == line
     assert fixer.detect(line).confidence == 0.0
+
+
+@pytest.mark.parametrize("phrase", ["يا ﷲ", "عن ﷺ", "قال ﷺ لهم"])
+def test_typed_word_ligatures_are_no_evidence_of_baking(fixer: Fixer, phrase: str) -> None:
+    assert fixer.fix(phrase) == phrase
+    assert fixer.detect(phrase).confidence == 0.0
+
+
+def test_word_ligatures_are_folded_in_baked_lines(fixer: Fixer) -> None:
+    # arabic-reshaper shapes this word to U+FDF2 by default.
+    assert fixer.fix(_bake("قال الله لهم")) == "قال الله لهم"
+
+
+def test_symbols_in_baked_lines_are_kept(fixer: Fixer) -> None:
+    # The rial sign is the only symbol among the presentation forms that NFKC decomposes.
+    sentence = "السعر خمسة ﷼ فقط"
+    assert fixer.fix(_bake(sentence)) == sentence
+
+
+def test_clean_lines_with_word_ligatures_survive_a_confident_repair(fixer: Fixer) -> None:
+    outcome = apply_if_confident(fixer, f"{_bake('مرحبا بكم سلام عليكم')}\nيا ﷲ\n")
+    assert outcome.applied
+    assert outcome.text == "مرحبا بكم سلام عليكم\nيا ﷲ\n"
 
 
 def test_transposed_lam_alef_line_is_left_unchanged(fixer: Fixer) -> None:
