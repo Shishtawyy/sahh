@@ -79,3 +79,12 @@ def test_duplicate_entry_points_keep_the_first() -> None:
     registry = FixerRegistry.from_entry_points(entry_points=entry_points)
     assert registry.fixer_ids == ("upper",)
     assert "entry point 'second'" in registry.rejected[0].source
+
+
+def test_factory_failing_on_construction_is_rejected() -> None:
+    entry_point = EntryPoint(
+        name="failing", value="tests.core.fakes:FailingFactory", group=FIXER_GROUP
+    )
+    registry = FixerRegistry.from_entry_points(FIXER_GROUP, [entry_point])
+    assert registry.fixer_ids == ()
+    assert "faulty plugin" in registry.rejected[0].reason

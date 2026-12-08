@@ -24,7 +24,9 @@ def _load_factory(entry_point: EntryPoint) -> FixerFactory:
     try:
         target = entry_point.load()
         factory = target() if isinstance(target, type) else target
-    except (ImportError, AttributeError, TypeError) as error:
+    except Exception as error:
+        # Third-party code may fail in any way at import or construction; one faulty plugin
+        # must not disable the others.
         message = f"{label} cannot be loaded: {error}"
         raise PluginLoadError(message) from error
     if not isinstance(factory, FixerFactory):

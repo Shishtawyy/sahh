@@ -8,6 +8,7 @@ from lafz.core.pack_registry import (
     DirectoryPackSource,
     EntryPointPackSource,
     LanguagePackRegistry,
+    pack_data_files,
 )
 from lafz.errors import LanguagePackError, PackNotFoundError
 
@@ -154,3 +155,22 @@ def test_unrelated_files_in_pack_root_are_ignored(tmp_path: Path) -> None:
 
 def test_directory_source_label_names_the_path(tmp_path: Path) -> None:
     assert str(tmp_path) in DirectoryPackSource(tmp_path).label
+
+
+def test_entry_point_failing_on_import_is_rejected() -> None:
+    entry_point = EntryPoint(
+        name="failing", value="tests.core.broken_plugin", group="lafz.language_packs"
+    )
+    registry = LanguagePackRegistry.load([EntryPointPackSource(entry_point)])
+    assert registry.packs == ()
+    assert "faulty plugin" in registry.rejected[0].reason
+
+
+def test_pack_data_files_lists_scripts_and_languages(tmp_path: Path) -> None:
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "test.toml").write_text("", encoding="utf-8")
+    (tmp_path / "languages" / "tt").mkdir(parents=True)
+    (tmp_path / "languages" / "tt" / "pack.toml").write_text("", encoding="utf-8")
+    (tmp_path / "notes.txt").write_text("", encoding="utf-8")
+    names = sorted(data_file.name for data_file in pack_data_files(tmp_path))
+    assert names == ["pack.toml", "test.toml"]

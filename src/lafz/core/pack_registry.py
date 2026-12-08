@@ -79,7 +79,9 @@ class EntryPointPackSource:
         """
         try:
             target = self.entry_point.load()
-        except ImportError as error:
+        except Exception as error:
+            # Third-party packages may fail in any way at import; one faulty package must not
+            # disable the others.
             message = f"{self.label} cannot be imported: {error}"
             raise PluginLoadError(message) from error
         if not isinstance(target, ModuleType):
@@ -112,6 +114,11 @@ def _pack_files(root: Traversable) -> Iterator[Traversable]:
         pack_file = entry.joinpath(PACK_FILE)
         if entry.is_dir() and pack_file.is_file():
             yield pack_file
+
+
+def pack_data_files(root: Traversable) -> tuple[Traversable, ...]:
+    """Return the script and language files a pack root contributes, in loading order."""
+    return (*_data_files(root, SCRIPTS_DIRECTORY), *_pack_files(root))
 
 
 class _RegistryBuilder:

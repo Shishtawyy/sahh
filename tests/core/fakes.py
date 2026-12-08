@@ -44,3 +44,11 @@ class UppercaseFactory:
     def create(self, pack: LanguagePack) -> UppercaseFixer:
         del pack
         return UppercaseFixer(self.fixer_id)
+
+
+class FailingFactory:
+    """Factory whose construction fails with an error a plugin author did not anticipate."""
+
+    def __init__(self) -> None:
+        message = "faulty plugin"
+        raise RuntimeError(message)
