@@ -1,0 +1,8 @@
+schema_version = 1
+id = "ar"
+script = "Arab"
+capabilities = ["baked_repair"]
+
+[names]
+en = "Arabic"
+ar = "العربية"

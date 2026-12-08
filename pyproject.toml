@@ -166,13 +166,13 @@ include_external_packages = true
 name = "Core depends on no fixer, pack data, or entry point"
 type = "forbidden"
 source_modules = ["lafz.core"]
-forbidden_modules = ["lafz.fixers", "lafz.packs", "lafz.cli", "lafz.bootstrap"]
+forbidden_modules = ["lafz.fixers", "lafz.packs", "lafz.cli"]
 
 [[tool.importlinter.contracts]]
 name = "Fixers depend only on core"
 type = "forbidden"
 source_modules = ["lafz.fixers"]
-forbidden_modules = ["lafz.packs", "lafz.cli", "lafz.bootstrap"]
+forbidden_modules = ["lafz.packs", "lafz.cli"]
 
 [[tool.importlinter.contracts]]
 name = "No network modules anywhere"

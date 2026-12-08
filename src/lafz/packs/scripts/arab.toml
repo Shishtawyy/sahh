@@ -1,0 +1,14 @@
+# Arabic script (ISO 15924: Arab). Shared by every language pack written in this script.
+schema_version = 1
+id = "Arab"
+direction = "rtl"
+
+# Arabic, Arabic Supplement and Arabic Extended-A blocks.
+letter_ranges = ["0600-06FF", "0750-077F", "08A0-08FF"]
+
+# Arabic Presentation Forms-A and -B. Text extracted from PDFs and design tools often carries
+# these glyph-level code points instead of the logical letters.
+presentation_form_ranges = ["FB50-FDFF", "FE70-FEFF"]
+
+# Brackets whose glyphs are mirrored in right-to-left runs (UAX #9, rule L4).
+mirrored_pairs = [["(", ")"], ["[", "]"], ["{", "}"], ["«", "»"], ["<", ">"]]
