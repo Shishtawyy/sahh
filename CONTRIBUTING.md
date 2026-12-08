@@ -59,6 +59,10 @@ uv run codespell
 uv run pytest
 ```
 
+```bash
+uv run coverage report --include="*/sahh/core/*" --fail-under=90
+```
+
 ## Commits and pull requests
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/) in the imperative mood, for
