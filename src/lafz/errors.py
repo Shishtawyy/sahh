@@ -38,6 +38,10 @@ class PackSelectionError(LanguagePackError):
     """No single language pack fits a request that names none."""
 
 
+class TextTransferError(LafzError):
+    """Text could not be read from or written to a file or stream."""
+
+
 class PluginLoadError(LafzError):
     """Raised when an entry point cannot be loaded or exposes the wrong kind of object."""
 

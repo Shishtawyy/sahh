@@ -56,10 +56,44 @@ def test_repair_leaves_text_below_the_threshold_unchanged_and_says_why() -> None
     assert "below the threshold" in console.stderr
 
 
-def test_repair_with_force_ignores_the_threshold() -> None:
+def test_repair_with_force_ignores_the_default_threshold() -> None:
     console = Console(f"{BAKED}\n{SENTENCE}\n{SENTENCE}\n")
-    assert console.run("repair", "--threshold", "0.9", "--force") == EXIT_OK
+    assert console.run("repair", "--force") == EXIT_OK
     assert console.stdout == f"{SENTENCE}\n{SENTENCE}\n{SENTENCE}\n"
+
+
+def test_force_and_threshold_are_mutually_exclusive() -> None:
+    console = Console(BAKED)
+    with pytest.raises(SystemExit) as raised:
+        console.run("repair", "--force", "--threshold", "0.9")
+    assert raised.value.code == EXIT_USAGE
+
+
+def test_text_without_evidence_is_passed_through_silently() -> None:
+    console = Console("plain text\n")
+    assert console.run("repair") == EXIT_OK
+    assert console.stdout == "plain text\n"
+    assert console.stderr == ""
+
+
+def test_repair_writes_utf8_to_an_output_file(tmp_path: Path) -> None:
+    target = tmp_path / "repaired.txt"
+    console = Console(f"{BAKED}\n")
+    assert console.run("repair", "--output", str(target)) == EXIT_OK
+    assert target.read_bytes() == f"{SENTENCE}\n".encode()
+    assert console.stdout == ""
+
+
+def test_output_file_that_cannot_be_written_is_reported(tmp_path: Path) -> None:
+    console = Console(BAKED)
+    assert console.run("repair", "-o", str(tmp_path / "missing" / "out.txt")) == EXIT_USAGE
+    assert "cannot write" in console.stderr
+
+
+def test_byte_order_mark_stays_at_the_start() -> None:
+    console = Console(f"\ufeff{BAKED}\n")
+    assert console.run("repair") == EXIT_OK
+    assert console.stdout == f"\ufeff{SENTENCE}\n"
 
 
 def test_repair_accepts_an_explicit_pack() -> None:
@@ -86,11 +120,44 @@ def test_packs_list_shows_built_in_packs() -> None:
     assert console.stdout.splitlines() == ["ar\tArabic\tArab\tbaked_repair,lexical_order"]
 
 
+def _write_pack(root: Path, pack_id: str, capabilities: str = "") -> None:
+    (root / "languages" / pack_id).mkdir(parents=True)
+    (root / "languages" / pack_id / "pack.toml").write_text(
+        f'schema_version = 1\nid = "{pack_id}"\nscript = "Arab"\n'
+        f'capabilities = [{capabilities}]\n\n[names]\nen = "Test"\n',
+        encoding="utf-8",
+    )
+
+
 def test_packs_validate_accepts_a_valid_directory(tmp_path: Path) -> None:
-    (tmp_path / "scripts").mkdir()
+    _write_pack(tmp_path, "zz")
     console = Console()
     assert console.run("packs", "validate", str(tmp_path)) == EXIT_OK
-    assert "no problems" in console.stdout
+    assert "1 data file checked, no problems found" in console.stdout
+
+
+@pytest.mark.parametrize("layout", ["missing", "file", "empty"])
+def test_packs_validate_rejects_paths_without_pack_data(tmp_path: Path, layout: str) -> None:
+    target = tmp_path / "packs"
+    if layout == "file":
+        target.write_text("", encoding="utf-8")
+    elif layout == "empty":
+        target.mkdir()
+    console = Console()
+    assert console.run("packs", "validate", str(target)) == EXIT_INVALID
+    assert str(target) in console.stdout
+
+
+def test_packs_validate_reports_only_problems_in_the_directory(tmp_path: Path) -> None:
+    broken = tmp_path / "broken"
+    (broken / "languages" / "zz").mkdir(parents=True)
+    (broken / "languages" / "zz" / "pack.toml").write_text("id = 1\n", encoding="utf-8")
+    checked = tmp_path / "checked"
+    _write_pack(checked, "yy")
+    console = Console()
+    argv = ("--packs-dir", str(broken), "packs", "validate", str(checked))
+    assert console.run(*argv) == EXIT_OK
+    assert str(broken) not in console.stdout
 
 
 def test_packs_validate_reports_invalid_packs(tmp_path: Path) -> None:
@@ -102,24 +169,14 @@ def test_packs_validate_reports_invalid_packs(tmp_path: Path) -> None:
 
 
 def test_packs_dir_option_adds_packs(tmp_path: Path) -> None:
-    (tmp_path / "languages" / "zz").mkdir(parents=True)
-    (tmp_path / "languages" / "zz" / "pack.toml").write_text(
-        'schema_version = 1\nid = "zz"\nscript = "Arab"\ncapabilities = []\n\n'
-        '[names]\nen = "Test"\n',
-        encoding="utf-8",
-    )
+    _write_pack(tmp_path, "zz")
     console = Console()
     assert console.run("--packs-dir", str(tmp_path), "packs", "list") == EXIT_OK
     assert "zz\tTest\tArab\t" in console.stdout
 
 
 def test_repair_requires_a_pack_choice_when_several_are_compatible(tmp_path: Path) -> None:
-    (tmp_path / "languages" / "zz").mkdir(parents=True)
-    (tmp_path / "languages" / "zz" / "pack.toml").write_text(
-        'schema_version = 1\nid = "zz"\nscript = "Arab"\ncapabilities = ["baked_repair"]\n\n'
-        '[names]\nen = "Test"\n',
-        encoding="utf-8",
-    )
+    _write_pack(tmp_path, "zz", '"baked_repair"')
     console = Console(BAKED)
     assert console.run("--packs-dir", str(tmp_path), "repair") == EXIT_USAGE
     assert "--pack" in console.stderr

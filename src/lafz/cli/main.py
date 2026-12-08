@@ -11,14 +11,15 @@ from typing import BinaryIO, TextIO
 
 from lafz.bootstrap import Services, build_services
 from lafz.core.detection import MAX_CONFIDENCE, MIN_CONFIDENCE
-from lafz.core.fixer import Fixer
+from lafz.core.pack_registry import pack_data_files
 from lafz.core.policy import DEFAULT_CONFIDENCE_THRESHOLD, apply_if_confident
-from lafz.errors import LafzError, PackSelectionError
+from lafz.errors import LafzError, PackSelectionError, TextTransferError
 
 logger = logging.getLogger(__name__)
 
 REPAIR_FIXER_ID = "baked_repair"
 ENCODING = "utf-8"
+BYTE_ORDER_MARK = "\ufeff"
 NAME_LANGUAGE = "en"
 EXIT_OK = 0
 EXIT_INVALID = 1
@@ -41,10 +42,6 @@ class Streams:
 
 
 Command = Callable[[argparse.Namespace, Streams, ServicesFactory], int]
-
-
-class _CommandError(Exception):
-    """Failure to report as a usage error without a traceback."""
 
 
 def main() -> None:
@@ -78,7 +75,10 @@ def run(
     command: Command = arguments.command
     try:
         return command(arguments, streams, services_factory)
-    except (LafzError, _CommandError) as error:
+    except PackSelectionError as error:
+        streams.errors.write(f"lafz: error: {error}; pass --pack\n")
+        return EXIT_USAGE
+    except LafzError as error:
         streams.errors.write(f"lafz: error: {error}\n")
         return EXIT_USAGE
     finally:
@@ -87,26 +87,28 @@ def run(
 
 
 def _repair(arguments: argparse.Namespace, streams: Streams, build: ServicesFactory) -> int:
-    fixer = _create_repair_fixer(build(arguments.packs_dir), arguments.pack)
-    text = _read_text(arguments.file, streams)
+    fixer = build(arguments.packs_dir).create_fixer(REPAIR_FIXER_ID, arguments.pack)
+    marker, text = _split_byte_order_mark(_read_text(arguments.file, streams))
     threshold = MIN_CONFIDENCE if arguments.force else arguments.threshold
     outcome = apply_if_confident(fixer, text, threshold)
-    logger.info("confidence %.2f: %s", outcome.detection.confidence, outcome.detection.reason)
-    if not outcome.applied:
+    detection = outcome.detection
+    logger.info("confidence %.2f: %s", detection.confidence, detection.reason)
+    if not outcome.applied and detection.confidence > MIN_CONFIDENCE:
         logger.warning(
             "text left unchanged: confidence %.2f is below the threshold %.2f",
-            outcome.detection.confidence,
+            detection.confidence,
             threshold,
         )
-    streams.output.write(outcome.text.encode(ENCODING))
+    _write_text(marker + outcome.text, arguments.output, streams)
     return EXIT_OK
 
 
 def _detect(arguments: argparse.Namespace, streams: Streams, build: ServicesFactory) -> int:
-    fixer = _create_repair_fixer(build(arguments.packs_dir), arguments.pack)
-    detection = fixer.detect(_read_text(arguments.file, streams))
+    fixer = build(arguments.packs_dir).create_fixer(REPAIR_FIXER_ID, arguments.pack)
+    _, text = _split_byte_order_mark(_read_text(arguments.file, streams))
+    detection = fixer.detect(text)
     report = f"confidence: {detection.confidence:.2f}\nreason: {detection.reason}\n"
-    streams.output.write(report.encode(ENCODING))
+    _write_text(report, arguments.output, streams)
     return EXIT_OK
 
 
@@ -119,20 +121,37 @@ def _list_packs(arguments: argparse.Namespace, streams: Streams, build: Services
 
 
 def _validate_packs(arguments: argparse.Namespace, streams: Streams, build: ServicesFactory) -> int:
-    rejected = build([*arguments.packs_dir, arguments.directory]).packs.rejected
-    report = [f"{rejection.source}: {rejection.reason}" for rejection in rejected]
-    if not report:
-        report = [f"{arguments.directory}: no problems found"]
-    streams.output.write(("\n".join(report) + "\n").encode(ENCODING))
-    return EXIT_INVALID if rejected else EXIT_OK
+    directory: Path = arguments.directory
+    problems = _pack_directory_problems(directory, build([*arguments.packs_dir, directory]))
+    if problems:
+        report = "\n".join(problems)
+    else:
+        count = len(pack_data_files(directory))
+        noun = "data file" if count == 1 else "data files"
+        report = f"{directory}: {count} {noun} checked, no problems found"
+    streams.output.write(f"{report}\n".encode(ENCODING))
+    return EXIT_INVALID if problems else EXIT_OK
 
 
-def _create_repair_fixer(services: Services, pack_id: str | None) -> Fixer:
-    try:
-        return services.create_fixer(REPAIR_FIXER_ID, pack_id)
-    except PackSelectionError as error:
-        message = f"{error}; pass --pack"
-        raise _CommandError(message) from error
+def _pack_directory_problems(directory: Path, services: Services) -> list[str]:
+    if not directory.is_dir():
+        return [f"{directory}: not a directory"]
+    if not pack_data_files(directory):
+        return [f"{directory}: no scripts/*.toml or languages/*/pack.toml files found"]
+    # Problems in built-in packs or in --packs-dir sources do not belong to this directory.
+    return [
+        f"{rejection.source}: {rejection.reason}"
+        for rejection in services.packs.rejected
+        if Path(rejection.source).is_relative_to(directory)
+    ]
+
+
+def _split_byte_order_mark(text: str) -> tuple[str, str]:
+    # A leading byte order mark would move to the end of the first line when it is
+    # reordered, so it is set aside and written back unchanged.
+    if text.startswith(BYTE_ORDER_MARK):
+        return BYTE_ORDER_MARK, text.removeprefix(BYTE_ORDER_MARK)
+    return "", text
 
 
 def _read_text(path: Path | None, streams: Streams) -> str:
@@ -140,12 +159,24 @@ def _read_text(path: Path | None, streams: Streams) -> str:
         data = path.read_bytes() if path is not None else streams.input.read()
     except OSError as error:
         message = f"cannot read {path}: {error.strerror}"
-        raise _CommandError(message) from error
+        raise TextTransferError(message) from error
     try:
         return data.decode(ENCODING)
     except UnicodeDecodeError as error:
         message = f"input is not valid UTF-8 (byte {error.start})"
-        raise _CommandError(message) from error
+        raise TextTransferError(message) from error
+
+
+def _write_text(text: str, path: Path | None, streams: Streams) -> None:
+    data = text.encode(ENCODING)
+    if path is None:
+        streams.output.write(data)
+        return
+    try:
+        path.write_bytes(data)
+    except OSError as error:
+        message = f"cannot write {path}: {error.strerror}"
+        raise TextTransferError(message) from error
 
 
 def _threshold(value: str) -> float:
@@ -176,14 +207,14 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("-v", "--verbose", action="store_true", help="log detection details")
     commands = parser.add_subparsers(required=True, metavar="COMMAND")
     _add_text_command(commands, "repair", _repair, "repair baked text read from FILE or stdin")
-    repair = commands.choices["repair"]
-    repair.add_argument(
+    strictness = commands.choices["repair"].add_mutually_exclusive_group()
+    strictness.add_argument(
         "--threshold",
         type=_threshold,
         default=DEFAULT_CONFIDENCE_THRESHOLD,
         help=f"minimum detection confidence (default {DEFAULT_CONFIDENCE_THRESHOLD})",
     )
-    repair.add_argument(
+    strictness.add_argument(
         "--force", action="store_true", help="repair every line with evidence regardless"
     )
     _add_text_command(commands, "detect", _detect, "report how likely FILE or stdin is baked")
@@ -200,6 +231,9 @@ def _add_text_command(
     command = commands.add_parser(name, help=summary, description=summary)
     command.add_argument("file", nargs="?", type=Path, metavar="FILE", help="UTF-8 input")
     command.add_argument("--pack", metavar="ID", help="language pack (default: the only one)")
+    command.add_argument(
+        "-o", "--output", type=Path, metavar="FILE", help="write UTF-8 to FILE instead of stdout"
+    )
     command.set_defaults(command=handler)
 
 
