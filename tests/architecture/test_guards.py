@@ -9,7 +9,7 @@ import pytest
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2] / "src" / "lafz"
 PACK_DATA_ROOT = PACKAGE_ROOT / "packs"
-LANGUAGE_NEUTRAL_PACKAGES = ("core", "fixers", "cli")
+LANGUAGE_NEUTRAL_PACKAGES = ("core", "fixers", "adapters", "cli")
 NETWORK_MODULES = frozenset(
     {
         "aiohttp",

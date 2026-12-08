@@ -171,25 +171,34 @@ root_package = "lafz"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Core depends on no fixer, pack data, entry point or text library"
+name = "Core depends on no fixer, pack data, adapter, entry point or text library"
 type = "forbidden"
 source_modules = ["lafz.core"]
-# Text-processing libraries belong to fixers, so the core stays free of language behaviour.
+# Text-processing libraries belong to fixers and operating-system bindings to adapters, so the
+# core stays free of language and platform behaviour.
 forbidden_modules = [
     "lafz.fixers",
     "lafz.packs",
+    "lafz.adapters",
     "lafz.cli",
     "lafz.bootstrap",
     "arabic_reshaper",
     "arafix",
     "bidi",
+    "ctypes",
 ]
 
 [[tool.importlinter.contracts]]
 name = "Fixers depend only on core"
 type = "forbidden"
 source_modules = ["lafz.fixers"]
-forbidden_modules = ["lafz.packs", "lafz.cli", "lafz.bootstrap"]
+forbidden_modules = ["lafz.packs", "lafz.adapters", "lafz.cli", "lafz.bootstrap", "ctypes"]
+
+[[tool.importlinter.contracts]]
+name = "Adapters depend only on core"
+type = "forbidden"
+source_modules = ["lafz.adapters"]
+forbidden_modules = ["lafz.fixers", "lafz.packs", "lafz.cli", "lafz.bootstrap"]
 
 [[tool.importlinter.contracts]]
 name = "Fixer plugins are independent of each other"
@@ -198,10 +207,10 @@ type = "independence"
 modules = ["lafz.fixers.baked_repair", "lafz.fixers.layout_swap", "lafz.fixers.preshape"]
 
 [[tool.importlinter.contracts]]
-name = "Interfaces reach plugins only through the composition root"
+name = "Interfaces reach plugins and adapters only through the composition root"
 type = "forbidden"
 source_modules = ["lafz.cli"]
-forbidden_modules = ["lafz.fixers", "lafz.packs"]
+forbidden_modules = ["lafz.fixers", "lafz.packs", "lafz.adapters"]
 
 [[tool.importlinter.contracts]]
 name = "No network modules anywhere"
