@@ -1,6 +1,7 @@
 """Repair of text whose shaping and visual reordering were baked in by a producer."""
 
-from collections.abc import Sequence
+import re
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from lafz.core.detection import Detection
@@ -9,10 +10,15 @@ from lafz.core.script import Script
 from lafz.fixers.baked_repair.brackets import repair_mirrored_pairs
 from lafz.fixers.baked_repair.folding import fold_presentation_forms
 from lafz.fixers.baked_repair.order import JoiningFormOrder, LexicalOrder, OrderDetector
-from lafz.fixers.baked_repair.reorder import reorder_visual_line
+from lafz.fixers.baked_repair.reorder import paragraph_direction, reorder_visual_line
 
 FIXER_ID = "baked_repair"
 REQUIRED_CAPABILITY = "baked_repair"
+LEXICAL_ORDER_CAPABILITY = "lexical_order"
+# Only CR, LF and CRLF end lines: str.splitlines also splits on form feeds, information
+# separators and U+2028, which producers leave inside a line.
+LINE_PATTERN = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)?")
+LINE_ENDINGS = "\r\n"
 
 # A single letter carries no evidence of order and is the same in every form.
 MIN_SCRIPT_LETTERS = 2
@@ -36,10 +42,6 @@ class _LineAssessment:
     @property
     def is_visual(self) -> bool:
         return self.visual_order_score >= VISUAL_ORDER_THRESHOLD
-
-    @property
-    def needs_repair(self) -> bool:
-        return self.is_shaped or self.is_visual
 
     @property
     def confidence(self) -> float:
@@ -71,11 +73,11 @@ class BakedRepairFixer:
         return FIXER_ID
 
     def detect(self, text: str) -> Detection:
-        """Return the share of script letters that sit on lines needing repair."""
+        """Return each line's strongest evidence, averaged over the script letters."""
         assessments = [
             assessment
-            for line in text.splitlines()
-            if (assessment := self._assess(line)) is not None
+            for line in _lines(text)
+            if (assessment := self._assess(line.rstrip(LINE_ENDINGS))) is not None
         ]
         if not assessments:
             return Detection.none("no lines with script letters")
@@ -83,28 +85,27 @@ class BakedRepairFixer:
         weighted = sum(
             assessment.confidence * assessment.script_letters for assessment in assessments
         )
-        repairable = sum(assessment.needs_repair for assessment in assessments)
+        repairable = sum(assessment.is_shaped for assessment in assessments)
         reason = (
-            f"{repairable} of {len(assessments)} lines with script letters show "
-            "presentation forms or visual order"
+            f"{repairable} of {len(assessments)} lines with script letters carry presentation forms"
         )
         return Detection(min(weighted / letters, 1.0), reason)
 
     def fix(self, text: str) -> str:
         """Return ``text`` with every line that needs repair restored, keeping line endings."""
-        return "".join(self._fix_line(line) for line in text.splitlines(keepends=True))
+        return "".join(self._fix_line(line) for line in _lines(text))
 
     def _fix_line(self, line: str) -> str:
-        body = line.splitlines()[0]
+        body = line.rstrip(LINE_ENDINGS)
         ending = line[len(body) :]
         assessment = self._assess(body)
-        if assessment is None or not assessment.needs_repair:
+        if assessment is None or not assessment.is_shaped:
             return line
         repaired = body
         if assessment.is_visual:
-            repaired = reorder_visual_line(repaired, self._script.direction)
-        if assessment.is_shaped:
-            repaired = fold_presentation_forms(repaired, self._script)
+            direction = paragraph_direction(repaired, self._script)
+            repaired = reorder_visual_line(repaired, direction)
+        repaired = fold_presentation_forms(repaired, self._script)
         return repair_mirrored_pairs(repaired, self._script.mirrored_pairs) + ending
 
     def _assess(self, line: str) -> _LineAssessment | None:
@@ -112,10 +113,14 @@ class BakedRepairFixer:
         if len(letters) < MIN_SCRIPT_LETTERS:
             return None
         presentation_forms = sum(self._script.is_presentation_form(char) for char in letters)
+        ratio = presentation_forms / len(letters)
+        # Order evidence is only trusted on lines that presentation forms show to be baked:
+        # lexical evidence misreads common clean phrases as reversed with full confidence.
+        shaped = ratio >= PRESENTATION_FORM_THRESHOLD
         return _LineAssessment(
             script_letters=len(letters),
-            presentation_form_ratio=presentation_forms / len(letters),
-            visual_order_score=self._visual_order_score(line),
+            presentation_form_ratio=ratio,
+            visual_order_score=self._visual_order_score(line) if shaped else NO_EVIDENCE,
         )
 
     def _visual_order_score(self, line: str) -> float:
@@ -141,5 +146,11 @@ class BakedRepairFactory:
 
     def create(self, pack: LanguagePack) -> BakedRepairFixer:
         """Return a fixer for the script of ``pack``."""
-        detectors = (JoiningFormOrder(pack.script), LexicalOrder(pack.script))
+        detectors: list[OrderDetector] = [JoiningFormOrder(pack.script)]
+        if pack.supports(frozenset({LEXICAL_ORDER_CAPABILITY})):
+            detectors.append(LexicalOrder(pack.script))
         return BakedRepairFixer(pack.script, detectors)
+
+
+def _lines(text: str) -> Iterator[str]:
+    return (line for line in LINE_PATTERN.findall(text) if line)

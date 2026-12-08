@@ -84,7 +84,7 @@ WORDS = [
     "مرحبا",
     "شكرا",
 ]
-EMBEDDED_TOKENS = ("2024", "10:30", "Python", "(مثال)", "،", "؟", ".")
+EMBEDDED_TOKENS = ("2024", "10:30", "Python", "(مثال)", "،", "؟", ".", "> 5", "< 3", "«نص»")
 
 
 def _carries_order_evidence(words: list[str]) -> bool:
@@ -101,6 +101,17 @@ sentences = st.builds(
     arabic_words,
     st.lists(st.sampled_from(EMBEDDED_TOKENS), max_size=1),
     st.integers(min_value=1, max_value=8),
+)
+
+
+LATIN_WORDS = ("the", "report", "lists", "code", "release", "version", "notes", "from")
+
+
+left_to_right_sentences = st.builds(
+    lambda before, arabic, after: " ".join([*before, *arabic, *after]),
+    st.lists(st.sampled_from(LATIN_WORDS), min_size=4, max_size=6),
+    arabic_words.filter(lambda words: len(words) <= 2),
+    st.lists(st.sampled_from(LATIN_WORDS), min_size=1, max_size=3),
 )
 
 
@@ -122,6 +133,12 @@ def test_repair_inverts_shaping_alone(fixer: Fixer, sentence: str) -> None:
 @given(sentence=sentences)
 def test_clean_text_is_a_fixed_point(fixer: Fixer, sentence: str) -> None:
     assert fixer.fix(sentence) == sentence
+
+
+@given(sentence=left_to_right_sentences)
+def test_repair_inverts_baking_inside_left_to_right_lines(fixer: Fixer, sentence: str) -> None:
+    baked = str(get_display(arabic_reshaper.reshape(sentence), base_dir="L"))
+    assert fixer.fix(baked) == sentence
 
 
 @given(text=st.text())

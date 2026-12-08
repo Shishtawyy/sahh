@@ -169,10 +169,19 @@ root_package = "lafz"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Core depends on no fixer, pack data, or entry point"
+name = "Core depends on no fixer, pack data, entry point or text library"
 type = "forbidden"
 source_modules = ["lafz.core"]
-forbidden_modules = ["lafz.fixers", "lafz.packs", "lafz.cli", "lafz.bootstrap"]
+# Text-processing libraries belong to fixers, so the core stays free of language behaviour.
+forbidden_modules = [
+    "lafz.fixers",
+    "lafz.packs",
+    "lafz.cli",
+    "lafz.bootstrap",
+    "arabic_reshaper",
+    "arafix",
+    "bidi",
+]
 
 [[tool.importlinter.contracts]]
 name = "Fixers depend only on core"

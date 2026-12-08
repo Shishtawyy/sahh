@@ -1,7 +1,8 @@
 schema_version = 1
 id = "ar"
 script = "Arab"
-capabilities = ["baked_repair"]
+# lexical_order: arafix's lexicon covers this language, so it may supply order evidence.
+capabilities = ["baked_repair", "lexical_order"]
 
 [names]
 en = "Arabic"

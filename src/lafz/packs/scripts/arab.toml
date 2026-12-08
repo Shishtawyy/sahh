@@ -10,5 +10,6 @@ letter_ranges = ["0600-06FF", "0750-077F", "08A0-08FF"]
 # these glyph-level code points instead of the logical letters.
 presentation_form_ranges = ["FB50-FDFF", "FE70-FEFF"]
 
-# Brackets whose glyphs are mirrored in right-to-left runs (UAX #9, rule L4).
-mirrored_pairs = [["(", ")"], ["[", "]"], ["{", "}"], ["«", "»"], ["<", ">"]]
+# Paired brackets (UAX #9, Bidi_Paired_Bracket). "<", ">" and guillemets are mirrored too, but
+# they also serve as operators and quotation marks whose direction carries meaning.
+mirrored_pairs = [["(", ")"], ["[", "]"], ["{", "}"]]

@@ -83,7 +83,7 @@ def test_verbose_logs_the_detection() -> None:
 def test_packs_list_shows_built_in_packs() -> None:
     console = Console()
     assert console.run("packs", "list") == EXIT_OK
-    assert console.stdout.splitlines() == ["ar\tArabic\tArab\tbaked_repair"]
+    assert console.stdout.splitlines() == ["ar\tArabic\tArab\tbaked_repair,lexical_order"]
 
 
 def test_packs_validate_accepts_a_valid_directory(tmp_path: Path) -> None:

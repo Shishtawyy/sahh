@@ -10,6 +10,20 @@ from lafz.fixers.baked_repair import BakedRepairFactory
 RIGHT_TO_LEFT_EMBEDDING = chr(0x202B)
 POP_DIRECTIONAL_FORMATTING = chr(0x202C)
 SENTENCE = "ذهب الطلاب إلى المكتبة لاستعارة الكتب"
+# Phrases that arafix scores as reversed or as logical with full confidence; none may change.
+CLEAN_PHRASES = (
+    "شكرا لك",
+    "شكرا جزيلا",
+    "أهلا وسهلا",
+    "اهلا",
+    "شكرا لك يا صديقي",
+    "أهلا وسهلا بكم جميعا",
+    "صباح الخير",
+    "كلمة المرور",
+    "محمد علي",
+    "لا",
+    "نعم",
+)
 
 
 def _bake(text: str) -> str:
@@ -43,8 +57,54 @@ def test_repairs_shaped_text_in_logical_order(fixer: Fixer) -> None:
     assert fixer.fix(str(arabic_reshaper.reshape(SENTENCE))) == SENTENCE
 
 
-def test_repairs_reversed_base_letters(fixer: Fixer) -> None:
-    assert fixer.fix(SENTENCE[::-1]) == SENTENCE
+def test_lines_of_base_letters_are_never_reordered(fixer: Fixer) -> None:
+    # Lexical evidence misreads common clean phrases as reversed with full confidence, so it
+    # only settles the order of lines that presentation forms already show to be baked.
+    assert fixer.fix(SENTENCE[::-1]) == SENTENCE[::-1]
+    assert fixer.detect(SENTENCE[::-1]).confidence == 0.0
+
+
+@pytest.mark.parametrize("phrase", CLEAN_PHRASES)
+def test_clean_short_phrases_are_left_unchanged(fixer: Fixer, phrase: str) -> None:
+    assert fixer.fix(phrase) == phrase
+    assert fixer.detect(phrase).confidence == 0.0
+
+
+def test_comparison_operators_keep_their_direction(fixer: Fixer) -> None:
+    sentence = "إذا كان س > 5 فإن ص < 3"
+    assert fixer.fix(_bake(sentence)) == sentence
+    assert fixer.fix(str(arabic_reshaper.reshape(sentence))) == sentence
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    ["I love العربية very much", "Price: مائة دولار (USD) per unit"],
+)
+def test_repairs_baked_runs_inside_left_to_right_lines(fixer: Fixer, sentence: str) -> None:
+    baked = str(get_display(arabic_reshaper.reshape(sentence), base_dir="L"))
+    assert fixer.fix(baked) == sentence
+
+
+def test_right_to_left_lines_with_long_latin_words_stay_right_to_left(fixer: Fixer) -> None:
+    # Regression: more Latin than Arabic letters made this line read as left-to-right.
+    assert fixer.fix(_bake("في Python من")) == "في Python من"
+
+
+def test_only_carriage_returns_and_line_feeds_end_lines(fixer: Fixer) -> None:
+    sentence = "مرحبا\fبالعالم"
+    assert fixer.fix(_bake(sentence)) == sentence
+
+
+def test_lexical_evidence_is_used_only_for_packs_that_declare_it(
+    arabic_pack: LanguagePack,
+) -> None:
+    # Isolated forms carry no joining evidence, so only the lexical detector can order them.
+    baked = _bake("أن أن")
+    assert BakedRepairFactory().create(arabic_pack).fix(baked) == "أن أن"
+    without_lexicon = LanguagePack(
+        "zz", {"en": "Test"}, arabic_pack.script, frozenset({"baked_repair"})
+    )
+    assert BakedRepairFactory().create(without_lexicon).fix(baked) == "نأ نأ"
 
 
 def test_repairs_each_line_and_preserves_line_endings(fixer: Fixer) -> None:

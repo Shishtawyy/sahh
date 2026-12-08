@@ -24,3 +24,16 @@ def test_arabic_script_classifies_letters_and_presentation_forms() -> None:
     assert script.is_presentation_form("ﻡ")
     assert not script.is_presentation_form("م")
     assert not script.is_script_letter("١")
+
+
+def test_arabic_mirrored_pairs_are_the_bidi_paired_brackets() -> None:
+    # UAX #9 pairs only these brackets; "<", ">" and guillemets also act as operators or
+    # quotation marks, whose direction carries meaning that a repair must not flip.
+    script = LanguagePackRegistry.load(entry_point_pack_sources()).get("ar").script
+    pairs = {(pair.opening, pair.closing) for pair in script.mirrored_pairs}
+    assert pairs == {("(", ")"), ("[", "]"), ("{", "}")}
+
+
+def test_arabic_pack_declares_lexical_order_evidence() -> None:
+    arabic = LanguagePackRegistry.load(entry_point_pack_sources()).get("ar")
+    assert arabic.supports(frozenset({"lexical_order"}))
