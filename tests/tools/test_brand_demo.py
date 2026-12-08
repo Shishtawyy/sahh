@@ -6,10 +6,12 @@ import pytest
 from tools.brand.demo import (
     DEFAULT_TEMPLATE,
     FIXTURE,
+    FONT_FILES,
     SHOWN_LINES,
     PageAssets,
     build_page,
     repair_with_cli,
+    require_fonts,
     select,
 )
 
@@ -74,3 +76,23 @@ def test_shown_lines_exist_in_the_fixture() -> None:
     lines = FIXTURE.read_text(encoding="utf-8").splitlines()
 
     assert all(1 <= number <= len(lines) for number in SHOWN_LINES)
+
+
+def test_require_fonts_names_the_missing_files(tmp_path: Path) -> None:
+    (tmp_path / FONT_FILES[0]).write_bytes(b"")
+
+    with pytest.raises(FileNotFoundError, match=FONT_FILES[1]):
+        require_fonts(tmp_path)
+
+
+def test_require_fonts_accepts_a_complete_folder(tmp_path: Path) -> None:
+    for name in FONT_FILES:
+        (tmp_path / name).write_bytes(b"")
+
+    require_fonts(tmp_path)
+
+
+def test_template_loads_exactly_the_required_fonts() -> None:
+    template = DEFAULT_TEMPLATE.read_text(encoding="utf-8")
+
+    assert sorted(re.findall(r"\$fonts/([^\"]+)", template)) == sorted(FONT_FILES)
