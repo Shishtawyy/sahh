@@ -885,13 +885,13 @@ name = "lafz"
 version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [
+    { name = "arabic-reshaper" },
     { name = "arafix" },
     { name = "python-bidi" },
 ]
 
 [package.dev-dependencies]
 dev = [
-    { name = "arabic-reshaper" },
     { name = "codespell" },
     { name = "coverage" },
     { name = "hypothesis" },
@@ -911,13 +911,13 @@ fixtures = [
 
 [package.metadata]
 requires-dist = [
+    { name = "arabic-reshaper", specifier = ">=3.0,<4" },
     { name = "arafix", specifier = ">=1.2,<2" },
     { name = "python-bidi", specifier = ">=0.6,<1" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "arabic-reshaper", specifier = ">=3.0" },
     { name = "codespell", specifier = ">=2.4" },
     { name = "coverage", extras = ["toml"], specifier = ">=7.6" },
     { name = "hypothesis", specifier = ">=6.100" },

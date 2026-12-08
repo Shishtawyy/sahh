@@ -41,4 +41,6 @@ def reorder_visual_line(line: str, direction: TextDirection) -> str:
     does not mirror characters (rule L4), so the result matches producers that also reorder
     without mirroring; brackets inverted by other producers are left to bracket repair.
     """
+    # TODO(shishtawyy): move combining marks that follow their letter in visual order in front
+    # of it before reordering, so that vocalised text pre-shaped for display repairs too.
     return reorder_for_display(line, direction)

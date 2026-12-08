@@ -21,6 +21,10 @@ class InvalidKeyStrokeError(LafzError, ValueError):
     """Raised when a key position, level or output of a keyboard layout is invalid."""
 
 
+class InvalidWrapWidthError(LafzError, ValueError):
+    """Raised when a wrap width is not a positive number of characters."""
+
+
 class LanguagePackError(LafzError):
     """Base class for errors about language packs."""
 

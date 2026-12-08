@@ -2,7 +2,8 @@ schema_version = 1
 id = "ar"
 script = "Arab"
 # lexical_order: arafix's lexicon covers this language, so it may supply order evidence.
-capabilities = ["baked_repair", "lexical_order", "layout_swap"]
+# preshape: arabic-reshaper knows the joining forms of every letter the language uses.
+capabilities = ["baked_repair", "lexical_order", "layout_swap", "preshape"]
 
 [names]
 en = "Arabic"

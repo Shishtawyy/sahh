@@ -21,6 +21,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "arabic-reshaper>=3.0,<4",
     "arafix>=1.2,<2",
     "python-bidi>=0.6,<1",
 ]
@@ -34,13 +35,13 @@ lafz = "lafz.cli.main:main"
 [project.entry-points."lafz.fixers"]
 baked_repair = "lafz.fixers.baked_repair:BakedRepairFactory"
 layout_swap = "lafz.fixers.layout_swap:LayoutSwapFactory"
+preshape = "lafz.fixers.preshape:PreshapeFactory"
 
 [project.entry-points."lafz.language_packs"]
 builtin = "lafz.packs"
 
 [dependency-groups]
 dev = [
-    "arabic-reshaper>=3.0",
     "codespell>=2.4",
     "coverage[toml]>=7.6",
     "hypothesis>=6.100",
@@ -131,8 +132,8 @@ enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-# Neither library ships type information. Runtime use of python-bidi is confined to one typed
-# adapter module; arabic-reshaper is a test-only oracle.
+# Neither library ships type information. Runtime use of each is confined to one typed
+# module: python-bidi to lafz.fixers.common.bidi, arabic-reshaper to the preshape fixer.
 module = ["bidi", "bidi.*", "arabic_reshaper", "arabic_reshaper.*"]
 ignore_missing_imports = true
 
@@ -194,7 +195,7 @@ forbidden_modules = ["lafz.packs", "lafz.cli", "lafz.bootstrap"]
 name = "Fixer plugins are independent of each other"
 type = "independence"
 # Each plugin ships and loads on its own, so one plugin never relies on another being installed.
-modules = ["lafz.fixers.baked_repair", "lafz.fixers.layout_swap"]
+modules = ["lafz.fixers.baked_repair", "lafz.fixers.layout_swap", "lafz.fixers.preshape"]
 
 [[tool.importlinter.contracts]]
 name = "Interfaces reach plugins only through the composition root"
