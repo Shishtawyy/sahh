@@ -191,6 +191,12 @@ source_modules = ["lafz.fixers"]
 forbidden_modules = ["lafz.packs", "lafz.cli", "lafz.bootstrap"]
 
 [[tool.importlinter.contracts]]
+name = "Fixer plugins are independent of each other"
+type = "independence"
+# Each plugin ships and loads on its own, so one plugin never relies on another being installed.
+modules = ["lafz.fixers.baked_repair", "lafz.fixers.layout_swap"]
+
+[[tool.importlinter.contracts]]
 name = "Interfaces reach plugins only through the composition root"
 type = "forbidden"
 source_modules = ["lafz.cli"]
