@@ -64,8 +64,11 @@ class LayoutSwapFixer:
         return self._conversion(first_count, second_count).convert(text)
 
     def _exclusive_counts(self, text: str) -> tuple[int, int]:
-        first_count = sum(char in self._first_only for char in text)
-        second_count = sum(char in self._second_only for char in text)
+        # Whitespace is left out of the evidence as it is left out of the total, so a layout
+        # that types a no-break space cannot push the confidence past 1.
+        visible = [char for char in text if not char.isspace()]
+        first_count = sum(char in self._first_only for char in visible)
+        second_count = sum(char in self._second_only for char in visible)
         return first_count, second_count
 
     def _conversion(self, first_count: int, second_count: int) -> LayoutConversion:

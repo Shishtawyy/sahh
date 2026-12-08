@@ -112,3 +112,11 @@ def test_conversion_between_layouts_without_shared_keys_changes_nothing() -> Non
     conversion = LayoutConversion(source, target)
     assert conversion.convert("xyz") == "xyz"
     assert (conversion.source, conversion.target) == (source, target)
+
+
+def test_keys_that_type_whitespace_are_no_evidence() -> None:
+    first = _layout("first", {("E01", 1): "\u00a0", ("E02", 1): "a"})
+    second = _layout("second", {("E01", 1): "x", ("E02", 1): "b"})
+    swap = LayoutSwapFixer(first, second)
+    assert swap.detect("\u00a0").confidence == 0.0
+    assert swap.detect("a\u00a0\u00a0").confidence == 1.0
