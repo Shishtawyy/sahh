@@ -4,15 +4,15 @@ Status: Accepted
 
 ## Context
 
-The project started as Lafz (لفظ, "wording"). The name was chosen to be neutral across languages,
-but it describes no part of what the product does, and the people who need the product are
-Arabic-script users: the text it repairs, converts and shapes is theirs. A name they read
+The project started as Lafz (لفظ, "wording"). The design described the name as
+language-neutral, but it describes no part of what the product does, and the people who need
+the product are Arabic-script users: the text it repairs, converts and shapes is theirs. A name they read
 without explanation is worth more than neutrality towards readers who do not need the tool.
 
 ## Decision
 
-The project is named Sahh, written صح in Arabic script, the word for "correct" and the mark
-Arabic speakers write beside a right answer.
+The project is named Sahh, written صح in Arabic script: the colloquial word for "correct",
+which teachers commonly write beside a right answer.
 
 - **Audience.** Arabic-script users are the primary audience, and صح is everyday vocabulary
   across Arabic-speaking regions.
