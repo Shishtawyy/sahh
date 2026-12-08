@@ -1,9 +1,9 @@
 from hypothesis import given
 from hypothesis import strategies as st
 
-from lafz.core.language_pack import LanguagePack
-from lafz.core.layout import KeyboardLayout
-from lafz.fixers.layout_swap import LayoutConversion, LayoutSwapFactory
+from sahh.core.language_pack import LanguagePack
+from sahh.core.layout import KeyboardLayout
+from sahh.fixers.layout_swap import LayoutConversion, LayoutSwapFactory
 
 
 def _layouts(pack: LanguagePack) -> tuple[KeyboardLayout, KeyboardLayout]:

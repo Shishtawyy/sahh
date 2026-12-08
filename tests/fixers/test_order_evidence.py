@@ -2,8 +2,8 @@ import arabic_reshaper
 import pytest
 from bidi import get_display
 
-from lafz.core.script import Script
-from lafz.fixers.baked_repair.order import JoiningFormOrder, LexicalOrder
+from sahh.core.script import Script
+from sahh.fixers.baked_repair.order import JoiningFormOrder, LexicalOrder
 
 RIGHT_TO_LEFT_EMBEDDING = chr(0x202B)
 POP_DIRECTIONAL_FORMATTING = chr(0x202C)

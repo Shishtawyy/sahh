@@ -2,10 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from lafz.core.layout import KeyboardLayout, KeyStroke
-from lafz.core.pack_loader import load_language_pack, load_layout, load_script
-from lafz.core.script import CodepointRange, MirroredPair, Script, TextDirection
-from lafz.errors import LanguagePackError, PackValidationError
+from sahh.core.layout import KeyboardLayout, KeyStroke
+from sahh.core.pack_loader import load_language_pack, load_layout, load_script
+from sahh.core.script import CodepointRange, MirroredPair, Script, TextDirection
+from sahh.errors import LanguagePackError, PackValidationError
 
 VALID_SCRIPT = """
 schema_version = 1

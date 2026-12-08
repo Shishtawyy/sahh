@@ -4,8 +4,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from lafz.core.detection import Detection
-from lafz.errors import InvalidConfidenceError, LafzError
+from sahh.core.detection import Detection
+from sahh.errors import InvalidConfidenceError, SahhError
 
 
 @given(st.floats(min_value=0.0, max_value=1.0))
@@ -21,7 +21,7 @@ def test_rejects_confidence_outside_unit_interval(confidence: float) -> None:
 
 def test_invalid_confidence_is_a_value_error_and_a_project_error() -> None:
     assert issubclass(InvalidConfidenceError, ValueError)
-    assert issubclass(InvalidConfidenceError, LafzError)
+    assert issubclass(InvalidConfidenceError, SahhError)
 
 
 def test_none_reports_zero_confidence_with_reason() -> None:

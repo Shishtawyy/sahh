@@ -4,10 +4,10 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from lafz.core.fixer import Fixer
-from lafz.core.language_pack import LanguagePack
-from lafz.fixers.baked_repair import BakedRepairFactory
-from lafz.fixers.preshape import PreshapeFactory, ShapingMode
+from sahh.core.fixer import Fixer
+from sahh.core.language_pack import LanguagePack
+from sahh.fixers.baked_repair import BakedRepairFactory
+from sahh.fixers.preshape import PreshapeFactory, ShapingMode
 from tests.fixers.strategies import sentences
 
 

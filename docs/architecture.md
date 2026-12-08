@@ -6,29 +6,29 @@ planned layers are in [`design.md`](design.md); decisions are recorded in [`adr/
 ## Layers
 
 ```
-lafz.cli            command-line interface
-lafz.bootstrap      composition root: discovers language packs and fixer plugins
-lafz.adapters.*     operating-system adapters behind ports defined in lafz.core
-lafz.fixers.*       fixer plugins (code, no language data)
-lafz.packs          built-in language packs (TOML data only)
-lafz.core           models, protocols, registries, policy, history and undo
+sahh.cli            command-line interface
+sahh.bootstrap      composition root: discovers language packs and fixer plugins
+sahh.adapters.*     operating-system adapters behind ports defined in sahh.core
+sahh.fixers.*       fixer plugins (code, no language data)
+sahh.packs          built-in language packs (TOML data only)
+sahh.core           models, protocols, registries, policy, history and undo
 ```
 
 Dependencies point inwards:
 
-- `lafz.core` imports none of the other layers and has no OS, UI or network code.
-- `lafz.fixers` imports only `lafz.core` and third-party libraries. Plugins do not import each
-  other; shared helpers live in `lafz.fixers.common`.
-- `lafz.adapters` imports only `lafz.core`. Only adapters may use `ctypes`.
-- `lafz.cli` reaches plugins, packs and adapters only through `lafz.bootstrap`.
+- `sahh.core` imports none of the other layers and has no OS, UI or network code.
+- `sahh.fixers` imports only `sahh.core` and third-party libraries. Plugins do not import each
+  other; shared helpers live in `sahh.fixers.common`.
+- `sahh.adapters` imports only `sahh.core`. Only adapters may use `ctypes`.
+- `sahh.cli` reaches plugins, packs and adapters only through `sahh.bootstrap`.
 - No module imports a network library.
 
 import-linter enforces these rules (`uv run lint-imports`, configured in `pyproject.toml`).
 The tests in `tests/architecture/` add the rules that import contracts cannot express:
-`lafz.core`, `lafz.fixers`, `lafz.adapters` and `lafz.cli` contain only ASCII source and never
+`sahh.core`, `sahh.fixers`, `sahh.adapters` and `sahh.cli` contain only ASCII source and never
 name a language pack, so that language data stays in packs.
 
-The tray application adds `lafz.ui` in a later milestone.
+The tray application adds `sahh.ui` in a later milestone.
 
 ## Core
 
@@ -56,7 +56,7 @@ so one bad installation cannot disable the others.
 A fixer repairs one kind of defect. It is pure, total and deterministic: `fix` never raises
 and returns its input unchanged when there is no evidence of the defect.
 
-1. Create a package under `src/lafz/fixers/<fixer_id>/`, or in a separate distribution.
+1. Create a package under `src/sahh/fixers/<fixer_id>/`, or in a separate distribution.
 2. Implement the `Fixer` protocol: `fixer_id`, `detect(text) -> Detection` and
    `fix(text) -> str`. Read every script- or language-specific value from the `LanguagePack`
    passed to the factory, never from constants in the code.
@@ -66,8 +66,8 @@ and returns its input unchanged when there is no evidence of the defect.
 4. Register the factory class in `pyproject.toml`:
 
    ```toml
-   [project.entry-points."lafz.fixers"]
-   my_fixer = "lafz.fixers.my_fixer:MyFixerFactory"
+   [project.entry-points."sahh.fixers"]
+   my_fixer = "sahh.fixers.my_fixer:MyFixerFactory"
    ```
 
 5. Write tests first, under `tests/fixers/`: unit tests for each step, Hypothesis properties
@@ -75,7 +75,7 @@ and returns its input unchanged when there is no evidence of the defect.
    strings, and fixtures of real inputs with expected outputs.
 6. Add the capability to the packs that supply the data the fixer needs.
 
-`lafz.fixers.baked_repair` is the reference implementation. ADR 0008 explains its pipeline.
+`sahh.fixers.baked_repair` is the reference implementation. ADR 0008 explains its pipeline.
 
 | Fixer | Purpose | Runs on |
 |---|---|---|
@@ -90,14 +90,14 @@ their hotkey, as `design.md` describes.
 
 ## Adapters
 
-Each adapter implements a port from `lafz.core.ports` against an operating-system API. The
+Each adapter implements a port from `sahh.core.ports` against an operating-system API. The
 adapter takes that API as an injected protocol, so its logic runs on any platform in tests with
 a fake. The ctypes bindings that implement the protocols are the only platform-specific code and
 are imported only on that platform (ADR 0010).
 
 | Module | Responsibility |
 |---|---|
-| `windows.clipboard` | `WindowsClipboard`: Unicode text with retries while another process holds the clipboard, and a private format that marks Lafz's own writes |
+| `windows.clipboard` | `WindowsClipboard`: Unicode text with retries while another process holds the clipboard, and a private format that marks Sahh's own writes |
 | `windows.hotkey` | `WindowsHotkeyBackend`: registers global hotkeys and dispatches their messages |
 | `windows.input` | `WindowsInputInjector`: sends Ctrl+C and Ctrl+V after releasing held modifiers |
 | `windows.native` | ctypes bindings of user32 and kernel32, imported only on Windows |
@@ -149,13 +149,13 @@ names it. A language may use a script defined in another root, including the bui
 
 To ship a pack:
 
-- **Built in:** add the files under `src/lafz/packs/` and tests under `tests/packs/`.
+- **Built in:** add the files under `src/sahh/packs/` and tests under `tests/packs/`.
 - **As a distribution:** publish a package containing a `scripts/` or `languages/` directory and
-  register it under the `lafz.language_packs` entry point group.
+  register it under the `sahh.language_packs` entry point group.
 - **Locally:** keep the files in a directory and pass it with `--packs-dir`. Later sources
   override earlier ones, with a warning, when identifiers collide.
 
-Check a pack directory with `lafz packs validate DIR`. It exits with status 1 when DIR is not a
+Check a pack directory with `sahh packs validate DIR`. It exits with status 1 when DIR is not a
 directory, holds no pack data, or contains a file that fails to load, and prints each problem.
 
 Capabilities used by the built-in fixers:

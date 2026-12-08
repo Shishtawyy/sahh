@@ -1,7 +1,7 @@
 import pytest
 
-from lafz.core.layout import KeyboardLayout, KeyStroke
-from lafz.errors import InvalidKeyStrokeError
+from sahh.core.layout import KeyboardLayout, KeyStroke
+from sahh.errors import InvalidKeyStrokeError
 
 
 def _layout(outputs: dict[KeyStroke, str]) -> KeyboardLayout:

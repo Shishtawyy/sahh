@@ -5,12 +5,12 @@ import arabic_reshaper
 import pytest
 from bidi import get_display
 
-from lafz.core.fixer import Fixer, FixerFactory
-from lafz.core.fixer_registry import FixerRegistry
-from lafz.core.language_pack import LanguagePack
-from lafz.core.policy import apply_if_confident
-from lafz.fixers.baked_repair import BakedRepairFactory
-from lafz.fixers.common.lines import PARAGRAPH_SEPARATORS
+from sahh.core.fixer import Fixer, FixerFactory
+from sahh.core.fixer_registry import FixerRegistry
+from sahh.core.language_pack import LanguagePack
+from sahh.core.policy import apply_if_confident
+from sahh.fixers.baked_repair import BakedRepairFactory
+from sahh.fixers.common.lines import PARAGRAPH_SEPARATORS
 
 RIGHT_TO_LEFT_EMBEDDING = chr(0x202B)
 POP_DIRECTIONAL_FORMATTING = chr(0x202C)

@@ -3,9 +3,9 @@ from importlib.metadata import EntryPoint
 
 import pytest
 
-from lafz.core.fixer import Fixer, FixerFactory
-from lafz.core.fixer_registry import FixerRegistry
-from lafz.errors import (
+from sahh.core.fixer import Fixer, FixerFactory
+from sahh.core.fixer_registry import FixerRegistry
+from sahh.errors import (
     CapabilityMismatchError,
     DuplicateFixerError,
     FixerError,
@@ -13,7 +13,7 @@ from lafz.errors import (
 )
 from tests.core.fakes import UppercaseFactory, UppercaseFixer, make_pack
 
-FIXER_GROUP = "lafz.fixers"
+FIXER_GROUP = "sahh.fixers"
 
 
 def test_fakes_satisfy_the_protocols() -> None:
@@ -55,9 +55,9 @@ def test_duplicate_fixer_ids_are_rejected_on_construction() -> None:
 @pytest.mark.parametrize(
     ("value", "reason"),
     [
-        ("lafz_missing_fixer_module:Factory", "cannot be loaded"),
-        ("lafz.core.detection:Detection", "cannot be loaded"),
-        ("lafz.core.detection:MIN_CONFIDENCE", "is not a fixer factory"),
+        ("sahh_missing_fixer_module:Factory", "cannot be loaded"),
+        ("sahh.core.detection:Detection", "cannot be loaded"),
+        ("sahh.core.detection:MIN_CONFIDENCE", "is not a fixer factory"),
     ],
 )
 def test_broken_entry_points_are_rejected_with_a_log(

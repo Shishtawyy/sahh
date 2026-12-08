@@ -18,8 +18,8 @@ my-packs/
       pack.toml         # one directory per language
 ```
 
-The built-in root is `src/lafz/packs/`. Other roots come from installed distributions that
-register under the `lafz.language_packs` entry point group, or from a directory passed with
+The built-in root is `src/sahh/packs/`. Other roots come from installed distributions that
+register under the `sahh.language_packs` entry point group, or from a directory passed with
 `--packs-dir`. Scripts and layouts load before languages, from every root, so a language may
 reference a script or layout defined in any root. When two roots define the same identifier,
 the later one wins and a warning is logged.
@@ -119,7 +119,7 @@ strategies.
 ## 5. Validate
 
 ```bash
-uv run lafz packs validate path/to/my-packs
+uv run sahh packs validate path/to/my-packs
 ```
 
 The command reports every file that fails to load and exits with status 1. Then run the full

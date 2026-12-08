@@ -44,7 +44,7 @@ jobs:
       - name: Tests
         run: uv run pytest
       - name: Core coverage
-        run: uv run coverage report --include="*/lafz/core/*" --fail-under=90
+        run: uv run coverage report --include="*/sahh/core/*" --fail-under=90
 
   audit:
     name: Dependency audit

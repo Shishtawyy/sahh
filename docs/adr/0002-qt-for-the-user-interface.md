@@ -16,7 +16,7 @@ algorithm, exposes widgets through UI Automation and AT-SPI, and provides `QSyst
 
 ## Decision
 
-Use PySide6 for all user-interface code. Confine Qt imports to `lafz.ui` and the adapters that
+Use PySide6 for all user-interface code. Confine Qt imports to `sahh.ui` and the adapters that
 need them; the core stays free of Qt.
 
 ## Consequences

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-PACKAGE_ROOT = Path(__file__).resolve().parents[2] / "src" / "lafz"
+PACKAGE_ROOT = Path(__file__).resolve().parents[2] / "src" / "sahh"
 PACK_DATA_ROOT = PACKAGE_ROOT / "packs"
 PYPROJECT = PACKAGE_ROOT.parents[1] / "pyproject.toml"
 SHARED_FIXER_PACKAGES = frozenset({"common"})
@@ -164,13 +164,13 @@ def _independent_fixer_modules() -> set[str]:
         for contract in contracts
         if contract["type"] == "independence"
         for module in contract["modules"]
-        if module.startswith("lafz.fixers.")
+        if module.startswith("sahh.fixers.")
     }
 
 
 def test_every_fixer_plugin_is_independent_of_the_others() -> None:
     plugins = {
-        f"lafz.fixers.{path.parent.name}"
+        f"sahh.fixers.{path.parent.name}"
         for path in (PACKAGE_ROOT / "fixers").glob("*/__init__.py")
         if path.parent.name not in SHARED_FIXER_PACKAGES
     }

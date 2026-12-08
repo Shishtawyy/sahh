@@ -1,17 +1,17 @@
-**Lafz works 100% offline: it contains no network code.**
+**Sahh works 100% offline: it contains no network code.**
 
-# Lafz
+# Sahh (صح)
 
-Lafz is a desktop toolkit for Arabic-script text on Windows and Linux. It repairs text that
-arrives broken from PDFs and design tools, converts text typed with the wrong keyboard layout,
-and pre-shapes Arabic for games and applications that cannot render it.
+Sahh, Arabic for "correct", is a desktop toolkit for Arabic-script text on Windows and Linux.
+It repairs text that arrives broken from PDFs and design tools, converts text typed with the
+wrong keyboard layout, and pre-shapes Arabic for games and applications that cannot render it.
 
 > Status: early development. The command-line repair tool works today; the tray application
 > follows the plan in [`docs/design.md`](docs/design.md).
 
 ## What it fixes
 
-| Problem | Example | Lafz |
+| Problem | Example | Sahh |
 |---|---|---|
 | Baked text copied from a PDF | `ﻢﻟﺎﻌﻟﺎﺑ ﺎﺒﺣﺮﻣ` | `مرحبا بالعالم` |
 | Wrong keyboard layout | `lvpfh` | `مرحبا` (planned) |
@@ -26,13 +26,13 @@ Requires Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
-uv run lafz repair extracted.txt -o repaired.txt
-uv run lafz detect extracted.txt
-uv run lafz packs list
-uv run lafz packs validate path/to/my-packs
+uv run sahh repair extracted.txt -o repaired.txt
+uv run sahh detect extracted.txt
+uv run sahh packs list
+uv run sahh packs validate path/to/my-packs
 ```
 
-`lafz repair` leaves text unchanged when the detection confidence is below the threshold
+`sahh repair` leaves text unchanged when the detection confidence is below the threshold
 (`--threshold`, default 0.6). `--force` repairs every line that carries evidence regardless of
 the overall score. `--pack` selects a language pack when more than one supports the repair,
 and `--packs-dir` loads additional packs from a directory. Input and output are UTF-8; without
@@ -54,7 +54,7 @@ design decisions.
 
 ## Related projects
 
-Lafz builds on, or sits alongside, the following projects:
+Sahh builds on, or sits alongside, the following projects:
 
 - [python-bidi](https://github.com/MeirKriheli/python-bidi): Unicode Bidirectional Algorithm;
   used for reordering.

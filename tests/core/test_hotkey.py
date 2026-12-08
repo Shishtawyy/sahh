@@ -2,8 +2,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from lafz.core.hotkey import Hotkey, Modifier
-from lafz.errors import InvalidHotkeyError
+from sahh.core.hotkey import Hotkey, Modifier
+from sahh.errors import InvalidHotkeyError
 
 
 @pytest.mark.parametrize(

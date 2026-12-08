@@ -17,12 +17,12 @@ asked for that direction.
 
 ## Decision
 
-Build Lafz as a new project. Reuse established libraries for the hard algorithms (python-bidi,
+Build Sahh as a new project. Reuse established libraries for the hard algorithms (python-bidi,
 arafix, arabic-reshaper) instead of reimplementing them. Credit related tools in the README.
 
 ## Consequences
 
 - Full control over architecture, quality bar and roadmap.
-- The wrong-layout feature duplicates functionality available elsewhere; Lafz differentiates
+- The wrong-layout feature duplicates functionality available elsewhere; Sahh differentiates
   through clipboard repair, pre-shaping and multi-language packs.
 - Maintenance and community building start from zero.

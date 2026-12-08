@@ -4,9 +4,9 @@ from bidi import get_display
 from hypothesis import given
 from hypothesis import strategies as st
 
-from lafz.core.fixer import Fixer
-from lafz.core.language_pack import LanguagePack
-from lafz.fixers.baked_repair import BakedRepairFactory
+from sahh.core.fixer import Fixer
+from sahh.core.language_pack import LanguagePack
+from sahh.fixers.baked_repair import BakedRepairFactory
 from tests.fixers.strategies import left_to_right_sentences, sentences
 
 

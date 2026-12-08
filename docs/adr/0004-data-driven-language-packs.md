@@ -14,7 +14,7 @@ change and a review of core logic.
 - The core models concepts only: script, language pack, keyboard layout, physical key,
   detection hints. It contains no letters, layouts or language codes.
 - Each script and language is described by TOML data files in a pack root with `scripts/`
-  and `languages/` directories. Packs are discovered through the `lafz.language_packs` entry
+  and `languages/` directories. Packs are discovered through the `sahh.language_packs` entry
   point group and explicit directories, and are validated on load. Invalid packs are skipped
   with a logged reason.
 - Fixers are generic strategies configured by a pack. A factory declares the capabilities it

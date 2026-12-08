@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from lafz.core.fixer import Fixer
-from lafz.core.language_pack import LanguagePack
-from lafz.fixers.baked_repair import BakedRepairFactory
+from sahh.core.fixer import Fixer
+from sahh.core.language_pack import LanguagePack
+from sahh.fixers.baked_repair import BakedRepairFactory
 
 CORPUS = Path(__file__).resolve().parents[1] / "fixtures" / "baked"
 FORMAT_CATEGORY = "Cf"

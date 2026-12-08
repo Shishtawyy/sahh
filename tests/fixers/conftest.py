@@ -1,8 +1,8 @@
 import pytest
 
-from lafz.core.language_pack import LanguagePack
-from lafz.core.pack_registry import LanguagePackRegistry, entry_point_pack_sources
-from lafz.core.script import Script
+from sahh.core.language_pack import LanguagePack
+from sahh.core.pack_registry import LanguagePackRegistry, entry_point_pack_sources
+from sahh.core.script import Script
 
 
 @pytest.fixture(scope="session")

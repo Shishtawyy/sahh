@@ -2,9 +2,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from lafz.core.script import MirroredPair, TextDirection
-from lafz.fixers.common.bidi import reorder_and_mirror, reorder_for_display
-from lafz.fixers.common.lines import split_line_ending, split_lines
+from sahh.core.script import MirroredPair, TextDirection
+from sahh.fixers.common.bidi import reorder_and_mirror, reorder_for_display
+from sahh.fixers.common.lines import split_line_ending, split_lines
 
 
 @pytest.mark.parametrize(

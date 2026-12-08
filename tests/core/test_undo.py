@@ -2,9 +2,9 @@ import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-from lafz.core.history import FixHistory, FixRecord
-from lafz.core.ports import ClipboardBackend
-from lafz.core.undo import UndoService
+from sahh.core.history import FixHistory, FixRecord
+from sahh.core.ports import ClipboardBackend
+from sahh.core.undo import UndoService
 from tests.core.fakes import FakeClipboard
 
 FIX = FixRecord("upper", "abc", "ABC", 0.9)

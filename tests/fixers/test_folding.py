@@ -1,5 +1,5 @@
-from lafz.core.script import Script
-from lafz.fixers.baked_repair.folding import fold_presentation_forms
+from sahh.core.script import Script
+from sahh.fixers.baked_repair.folding import fold_presentation_forms
 
 
 def test_folds_contextual_forms_to_base_letters(arabic_script: Script) -> None:

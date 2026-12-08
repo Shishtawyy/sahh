@@ -1,5 +1,5 @@
-from lafz.core.pack_registry import LanguagePackRegistry, entry_point_pack_sources
-from lafz.core.script import TextDirection
+from sahh.core.pack_registry import LanguagePackRegistry, entry_point_pack_sources
+from sahh.core.script import TextDirection
 
 
 def test_built_in_packs_are_published_through_entry_points() -> None:

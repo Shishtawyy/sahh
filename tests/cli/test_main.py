@@ -6,7 +6,7 @@ import arabic_reshaper
 import pytest
 from bidi import get_display
 
-from lafz.cli.main import Streams, main, run
+from sahh.cli.main import Streams, main, run
 
 SENTENCE = "ذهب الطلاب إلى المكتبة لاستعارة الكتب"
 BAKED = str(get_display(arabic_reshaper.reshape(SENTENCE)))
@@ -216,10 +216,16 @@ def test_main_uses_the_process_streams(monkeypatch: pytest.MonkeyPatch) -> None:
     stdin = io.TextIOWrapper(io.BytesIO(BAKED.encode("utf-8")), encoding="utf-8")
     output = io.BytesIO()
     stdout = io.TextIOWrapper(output, encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["lafz", "repair"])
+    monkeypatch.setattr(sys, "argv", ["sahh", "repair"])
     monkeypatch.setattr(sys, "stdin", stdin)
     monkeypatch.setattr(sys, "stdout", stdout)
     with pytest.raises(SystemExit) as raised:
         main()
     assert raised.value.code == EXIT_OK
     assert output.getvalue().decode("utf-8") == SENTENCE
+
+
+def test_help_names_the_sahh_command(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        Console().run("--help")
+    assert capsys.readouterr().out.startswith("usage: sahh")

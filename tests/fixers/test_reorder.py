@@ -1,7 +1,7 @@
 import pytest
 
-from lafz.core.script import Script, TextDirection
-from lafz.fixers.baked_repair.reorder import paragraph_direction, reorder_visual_line
+from sahh.core.script import Script, TextDirection
+from sahh.fixers.baked_repair.reorder import paragraph_direction, reorder_visual_line
 from tests.core.fakes import EMPTY_SCRIPT
 
 

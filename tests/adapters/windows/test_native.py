@@ -10,16 +10,16 @@ if sys.platform == "win32":
 
     import pytest
 
-    from lafz.adapters.windows.clipboard import WindowsClipboard
-    from lafz.adapters.windows.hotkey import (
+    from sahh.adapters.windows.clipboard import WindowsClipboard
+    from sahh.adapters.windows.hotkey import (
         MOD_ALT,
         MOD_CONTROL,
         MOD_NOREPEAT,
         MOD_SHIFT,
         MOD_WIN,
     )
-    from lafz.adapters.windows.input import UNASSIGNED_KEY, VK_LSHIFT, KeyEvent
-    from lafz.adapters.windows.native import Win32ClipboardApi, Win32HotkeyApi, Win32InputApi
+    from sahh.adapters.windows.input import UNASSIGNED_KEY, VK_LSHIFT, KeyEvent
+    from sahh.adapters.windows.native import Win32ClipboardApi, Win32HotkeyApi, Win32InputApi
 
     VK_F24 = 0x87
     UNLIKELY_MODIFIERS = MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_WIN | MOD_NOREPEAT
@@ -32,7 +32,7 @@ if sys.platform == "win32":
         adapter.close()
 
     def test_clipboard_round_trips_unicode_text(clipboard: WindowsClipboard) -> None:
-        text = "مرحبا \U0001f600 lafz"
+        text = "مرحبا \U0001f600 sahh"
         clipboard.write_text(text)
         assert clipboard.read_text() == text
         assert clipboard.holds_own_text()

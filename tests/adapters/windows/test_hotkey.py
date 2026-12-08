@@ -1,6 +1,6 @@
 import pytest
 
-from lafz.adapters.windows.hotkey import (
+from sahh.adapters.windows.hotkey import (
     MOD_ALT,
     MOD_CONTROL,
     MOD_NOREPEAT,
@@ -8,9 +8,9 @@ from lafz.adapters.windows.hotkey import (
     MOD_WIN,
     WindowsHotkeyBackend,
 )
-from lafz.core.hotkey import Hotkey
-from lafz.core.ports import HotkeyBackend
-from lafz.errors import HotkeyRegistrationError
+from sahh.core.hotkey import Hotkey
+from sahh.core.ports import HotkeyBackend
+from sahh.errors import HotkeyRegistrationError
 from tests.adapters.windows.fakes import FakeHotkeyApi
 
 
