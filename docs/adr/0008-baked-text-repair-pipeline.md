@@ -18,34 +18,44 @@ pypdf, pdfminer.six and pdftotext) and against round trips of the shaping pipeli
 
 Compose the repair from narrow, well-defined steps, applied to each line independently:
 
-1. Per-line evidence: the presentation-form ratio from the script's data, and order evidence
-   from Unicode joining forms. Each pair of adjacent forms that fits only one order votes for
-   it, with word edges counting as non-joining neighbours. When no pair votes, arafix's
-   lexical detector reads the line with presentation forms folded.
-2. Reorder lines with an order score of at least 0.3 using python-bidi (UAX #9) at the
-   script's paragraph direction.
-3. Fold presentation forms in lines with a ratio of at least 0.3, one code point at a time
-   with NFKC (UAX #15), after reordering so that ligatures such as lam-alef expand in logical
-   order.
-4. In every repaired line, swap the characters of a mirrored pair that is balanced but closes
-   before it opens. python-bidi does not mirror characters, so pairs inverted by producers
-   that do are restored here.
+1. Presentation-form evidence: the share of the script's letters that lie in its
+   presentation-form ranges. Only lines where it reaches 0.3 are repaired.
+2. Order evidence, only on those lines: each pair of adjacent joining forms that fits only one
+   order votes for it, with word edges counting as non-joining neighbours. When no pair votes,
+   and the pack declares the `lexical_order` capability, arafix's lexical detector reads the
+   line with presentation forms folded.
+3. Reorder lines with an order score of at least 0.3 using python-bidi (UAX #9). A line with
+   left-to-right letters at both ends is laid out as a left-to-right paragraph; any other line
+   uses the script's direction.
+4. Fold presentation forms one code point at a time with NFKC (UAX #15), after reordering so
+   that ligatures such as lam-alef expand in logical order.
+5. Swap the characters of a paired bracket that is balanced but closes before it opens.
+   python-bidi does not mirror characters, so pairs inverted by producers that do are
+   restored here. Packs list only UAX #9 paired brackets; `<`, `>` and guillemets also act as
+   operators and quotation marks.
 
-Lines with fewer than two script letters, or without evidence, are returned unchanged.
+Lines end only at CR, LF and CRLF.
 
-Poppler's pdftotext extracts lam-alef ligatures from Chromium PDFs as alef-lam in lines that
-are otherwise in logical order. arafix reads that transposition as strong evidence of visual
-order, so lines where arafix reports a certain lam-alef transposition get no lexical evidence.
+arafix scores common clean phrases, such as greetings, as reversed with full confidence, so
+its evidence never applies to lines without presentation forms. Poppler's pdftotext extracts
+lam-alef ligatures from Chromium PDFs as alef-lam in lines that are otherwise in logical order,
+which arafix also reads as visual order, so lines where arafix reports a certain lam-alef
+transposition get no lexical evidence.
 
 ## Consequences
 
-- Repairs on the fixture corpus and on generated round trips are exact for every case that the
-  evidence can decide. Lines whose words all shape to a single glyph read the same in both
-  orders and are not reordered.
+- Clean text is never changed, and repairs on the fixture corpus and generated round trips
+  are exact for every case the evidence can decide.
+- Lines of base letters stored in visual order are not repaired. A reliable order signal for
+  them is future work.
+- Lines whose words all shape to a single glyph read the same in both orders and are not
+  reordered.
+- A line that starts with Latin letters and ends with a baked run is ambiguous between a
+  left-to-right paragraph and a right-to-left one; it is laid out right to left.
 - Digit and Latin runs fused to neighbouring words by pypdf, and lam-alef ligatures transposed
   by pdftotext, remain unrepaired and are recorded as strict expected failures in the fixture
   tests.
 - arafix is used only for detection, which limits exposure to its reordering behaviour. Its
-  lexical evidence covers Arabic only; lines in other scripts rely on joining forms alone.
+  lexicon covers Arabic, so only packs whose language it covers declare `lexical_order`.
 - The thresholds are constants in the fixer, validated against the corpus and the property
   tests. Moving them into pack data is deferred until a second script needs different values.

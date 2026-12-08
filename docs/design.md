@@ -74,20 +74,18 @@ detected from the layouts installed in the operating system.
 Each line is examined independently:
 
 1. **Presentation-form evidence:** the share of the script's letters that lie in its
-   presentation-form ranges.
+   presentation-form ranges. Lines without this evidence are never changed.
 2. **Order evidence:** Unicode joining forms encode position within a word. In logical order a
    letter that joins the next one is followed by a letter that joins the previous one; in
    visual order the relation is reversed. Adjacent forms vote for the order they fit. When no
-   pair votes, for example in lines of base letters, a linguistic detector supplies the order
-   evidence.
+   pair votes, a linguistic detector supplies the order evidence for languages it covers.
 3. **Repair:** lines in visual order are reordered with the Unicode Bidirectional Algorithm
    (UAX #9), presentation forms are folded to their compatibility decompositions (UAX #15) one
    code point at a time, and bracket pairs that close before they open are swapped back.
 
-Lines without evidence are returned unchanged. Text that is shaped but already in logical
-order is folded without reordering. The detection confidence for a text is the average of
-each line's strongest evidence, weighted by the line's script letters. Details and known
-limitations are recorded in ADR 0008.
+Text that is shaped but already in logical order is folded without reordering. The detection
+confidence for a text is the average of each line's strongest evidence, weighted by the line's
+script letters. Details and known limitations are recorded in ADR 0008.
 
 ## 3. Product principles
 

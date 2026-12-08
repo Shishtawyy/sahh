@@ -26,8 +26,8 @@ Requires Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
-uv run lafz repair < extracted.txt > repaired.txt
-uv run lafz detect < extracted.txt
+uv run lafz repair extracted.txt -o repaired.txt
+uv run lafz detect extracted.txt
 uv run lafz packs list
 uv run lafz packs validate path/to/my-packs
 ```
@@ -35,7 +35,9 @@ uv run lafz packs validate path/to/my-packs
 `lafz repair` leaves text unchanged when the detection confidence is below the threshold
 (`--threshold`, default 0.6). `--force` repairs every line that carries evidence regardless of
 the overall score. `--pack` selects a language pack when more than one supports the repair,
-and `--packs-dir` loads additional packs from a directory.
+and `--packs-dir` loads additional packs from a directory. Input and output are UTF-8; without
+a file argument the commands read stdin and write stdout. On Windows, prefer `-o` to shell
+redirection, which can re-encode the output.
 
 ## Development
 
@@ -45,8 +47,8 @@ uv run pre-commit install
 uv run pytest
 ```
 
-The checks run in CI on Windows and Ubuntu: ruff, mypy in strict mode, import-linter contracts,
-codespell, pytest with coverage, and pip-audit. See [`docs/architecture.md`](docs/architecture.md)
+CI runs ruff, mypy in strict mode, import-linter contracts, codespell and pytest with coverage
+on Windows and Ubuntu, and pip-audit over the locked dependencies. See [`docs/architecture.md`](docs/architecture.md)
 for the layering rules and for adding fixers and language packs, and [`docs/adr/`](docs/adr/) for
 design decisions.
 

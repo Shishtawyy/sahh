@@ -100,7 +100,7 @@ A language file names its script and the capabilities its data supports:
 schema_version = 1
 id = "fa"                         # BCP 47 language tag
 script = "Arab"                   # a script id from any pack root
-capabilities = ["baked_repair"]
+capabilities = ["baked_repair"]  # add "lexical_order" only if arafix covers the language
 
 [names]
 en = "Persian"
@@ -118,5 +118,12 @@ To ship a pack:
 - **Locally:** keep the files in a directory and pass it with `--packs-dir`. Later sources
   override earlier ones, with a warning, when identifiers collide.
 
-Check a pack directory with `lafz packs validate DIR`; it prints every rejected file and exits
-with status 1 when there is one.
+Check a pack directory with `lafz packs validate DIR`. It exits with status 1 when DIR is not a
+directory, holds no pack data, or contains a file that fails to load, and prints each problem.
+
+Capabilities used by the built-in fixer:
+
+| Capability | Meaning |
+|---|---|
+| `baked_repair` | The script data supports repair of baked text. |
+| `lexical_order` | arafix's lexicon covers the language, so it may supply order evidence. |
