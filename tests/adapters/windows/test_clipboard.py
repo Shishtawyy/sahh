@@ -1,0 +1,165 @@
+import pytest
+
+from lafz.adapters.windows.clipboard import (
+    CF_UNICODETEXT,
+    OWN_CONTENT_FORMAT,
+    RetryPolicy,
+    WindowsClipboard,
+)
+from lafz.core.ports import ClipboardBackend
+from lafz.errors import ClipboardUnavailableError
+from tests.adapters.windows.fakes import FakeClipboardApi
+
+
+class RecordingSleep:
+    def __init__(self) -> None:
+        self.delays: list[float] = []
+
+    def __call__(self, delay: float) -> None:
+        self.delays.append(delay)
+
+
+def _clipboard(api: FakeClipboardApi, sleep: RecordingSleep | None = None) -> WindowsClipboard:
+    return WindowsClipboard(api, RetryPolicy(attempts=4, delay=0.01), sleep or RecordingSleep())
+
+
+def test_satisfies_the_clipboard_port() -> None:
+    assert isinstance(_clipboard(FakeClipboardApi()), ClipboardBackend)
+
+
+@pytest.mark.parametrize("text", ["", "plain", "مرحبا 2026", "\U0001f600", "lone \udc80 half"])
+def test_written_text_reads_back_unchanged(text: str) -> None:
+    clipboard = _clipboard(FakeClipboardApi())
+    clipboard.write_text(text)
+    assert clipboard.read_text() == text
+
+
+def test_writes_utf16_with_a_terminator() -> None:
+    api = FakeClipboardApi()
+    _clipboard(api).write_text("ab")
+    assert bytes(api.heap[api.contents[CF_UNICODETEXT]]) == b"a\x00b\x00\x00\x00"
+
+
+def test_own_writes_are_tagged() -> None:
+    api = FakeClipboardApi()
+    clipboard = _clipboard(api)
+    clipboard.write_text("fixed")
+    assert clipboard.holds_own_text()
+    assert OWN_CONTENT_FORMAT in api.formats
+
+
+def test_text_from_other_applications_is_not_tagged() -> None:
+    api = FakeClipboardApi()
+    clipboard = _clipboard(api)
+    clipboard.write_text("fixed")
+    api.copy_from_another_application("x\x00\x00\x00".encode("latin-1"), CF_UNICODETEXT)
+    assert not clipboard.holds_own_text()
+    assert clipboard.read_text() == "x"
+
+
+def test_reading_an_empty_clipboard_returns_none() -> None:
+    api = FakeClipboardApi()
+    assert _clipboard(api).read_text() is None
+    assert not api.is_open
+
+
+def test_reading_a_clipboard_without_data_returns_none() -> None:
+    api = FakeClipboardApi()
+    api.contents[CF_UNICODETEXT] = 0
+    assert _clipboard(api).read_text() is None
+
+
+def test_reading_stops_at_the_first_terminator() -> None:
+    api = FakeClipboardApi()
+    api.copy_from_another_application(b"a\x00\x00\x00c\x00\x00\x00", CF_UNICODETEXT)
+    assert _clipboard(api).read_text() == "a"
+
+
+def test_a_terminator_must_start_on_a_code_unit_boundary() -> None:
+    api = FakeClipboardApi()
+    api.copy_from_another_application(
+        "\u0100\u0001".encode("utf-16-le") + b"\x00\x00", CF_UNICODETEXT
+    )
+    assert _clipboard(api).read_text() == "\u0100\u0001"
+
+
+def test_reading_accepts_text_without_a_terminator() -> None:
+    api = FakeClipboardApi()
+    api.copy_from_another_application("abc".encode("utf-16-le") + b"\x00", CF_UNICODETEXT)
+    assert _clipboard(api).read_text() == "abc"
+
+
+def test_retries_while_another_application_holds_the_clipboard() -> None:
+    api = FakeClipboardApi(busy_attempts=3)
+    sleep = RecordingSleep()
+    _clipboard(api, sleep).write_text("x")
+    assert sleep.delays == [0.01, 0.01, 0.01]
+    assert api.open_calls == 4
+
+
+def test_gives_up_after_the_last_attempt() -> None:
+    api = FakeClipboardApi(busy_attempts=4)
+    sleep = RecordingSleep()
+    with pytest.raises(ClipboardUnavailableError, match="held by another application"):
+        _clipboard(api, sleep).read_text()
+    assert len(sleep.delays) == 3
+
+
+@pytest.mark.parametrize(
+    ("setting", "message"),
+    [
+        ("fail_empty", "cannot be emptied"),
+        ("fail_alloc", "out of memory"),
+        ("fail_lock", "out of memory"),
+    ],
+)
+def test_failed_writes_close_the_clipboard_and_leak_nothing(setting: str, message: str) -> None:
+    api = FakeClipboardApi()
+    setattr(api, setting, True)
+    with pytest.raises(ClipboardUnavailableError, match=message):
+        _clipboard(api).write_text("x")
+    assert not api.is_open
+    assert api.leaked_handles() == set()
+
+
+def test_rejected_text_data_is_freed() -> None:
+    api = FakeClipboardApi(fail_set_formats={CF_UNICODETEXT})
+    with pytest.raises(ClipboardUnavailableError, match="rejected the text"):
+        _clipboard(api).write_text("x")
+    assert api.leaked_handles() == set()
+    assert not api.is_open
+
+
+def test_rejected_tag_is_freed() -> None:
+    api = FakeClipboardApi()
+    clipboard = _clipboard(api)
+    api.fail_set_formats = {api.register_clipboard_format(OWN_CONTENT_FORMAT)}
+    with pytest.raises(ClipboardUnavailableError, match="rejected the text"):
+        clipboard.write_text("x")
+    assert api.leaked_handles() == set()
+
+
+def test_an_unregistrable_tag_format_is_an_error() -> None:
+    with pytest.raises(ClipboardUnavailableError, match="cannot register"):
+        _clipboard(FakeClipboardApi(fail_register=True))
+
+
+def test_close_destroys_the_owner_window() -> None:
+    api = FakeClipboardApi()
+    _clipboard(api).close()
+    assert api.destroyed_windows == [api.owner]
+
+
+@pytest.mark.parametrize(("attempts", "delay"), [(0, 0.01), (3, -1.0)])
+def test_retry_policy_needs_an_attempt_and_a_non_negative_delay(
+    attempts: int, delay: float
+) -> None:
+    with pytest.raises(ValueError, match="retry policy"):
+        RetryPolicy(attempts, delay)
+
+
+def test_unreadable_clipboard_memory_reads_as_empty_text() -> None:
+    api = FakeClipboardApi()
+    api.copy_from_another_application(b"x\x00\x00\x00", CF_UNICODETEXT)
+    api.fail_lock = True
+    assert _clipboard(api).read_text() == ""

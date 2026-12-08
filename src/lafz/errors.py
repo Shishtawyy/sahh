@@ -33,6 +33,10 @@ class InvalidHistoryCapacityError(LafzError, ValueError):
     """Raised when a fix history is asked to hold no entries."""
 
 
+class InvalidRetryPolicyError(LafzError, ValueError):
+    """Raised when a retry policy allows no attempt or a negative delay."""
+
+
 class LanguagePackError(LafzError):
     """Base class for errors about language packs."""
 
@@ -76,3 +80,19 @@ class DuplicateFixerError(FixerError):
 
 class CapabilityMismatchError(FixerError):
     """Raised when a language pack lacks capabilities that a fixer requires."""
+
+
+class PlatformError(LafzError):
+    """Base class for failures reported by the operating system."""
+
+
+class ClipboardUnavailableError(PlatformError):
+    """Raised when the clipboard cannot be opened, read or written."""
+
+
+class HotkeyRegistrationError(PlatformError):
+    """Raised when a global hotkey cannot be registered."""
+
+
+class InputInjectionError(PlatformError):
+    """Raised when synthesized keyboard input does not reach the focused window."""

@@ -1,0 +1,150 @@
+"""In-memory stand-ins for the Win32 APIs the Windows adapters drive."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+
+from lafz.adapters.windows.clipboard import GMEM_MOVEABLE
+from lafz.adapters.windows.input import KeyEvent
+
+FIRST_REGISTERED_FORMAT = 0xC000
+POINTER_SCALE = 0x1000
+
+
+@dataclass
+class FakeClipboardApi:
+    """A clipboard with a global-memory heap and switches that make each call fail."""
+
+    busy_attempts: int = 0
+    fail_empty: bool = False
+    fail_alloc: bool = False
+    fail_lock: bool = False
+    fail_set_formats: set[int] = field(default_factory=set)
+    fail_register: bool = False
+    contents: dict[int, int] = field(default_factory=dict)
+    heap: dict[int, bytearray] = field(default_factory=dict)
+    formats: dict[str, int] = field(default_factory=dict)
+    is_open: bool = False
+    open_calls: int = 0
+    owner: int = 0
+    destroyed_windows: list[int] = field(default_factory=list)
+    _next_handle: int = 1
+
+    def create_owner_window(self) -> int:
+        self.owner = 0x5150
+        return self.owner
+
+    def destroy_window(self, window: int) -> bool:
+        self.destroyed_windows.append(window)
+        return True
+
+    def open_clipboard(self, owner: int) -> bool:
+        assert owner == self.owner
+        self.open_calls += 1
+        if self.open_calls <= self.busy_attempts:
+            return False
+        self.is_open = True
+        return True
+
+    def close_clipboard(self) -> bool:
+        self.is_open = False
+        return True
+
+    def empty_clipboard(self) -> bool:
+        assert self.is_open
+        if self.fail_empty:
+            return False
+        for handle in self.contents.values():
+            self.heap.pop(handle, None)
+        self.contents.clear()
+        return True
+
+    def is_clipboard_format_available(self, format_id: int) -> bool:
+        return format_id in self.contents
+
+    def get_clipboard_data(self, format_id: int) -> int:
+        assert self.is_open
+        return self.contents.get(format_id, 0)
+
+    def set_clipboard_data(self, format_id: int, handle: int) -> int:
+        assert self.is_open
+        if format_id in self.fail_set_formats:
+            return 0
+        self.contents[format_id] = handle
+        return handle
+
+    def register_clipboard_format(self, name: str) -> int:
+        if self.fail_register:
+            return 0
+        return self.formats.setdefault(name, FIRST_REGISTERED_FORMAT + len(self.formats))
+
+    def global_alloc(self, flags: int, size: int) -> int:
+        assert flags == GMEM_MOVEABLE
+        if self.fail_alloc:
+            return 0
+        handle = self._next_handle
+        self._next_handle += 1
+        self.heap[handle] = bytearray(size)
+        return handle
+
+    def global_lock(self, handle: int) -> int:
+        return 0 if self.fail_lock else handle * POINTER_SCALE
+
+    def global_unlock(self, handle: int) -> bool:
+        return handle in self.heap
+
+    def global_free(self, handle: int) -> int:
+        del self.heap[handle]
+        return 0
+
+    def global_size(self, handle: int) -> int:
+        return len(self.heap[handle])
+
+    def read_memory(self, pointer: int, size: int) -> bytes:
+        return bytes(self.heap[pointer // POINTER_SCALE][:size])
+
+    def write_memory(self, pointer: int, data: bytes) -> None:
+        self.heap[pointer // POINTER_SCALE][: len(data)] = data
+
+    def leaked_handles(self) -> set[int]:
+        """Return allocations that neither the clipboard owns nor anyone freed."""
+        return set(self.heap) - set(self.contents.values())
+
+    def copy_from_another_application(self, data: bytes, format_id: int) -> None:
+        handle = self.global_alloc(GMEM_MOVEABLE, len(data))
+        self.heap[handle][:] = data
+        self.contents = {format_id: handle}
+
+
+@dataclass
+class FakeHotkeyApi:
+    """Records hotkey registrations and refuses combinations that are taken."""
+
+    taken: set[tuple[int, int]] = field(default_factory=set)
+    registered: dict[int, tuple[int, int]] = field(default_factory=dict)
+
+    def register_hot_key(self, hotkey_id: int, modifiers: int, virtual_key: int) -> bool:
+        if (modifiers, virtual_key) in self.taken:
+            return False
+        self.registered[hotkey_id] = (modifiers, virtual_key)
+        return True
+
+    def unregister_hot_key(self, hotkey_id: int) -> bool:
+        return self.registered.pop(hotkey_id, None) is not None
+
+
+@dataclass
+class FakeInputApi:
+    """Records injected key events; ``held`` lists keys the user is holding down."""
+
+    held: set[int] = field(default_factory=set)
+    blocked: bool = False
+    sent: list[KeyEvent] = field(default_factory=list)
+
+    def send_key_events(self, events: Sequence[KeyEvent]) -> int:
+        if self.blocked:
+            return 0
+        self.sent.extend(events)
+        return len(events)
+
+    def is_key_down(self, virtual_key: int) -> bool:
+        return virtual_key in self.held
