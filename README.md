@@ -29,11 +29,13 @@ uv sync
 uv run lafz repair < extracted.txt > repaired.txt
 uv run lafz detect < extracted.txt
 uv run lafz packs list
+uv run lafz packs validate path/to/my-packs
 ```
 
 `lafz repair` leaves text unchanged when the detection confidence is below the threshold
 (`--threshold`, default 0.6). `--force` repairs every line that carries evidence regardless of
-the overall score.
+the overall score. `--pack` selects a language pack when more than one supports the repair,
+and `--packs-dir` loads additional packs from a directory.
 
 ## Development
 
