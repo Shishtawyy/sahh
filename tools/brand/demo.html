@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sahh repair demo</title>
+<style>
+  @font-face {
+    font-family: "Plex Arabic";
+    font-weight: 400;
+    src: url("$fonts/IBMPlexSansArabic-Regular.ttf");
+  }
+  @font-face {
+    font-family: "Plex Arabic";
+    font-weight: 600;
+    src: url("$fonts/IBMPlexSansArabic-SemiBold.ttf");
+  }
+  :root {
+    --navy: #1E2A5A;
+    --mint: #5EE6B5;
+    --mist: #E8ECF4;
+    --slate: #4A5580;
+    --haze: #B8C0DC;
+    --white: #FFFFFF;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: transparent; font-family: "Plex Arabic", sans-serif; }
+  #demo {
+    width: 880px;
+    padding: 28px 28px 22px;
+    border-radius: 20px;
+    background: var(--navy);
+    color: var(--navy);
+  }
+  .panel {
+    display: grid;
+    grid-template-columns: 190px 1fr;
+    column-gap: 24px;
+    align-items: start;
+    border-radius: 12px;
+    padding: 20px 26px;
+  }
+  .before { background: var(--mist); }
+  .after { background: var(--white); }
+  .caption { padding-top: 10px; font-size: 16px; font-weight: 600; line-height: 1.35; }
+  .caption small {
+    display: block;
+    margin-top: 6px;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--slate);
+  }
+  .line {
+    font-size: 25px;
+    line-height: 1.75;
+    text-align: right;
+    unicode-bidi: plaintext;
+  }
+  .seam {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 6px;
+    color: var(--white);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .seam svg { height: 34px; width: auto; }
+  .seam .rule { flex: 1; height: 2px; background: var(--mint); border-radius: 1px; }
+  footer { margin-top: 14px; padding: 0 6px; font-size: 14px; color: var(--haze); }
+</style>
+</head>
+<body>
+<figure id="demo">
+  <section class="panel before">
+    <div class="caption">Extracted from a PDF<small>Letters in reverse order, in the wrong shapes</small></div>
+    <div class="lines">
+$broken
+    </div>
+  </section>
+  <div class="seam">$mark<span>sahh repair</span><span class="rule"></span></div>
+  <section class="panel after">
+    <div class="caption">Repaired<small>Reading order restored, letters joined</small></div>
+    <div class="lines">
+$repaired
+    </div>
+  </section>
+  <footer>Unedited output of sahh repair on $source</footer>
+</figure>
+</body>
+</html>

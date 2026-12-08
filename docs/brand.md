@@ -82,3 +82,17 @@ drawing is never edited. Frames below 256 px are stored as 32-bit bitmaps and th
 as PNG. At 16 px the counter of the ح closes up, but the check and the letter stay distinct;
 placing the mark on the pixel grid by sub-pixel offsets was measured and gained too little to
 justify moving it off centre.
+
+## README demo image
+
+`assets/demo-repair.png` shows four lines of a PDF extraction fixture before and after
+`sahh repair`. The repaired lines are the command's real output, captured when the image is
+rendered, and the page uses the palette above with IBM Plex Sans Arabic (SIL Open Font
+License 1.1), which covers the Arabic presentation forms in the fixture. Regenerate it after a
+change to the repair, with the IBM Plex Sans Arabic Regular and SemiBold files in one folder:
+
+```bash
+uv run python -m tools.brand.demo --fonts path/to/ibm-plex-sans-arabic
+```
+
+Pass `--chromium` to use a Chromium other than the one Playwright installs.
