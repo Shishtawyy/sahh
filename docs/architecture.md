@@ -77,11 +77,16 @@ and returns its input unchanged when there is no evidence of the defect.
 
 `lafz.fixers.baked_repair` is the reference implementation. ADR 0008 explains its pipeline.
 
-| Fixer | Purpose |
-|---|---|
-| `baked_repair` | Converts presentation forms back to logical letters and restores logical order |
-| `layout_swap` | Converts text typed on the wrong one of a pack's two keyboard layouts |
-| `preshape` | Produces presentation forms for applications without shaping, in either output mode |
+| Fixer | Purpose | Runs on |
+|---|---|---|
+| `baked_repair` | Converts presentation forms back to logical letters and restores logical order | Clipboard detection and its hotkey |
+| `layout_swap` | Converts text typed on the wrong one of a pack's two keyboard layouts | Its hotkey only |
+| `preshape` | Produces presentation forms for applications without shaping, in either output mode | Its hotkey only |
+
+`layout_swap` and `preshape` report high confidence on any clean Arabic text, because their
+detection measures what they would change rather than whether a change is wanted. The
+clipboard watcher therefore offers only `baked_repair`; the other two run when the user presses
+their hotkey, as `design.md` describes.
 
 ## Adapters
 
