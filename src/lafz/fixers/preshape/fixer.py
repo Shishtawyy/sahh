@@ -9,8 +9,7 @@ from lafz.core.detection import Detection
 from lafz.core.language_pack import LanguagePack
 from lafz.core.script import Script
 from lafz.errors import InvalidWrapWidthError
-from lafz.fixers.common.bidi import reorder_for_display
-from lafz.fixers.common.brackets import repair_mirrored_pairs
+from lafz.fixers.common.bidi import reorder_and_mirror
 from lafz.fixers.common.lines import split_line_ending, split_lines
 
 FIXER_ID = "preshape"
@@ -19,6 +18,10 @@ DEFAULT_LINE_BREAK = "\n"
 # Harakat are kept because they change meaning. The Allah ligature is a single word glyph
 # that some fonts lack and that baked-text repair keeps as one character, so it is not formed.
 _SHAPING_SETTINGS = {"delete_harakat": False, "ARABIC LIGATURE ALLAH": False}
+# arabic-reshaper drops marks that precede every letter of its input when it shifts marks. A
+# private-use character in front gives them a letter to attach to; it joins with nothing, so
+# the forms of the real letters do not change, and it is removed after shaping.
+_ANCHOR_CANDIDATES = range(0xE000, 0xF900)
 
 
 class ShapingMode(StrEnum):
@@ -69,6 +72,9 @@ class PreshapeFixer:
                 "shift_harakat_position": mode is ShapingMode.SHAPE_AND_REVERSE,
             }
         )
+        # Letters without presentation forms, such as tatweel, stay as they are after shaping;
+        # counting them as unshaped would reverse an already shaped line on every run.
+        self._shapeable = self._shapeable_letters()
 
     @property
     def fixer_id(self) -> str:
@@ -76,26 +82,53 @@ class PreshapeFixer:
         return FIXER_ID
 
     def detect(self, text: str) -> Detection:
-        """Return the share of the script letters that are not yet presentation forms."""
+        """Return the share of the script letters that still need their presentation forms."""
         letters = [char for char in text if self._script.is_script_letter(char)]
-        unshaped = sum(not self._script.is_presentation_form(char) for char in letters)
+        unshaped = sum(self._is_unshaped(char) for char in letters)
         if unshaped == 0:
             return Detection.none("no unshaped script letters")
         reason = f"{unshaped} of {len(letters)} script letters are unshaped"
         return Detection(unshaped / len(letters), reason)
 
     def fix(self, text: str) -> str:
-        """Return ``text`` shaped line by line, keeping its line endings."""
+        """Return ``text`` shaped line by line, keeping its line endings.
+
+        Lines without unshaped script letters are returned unchanged, so text that is already
+        shaped, or written in another script, is never reordered a second time.
+        """
         return "".join(self._fix_line(line) for line in split_lines(text))
+
+    def _reshape(self, segment: str) -> str:
+        anchor = next((chr(code) for code in _ANCHOR_CANDIDATES if chr(code) not in segment), None)
+        if anchor is None:
+            return str(self._reshaper.reshape(segment))
+        return str(self._reshaper.reshape(anchor + segment)).replace(anchor, "", 1)
+
+    def _is_unshaped(self, char: str) -> bool:
+        return char in self._shapeable
+
+    def _shapeable_letters(self) -> frozenset[str]:
+        letters = (
+            chr(codepoint)
+            for block in self._script.letter_ranges
+            for codepoint in range(block.first, block.last + 1)
+        )
+        return frozenset(
+            letter
+            for letter in letters
+            if self._script.is_script_letter(letter) and self._reshape(letter) != letter
+        )
 
     def _fix_line(self, line: str) -> str:
         body, ending = split_line_ending(line)
+        if not any(self._is_unshaped(char) for char in body):
+            return line
         segments = self._wrap(body)
         line_break = ending or DEFAULT_LINE_BREAK
         return line_break.join(self._shape(segment) for segment in segments) + ending
 
     def _wrap(self, body: str) -> list[str]:
-        if self._wrap_width is None or not body:
+        if self._wrap_width is None or len(body) <= self._wrap_width:
             return [body]
         # Splitting a word would shape its halves as two words, with the wrong joining forms.
         return textwrap.wrap(
@@ -103,12 +136,10 @@ class PreshapeFixer:
         ) or [body]
 
     def _shape(self, segment: str) -> str:
-        shaped = str(self._reshaper.reshape(segment))
+        shaped = self._reshape(segment)
         if self._mode is ShapingMode.SHAPE_ONLY:
             return shaped
-        # python-bidi does not mirror brackets (rule L4), so reversed pairs are put back.
-        visual = reorder_for_display(shaped)
-        return repair_mirrored_pairs(visual, self._script.mirrored_pairs)
+        return reorder_and_mirror(shaped, self._script.mirrored_pairs)
 
 
 class PreshapeFactory:

@@ -37,6 +37,20 @@ def test_brackets_read_correctly_after_reversal(reversing: PreshapeFixer) -> Non
     assert reversing.fix(said_yes) == "(ﻢﻌﻧ) ﻝﺎﻗ"
 
 
+@pytest.mark.parametrize(
+    ("text", "visual"),
+    [
+        (f"abc (x) {SALAM} ({ALAIKUM})", f"abc (x) ({ALAIKUM_VISUAL}) {SALAM_VISUAL}"),
+        (f"{SALAM} :)", f"(: {SALAM_VISUAL}"),
+        (f"1) {SALAM}", f"{SALAM_VISUAL} (1"),
+    ],
+)
+def test_mirrors_only_brackets_in_right_to_left_runs(
+    reversing: PreshapeFixer, text: str, visual: str
+) -> None:
+    assert reversing.fix(text) == visual
+
+
 def test_digits_and_latin_runs_keep_their_order(reversing: PreshapeFixer) -> None:
     assert reversing.fix("رقم 42 abc") == "abc 42 ﻢﻗﺭ"
 
@@ -88,6 +102,33 @@ def test_wrap_width_must_be_positive(arabic_script: Script, width: int) -> None:
 @pytest.mark.parametrize("text", ["", "hello (x) 42", "\n\n"])
 def test_text_without_script_letters_is_unchanged(reversing: PreshapeFixer, text: str) -> None:
     assert reversing.fix(text) == text
+
+
+@pytest.mark.parametrize("text", [SALAM_VISUAL, "שלום (עולם)", f"({SALAM_VISUAL}) abc"])
+def test_text_without_unshaped_letters_is_unchanged(reversing: PreshapeFixer, text: str) -> None:
+    assert reversing.fix(text) == text
+
+
+@pytest.mark.parametrize("mode", list(ShapingMode))
+def test_marks_before_any_letter_are_kept(arabic_script: Script, mode: ShapingMode) -> None:
+    fixer = PreshapeFixer(arabic_script, mode)
+    assert fixer.fix("\u064eب").count("\u064e") == 1
+    assert fixer.fix("\u06e5 ب").count("\u06e5") == 1
+
+
+def test_letters_without_presentation_forms_need_no_shaping(reversing: PreshapeFixer) -> None:
+    stretched = reversing.fix("ســلام")
+    assert reversing.fix(stretched) == stretched
+    assert reversing.detect(stretched).confidence == 0.0
+
+
+def test_shapes_only_lines_with_unshaped_letters(reversing: PreshapeFixer) -> None:
+    assert reversing.fix(f"{SALAM}\n{SALAM_VISUAL}") == f"{SALAM_VISUAL}\n{SALAM_VISUAL}"
+
+
+def test_wrapping_keeps_the_whitespace_of_lines_that_fit(arabic_script: Script) -> None:
+    fixer = PreshapeFixer(arabic_script, ShapingMode.SHAPE_ONLY, wrap_width=80)
+    assert fixer.fix(f"\t{SALAM}\t{SALAM}  ") == f"\t{SALAM_SHAPED}\t{SALAM_SHAPED}  "
 
 
 def test_detection_counts_unshaped_script_letters(reversing: PreshapeFixer) -> None:
