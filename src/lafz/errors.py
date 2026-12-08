@@ -28,3 +28,11 @@ class PackValidationError(LanguagePackError):
         super().__init__(f"{source}: {detail}")
         self.source = source
         self.detail = detail
+
+
+class PackNotFoundError(LanguagePackError, LookupError):
+    """Raised when no loaded pack has the requested identifier."""
+
+
+class PluginLoadError(LafzError):
+    """Raised when an entry point cannot be loaded or exposes the wrong kind of object."""

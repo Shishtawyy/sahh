@@ -109,7 +109,8 @@ ignore = [
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D", "ANN401", "PLR2004", "S101", "FBT"]
+# Tests carry Arabic samples, which the confusable-character rule misreads as Latin.
+"tests/**" = ["D", "ANN401", "PLR2004", "S101", "FBT", "RUF001"]
 "tools/**" = ["D", "T20", "S603", "S607"]
 
 [tool.ruff.format]
