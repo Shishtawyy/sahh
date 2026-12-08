@@ -47,3 +47,14 @@ def test_ink_bounds_measures_the_drawing_in_user_units() -> None:
     assert bounds.y == pytest.approx(-800, abs=1)
     assert bounds.x + bounds.width == pytest.approx(989, abs=1)
     assert bounds.y + bounds.height == pytest.approx(201, abs=2)
+
+
+def test_ink_bounds_accounts_for_pixel_rounding() -> None:
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10.25 5">'
+        '<rect x="8" y="4" width="2" height="1"/></svg>'
+    )
+
+    bounds = ink_bounds(svg)
+
+    assert (bounds.x, bounds.y, bounds.width, bounds.height) == pytest.approx((8, 4, 2, 1), abs=0.3)
