@@ -89,10 +89,15 @@ justify moving it off centre.
 `sahh repair`. The repaired lines are the command's real output, captured when the image is
 rendered, and the page uses the palette above with IBM Plex Sans Arabic (SIL Open Font
 License 1.1), which covers the Arabic presentation forms in the fixture. Regenerate it after a
-change to the repair, with the IBM Plex Sans Arabic Regular and SemiBold files in one folder:
+change to the repair, with the IBM Plex Sans Arabic Regular and SemiBold files in one folder.
+Playwright needs a browser, which it installs once:
+
+```bash
+uv run playwright install chromium
+```
 
 ```bash
 uv run python -m tools.brand.demo --fonts path/to/ibm-plex-sans-arabic
 ```
 
-Pass `--chromium` to use a Chromium other than the one Playwright installs.
+Pass `--chromium` to use another Chromium executable instead.
