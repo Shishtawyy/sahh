@@ -8,7 +8,7 @@
 <p align="center">Offline repair for broken Arabic-script text on Windows and Linux.</p>
 
 <p align="center">
-  <a href="https://github.com/Shishtawyy/sahh/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shishtawyy/sahh/ci.yml?branch=main&label=CI&color=1E2A5A" alt="CI status"></a>
+  <a href="https://github.com/Shishtawyy/sahh/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shishtawyy/sahh/ci.yml?branch=main&label=CI" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1E2A5A" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/python-3.11%2B-1E2A5A" alt="Python 3.11 or newer">
 </p>
@@ -96,14 +96,25 @@ uv run sahh packs list
 uv run sahh packs validate path/to/my-packs
 ```
 
+Options of `repair` and `detect`:
+
 | Option | Effect |
 |---|---|
 | `-o FILE` | Write UTF-8 to `FILE` instead of standard output |
-| `--threshold N` | Minimum confidence for `repair` to change anything (default 0.6) |
-| `--force` | Repair every line that carries evidence, whatever the overall confidence |
 | `--pack ID` | Choose the language pack when more than one supports the command |
+| `--threshold N` | `repair` only: minimum confidence to change anything (default 0.6) |
+| `--force` | `repair` only: repair every line that carries evidence, whatever the overall confidence |
+
+Options for every command, given before the command name:
+
+| Option | Effect |
+|---|---|
 | `--packs-dir DIR` | Load more language packs from `DIR`; may be repeated |
 | `-v` | Log detection details |
+
+```bash
+uv run sahh -v --packs-dir path/to/my-packs repair input.txt -o repaired.txt
+```
 
 Without a file argument the commands read standard input. On Windows, prefer `-o` to shell
 redirection, which can re-encode the output.
