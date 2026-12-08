@@ -1,0 +1,197 @@
+[project]
+name = "lafz"
+version = "0.1.0.dev0"
+description = "Offline desktop toolkit that repairs broken Arabic-script text."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Shishtawyy" }]
+keywords = ["arabic", "rtl", "bidi", "text-repair", "keyboard-layout", "reshaping"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Natural Language :: Arabic",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Text Processing :: Linguistic",
+    "Typing :: Typed",
+]
+dependencies = [
+    "arafix>=1.2,<2",
+    "python-bidi>=0.6,<1",
+]
+
+[project.urls]
+Repository = "https://github.com/Shishtawyy/lafz"
+
+[project.scripts]
+lafz = "lafz.cli.main:main"
+
+[project.entry-points."lafz.fixers"]
+baked_repair = "lafz.fixers.baked_repair:BakedRepairFactory"
+
+[project.entry-points."lafz.language_packs"]
+builtin = "lafz.packs"
+
+[dependency-groups]
+dev = [
+    "arabic-reshaper>=3.0",
+    "codespell>=2.4",
+    "coverage[toml]>=7.6",
+    "hypothesis>=6.100",
+    "import-linter>=2.1",
+    "mypy>=1.13",
+    "pip-audit>=2.7",
+    "pre-commit>=4.0",
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lafz"]
+
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "A",    # builtin shadowing
+    "ANN",  # annotations
+    "ARG",  # unused arguments
+    "B",    # bugbear
+    "BLE",  # blind except
+    "C4",   # comprehensions
+    "D",    # docstrings
+    "DTZ",  # naive datetimes
+    "E",    # pycodestyle errors
+    "EM",   # exception messages
+    "ERA",  # commented-out code
+    "F",    # pyflakes
+    "FBT",  # boolean positional arguments
+    "I",    # import sorting
+    "LOG",  # logging misuse
+    "N",    # naming
+    "PIE",  # misc lints
+    "PL",   # pylint
+    "PT",   # pytest style
+    "PTH",  # pathlib
+    "RET",  # return statements
+    "RSE",  # raise statements
+    "RUF",  # ruff-specific
+    "S",    # security (bandit)
+    "SIM",  # simplifications
+    "T20",  # print statements
+    "TC",   # type-checking imports
+    "TD",   # todo format
+    "TRY",  # exception handling
+    "UP",   # pyupgrade
+    "W",    # pycodestyle warnings
+]
+ignore = [
+    "D105",   # magic methods are self-describing
+    "D107",   # __init__ is documented on the class
+    "TD003",  # TODOs do not require an issue link
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "ANN401", "PLR2004", "S101", "FBT"]
+"tools/**" = ["D", "T20", "S603", "S607"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+# Neither library ships type information. Runtime use of python-bidi is confined to one typed
+# adapter module; arabic-reshaper is a test-only oracle.
+module = ["bidi", "bidi.*", "arabic_reshaper", "arabic_reshaper.*"]
+ignore_missing_imports = true
+
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    "--import-mode=importlib",
+    "--cov=lafz",
+    "--cov-report=term-missing:skip-covered",
+]
+xfail_strict = true
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+source = ["lafz"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "\\.\\.\\.",
+]
+
+
+[tool.importlinter]
+root_package = "lafz"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Core depends on no fixer, pack data, or entry point"
+type = "forbidden"
+source_modules = ["lafz.core"]
+forbidden_modules = ["lafz.fixers", "lafz.packs", "lafz.cli", "lafz.bootstrap"]
+
+[[tool.importlinter.contracts]]
+name = "Fixers depend only on core"
+type = "forbidden"
+source_modules = ["lafz.fixers"]
+forbidden_modules = ["lafz.packs", "lafz.cli", "lafz.bootstrap"]
+
+[[tool.importlinter.contracts]]
+name = "No network modules anywhere"
+type = "forbidden"
+source_modules = ["lafz"]
+forbidden_modules = [
+    "ftplib",
+    "http",
+    "imaplib",
+    "poplib",
+    "smtplib",
+    "socket",
+    "socketserver",
+    "ssl",
+    "urllib",
+    "xmlrpc",
+]
+
+
+[tool.codespell]
+skip = "uv.lock,./tests/fixtures/*,./.git,./.venv"
+check-hidden = true
