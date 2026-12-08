@@ -52,3 +52,6 @@ before changing code.
   branches only. At the end of each task, output the PR title and the full PR description in a
   fenced block so the owner can open the PR from the GitHub web UI. No attribution or footers
   anywhere.
+- Before the first commit in any session, set git user.name to Shishtawyy and user.email to
+  shishtawylearning@gmail.com for this repository, and verify every commit's author and committer
+  before pushing.
