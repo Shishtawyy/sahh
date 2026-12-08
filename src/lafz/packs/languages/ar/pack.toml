@@ -2,8 +2,13 @@ schema_version = 1
 id = "ar"
 script = "Arab"
 # lexical_order: arafix's lexicon covers this language, so it may supply order evidence.
-capabilities = ["baked_repair", "lexical_order"]
+capabilities = ["baked_repair", "lexical_order", "layout_swap"]
 
 [names]
 en = "Arabic"
 ar = "العربية"
+
+# Wrong-layout conversion swaps text between the Arabic layout and the US English layout,
+# the pair most Arabic keyboards are sold with.
+[layout_swap]
+layouts = ["ar-101", "us"]
