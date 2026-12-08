@@ -212,7 +212,10 @@ def _add_layouts(root: Path, *layout_ids: str) -> None:
 
 def _add_swap_table(root: Path, pack_id: str) -> None:
     pack_file = root / "languages" / pack_id / "pack.toml"
-    pack_file.write_text(pack_file.read_text(encoding="utf-8") + SWAP_TABLE, encoding="utf-8")
+    content = pack_file.read_text(encoding="utf-8").replace(
+        "capabilities = []", 'capabilities = ["layout_swap"]'
+    )
+    pack_file.write_text(content + SWAP_TABLE, encoding="utf-8")
 
 
 def test_packs_may_use_layouts_from_another_source(tmp_path: Path) -> None:

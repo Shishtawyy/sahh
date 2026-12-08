@@ -36,6 +36,7 @@ PACK_KEYS = frozenset({"schema_version", "id", "script", "capabilities", "names"
 LAYOUT_KEYS = frozenset({"schema_version", "id", "names", "keys"})
 LAYOUT_SWAP_KEYS = frozenset({"layouts"})
 SWAP_LAYOUT_COUNT = 2
+LAYOUT_SWAP_CAPABILITY = "layout_swap"
 
 
 class _Document:
@@ -215,11 +216,18 @@ def load_layout(resource: Traversable) -> KeyboardLayout:
 
 
 def _parse_swap_layouts(
-    document: _Document, layouts: Mapping[str, KeyboardLayout]
+    document: _Document, capabilities: frozenset[str], layouts: Mapping[str, KeyboardLayout]
 ) -> tuple[KeyboardLayout, KeyboardLayout] | None:
+    # The capability makes the registry offer the fixer and the table configures it, so either
+    # one alone leaves a pack that loads but cannot be used.
+    declared = LAYOUT_SWAP_CAPABILITY in capabilities
     if not document.has("layout_swap"):
+        if declared:
+            document.fail(f"capability {LAYOUT_SWAP_CAPABILITY!r} needs a [layout_swap] table")
         return None
     table = document.table("layout_swap", LAYOUT_SWAP_KEYS)
+    if not declared:
+        document.fail(f"[layout_swap] table needs the capability {LAYOUT_SWAP_CAPABILITY!r}")
     layout_ids = table.text_list("layouts")
     if len(set(layout_ids)) != SWAP_LAYOUT_COUNT or len(layout_ids) != SWAP_LAYOUT_COUNT:
         document.fail("layout_swap must name two different layouts")
@@ -253,10 +261,11 @@ def load_language_pack(
     script_id = document.text("script")
     if script_id not in scripts:
         document.fail(f"unknown script {script_id!r}")
+    capabilities = frozenset(document.text_list("capabilities"))
     return LanguagePack(
         pack_id=document.text("id"),
         names=document.text_table("names"),
         script=scripts[script_id],
-        capabilities=frozenset(document.text_list("capabilities")),
-        swap_layouts=_parse_swap_layouts(document, layouts or {}),
+        capabilities=capabilities,
+        swap_layouts=_parse_swap_layouts(document, capabilities, layouts or {}),
     )

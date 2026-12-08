@@ -145,7 +145,7 @@ B05 = ["xy"]
 """
 
 SWAP_PACK = (
-    VALID_PACK
+    VALID_PACK.replace('["baked_repair"]', '["baked_repair", "layout_swap"]')
     + """
 [layout_swap]
 layouts = ["test-layout", "other-layout"]
@@ -224,6 +224,22 @@ def test_invalid_layout_swap_tables_are_rejected(
 ) -> None:
     content = SWAP_PACK.replace('layouts = ["test-layout", "other-layout"]', replacement)
     with pytest.raises(PackValidationError, match=message):
+        load_language_pack(_write(tmp_path, "bad.toml", content), {"Test": script}, layouts)
+
+
+def test_layout_swap_capability_requires_a_layout_swap_table(
+    tmp_path: Path, script: Script
+) -> None:
+    content = VALID_PACK.replace('["baked_repair"]', '["baked_repair", "layout_swap"]')
+    with pytest.raises(PackValidationError, match="capability 'layout_swap' needs a"):
+        load_language_pack(_write(tmp_path, "bad.toml", content), {"Test": script})
+
+
+def test_layout_swap_table_requires_the_layout_swap_capability(
+    tmp_path: Path, script: Script, layouts: dict[str, KeyboardLayout]
+) -> None:
+    content = SWAP_PACK.replace('"baked_repair", "layout_swap"', '"baked_repair"')
+    with pytest.raises(PackValidationError, match="needs the capability 'layout_swap'"):
         load_language_pack(_write(tmp_path, "bad.toml", content), {"Test": script}, layouts)
 
 
