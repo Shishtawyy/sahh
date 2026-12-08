@@ -15,8 +15,9 @@ problems with Arabic-script text on the desktop:
 3. **Missing shaping.** Games and legacy applications that cannot shape Arabic display
    disconnected, reversed letters. Sahh produces pre-shaped, visually ordered text for them.
 
-The project name is language-neutral. v1 ships Arabic; further Arabic-script languages follow
-as language packs.
+The name Sahh (صح, "correct") states the product's job in one word for its primary audience,
+Arabic-script users ([ADR 0011](adr/0011-rename-to-sahh.md)). v1 ships Arabic; further
+Arabic-script languages follow as language packs.
 
 ## 2. Scope
 
