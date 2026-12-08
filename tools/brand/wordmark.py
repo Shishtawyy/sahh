@@ -14,6 +14,7 @@ import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import uharfbuzz
 
@@ -93,7 +94,8 @@ class PathPen:
         """End an open contour; glyph outlines have none to close."""
 
 
-Segment = tuple[str, tuple[Point, ...]]
+PenCommand = Literal["moveTo", "lineTo", "qCurveTo", "curveTo", "closePath"]
+Segment = tuple[PenCommand, tuple[Point, ...]]
 
 
 class RecordingPen:
@@ -103,7 +105,7 @@ class RecordingPen:
         self.origin = 0.0
         self.segments: list[Segment] = []
 
-    def _record(self, command: str, points: tuple[Point, ...]) -> None:
+    def _record(self, command: PenCommand, points: tuple[Point, ...]) -> None:
         shifted = tuple((self.origin + x, y) for x, y in points)
         self.segments.append((command, shifted))
 

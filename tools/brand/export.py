@@ -9,7 +9,6 @@ mark at 16 and 20 px and from the full mark at 24 px and above.
 """
 
 import argparse
-import io
 import logging
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
@@ -17,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from PIL import Image
 
 from tools.brand.ico import encode_ico
-from tools.brand.raster import render
+from tools.brand.raster import encode_png, render
 from tools.brand.svg import read_viewbox
 
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256, 512, 1024)
@@ -33,20 +32,14 @@ DEFAULT_BRAND_DIR = Path(__file__).resolve().parents[2] / "assets" / "brand"
 _LOGGER = logging.getLogger(__name__)
 
 
-def _png(image: Image.Image) -> bytes:
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG", optimize=True)
-    return buffer.getvalue()
-
-
 def _square_frames(svg: str, sizes: Iterable[int]) -> list[Image.Image]:
     return [render(svg, size, size) for size in sizes]
 
 
 def _icon_pngs(icon: str) -> dict[PurePosixPath, bytes]:
+    frames = _square_frames(icon, ICON_SIZES)
     return {
-        PurePosixPath(f"png/sahh-icon-{size}.png"): _png(render(icon, size, size))
-        for size in ICON_SIZES
+        PurePosixPath(f"png/sahh-icon-{frame.width}.png"): encode_png(frame) for frame in frames
     }
 
 
@@ -54,7 +47,7 @@ def _mark_png(mark: str) -> bytes:
     box = read_viewbox(mark)
     height = README_MARK_HEIGHT * README_SCALE
     width = round(height * box.width / box.height)
-    return _png(render(mark, width, height))
+    return encode_png(render(mark, width, height))
 
 
 def _tray_ico(compact: str, full: str) -> bytes:

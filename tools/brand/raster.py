@@ -25,6 +25,13 @@ def render(svg: str, width: int, height: int) -> Image.Image:
         return image.convert("RGBA")
 
 
+def encode_png(image: Image.Image) -> bytes:
+    """Return ``image`` as optimised PNG bytes."""
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", optimize=True)
+    return buffer.getvalue()
+
+
 def ink_bounds(svg: str) -> ViewBox:
     """Return the bounding box of the painted pixels of ``svg`` in its user units.
 

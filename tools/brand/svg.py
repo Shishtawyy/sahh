@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 _VIEWBOX = re.compile(r'viewBox="([^"]*)"')
 _VIEWBOX_DECIMALS = 3
+_VIEWBOX_VALUES = 4
 
 
 def format_number(value: float, decimals: int) -> str:
@@ -47,7 +48,7 @@ def read_viewbox(svg: str) -> ViewBox:
         message = "the SVG has no viewBox attribute"
         raise ValueError(message)
     values = [float(part) for part in match.group(1).replace(",", " ").split()]
-    if len(values) != len(ViewBox.__dataclass_fields__):
+    if len(values) != _VIEWBOX_VALUES:
         message = f"the viewBox {match.group(1)!r} does not hold four numbers"
         raise ValueError(message)
     return ViewBox(*values)
