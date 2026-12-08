@@ -8,25 +8,27 @@ planned layers are in [`design.md`](design.md); decisions are recorded in [`adr/
 ```
 lafz.cli            command-line interface
 lafz.bootstrap      composition root: discovers language packs and fixer plugins
+lafz.adapters.*     operating-system adapters behind ports defined in lafz.core
 lafz.fixers.*       fixer plugins (code, no language data)
 lafz.packs          built-in language packs (TOML data only)
-lafz.core           models, protocols, registries and the confidence gate
+lafz.core           models, protocols, registries, policy, history and undo
 ```
 
 Dependencies point inwards:
 
 - `lafz.core` imports none of the other layers and has no OS, UI or network code.
-- `lafz.fixers` imports only `lafz.core` and third-party libraries.
-- `lafz.cli` reaches plugins and packs only through `lafz.bootstrap`.
+- `lafz.fixers` imports only `lafz.core` and third-party libraries. Plugins do not import each
+  other; shared helpers live in `lafz.fixers.common`.
+- `lafz.adapters` imports only `lafz.core`. Only adapters may use `ctypes`.
+- `lafz.cli` reaches plugins, packs and adapters only through `lafz.bootstrap`.
 - No module imports a network library.
 
 import-linter enforces these rules (`uv run lint-imports`, configured in `pyproject.toml`).
 The tests in `tests/architecture/` add the rules that import contracts cannot express:
-`lafz.core`, `lafz.fixers` and `lafz.cli` contain only ASCII source and never name a language
-pack, so that language data stays in packs.
+`lafz.core`, `lafz.fixers`, `lafz.adapters` and `lafz.cli` contain only ASCII source and never
+name a language pack, so that language data stays in packs.
 
-The tray application adds `lafz.ui` and `lafz.adapters.*` in later milestones, behind ports
-defined in `lafz.core`.
+The tray application adds `lafz.ui` in a later milestone.
 
 ## Core
 
@@ -34,12 +36,17 @@ defined in `lafz.core`.
 |---|---|
 | `detection` | `Detection`: a confidence in `[0, 1]` and a human-readable reason |
 | `script` | `Script`: letter and presentation-form ranges, direction and mirrored pairs |
-| `language_pack` | `LanguagePack`: identifier, names, script and capabilities |
-| `pack_loader` | Strict TOML loading of scripts and packs; raises `PackValidationError` |
+| `language_pack` | `LanguagePack`: identifier, names, script, capabilities and swap layouts |
+| `layout` | `KeyboardLayout` and `KeyStroke`: what each ISO/IEC 9995-1 key types per level |
+| `pack_loader` | Strict TOML loading of scripts, layouts and packs; raises `PackValidationError` |
 | `pack_registry` | Discovers pack roots from entry points and directories; skips invalid data |
 | `fixer` | `Fixer` and `FixerFactory` protocols |
 | `fixer_registry` | Discovers fixer factories from entry points and creates fixers for packs |
-| `policy` | `apply_if_confident`: the confidence gate in front of every fix |
+| `policy` | `apply_if_confident`, the gate in front of every fix, and `ConfidencePolicy`, which maps a clipboard mode and a confidence to ignore, ask or fix |
+| `history` | `FixHistory`: the last fixes in memory only (ADR 0006) |
+| `undo` | `UndoService`: restores or copies the original or fixed text of a recorded fix |
+| `hotkey` | `Hotkey` and `Modifier`: platform-neutral global hotkeys parsed from text such as `Ctrl+Alt+F` |
+| `ports` | `ClipboardBackend`, `HotkeyBackend` and `InputInjector`, implemented by adapters |
 
 Registries never fail on a broken plugin or pack. They log a warning and record a `Rejection`,
 so one bad installation cannot disable the others.
@@ -70,14 +77,38 @@ and returns its input unchanged when there is no evidence of the defect.
 
 `lafz.fixers.baked_repair` is the reference implementation. ADR 0008 explains its pipeline.
 
+| Fixer | Purpose |
+|---|---|
+| `baked_repair` | Converts presentation forms back to logical letters and restores logical order |
+| `layout_swap` | Converts text typed on the wrong one of a pack's two keyboard layouts |
+| `preshape` | Produces presentation forms for applications without shaping, in either output mode |
+
+## Adapters
+
+Each adapter implements a port from `lafz.core.ports` against an operating-system API. The
+adapter takes that API as an injected protocol, so its logic runs on any platform in tests with
+a fake. The ctypes bindings that implement the protocols are the only platform-specific code and
+are imported only on that platform (ADR 0010).
+
+| Module | Responsibility |
+|---|---|
+| `windows.clipboard` | `WindowsClipboard`: Unicode text with retries while another process holds the clipboard, and a private format that marks Lafz's own writes |
+| `windows.hotkey` | `WindowsHotkeyBackend`: registers global hotkeys and dispatches their messages |
+| `windows.input` | `WindowsInputInjector`: sends Ctrl+C and Ctrl+V after releasing held modifiers |
+| `windows.native` | ctypes bindings of user32 and kernel32, imported only on Windows |
+
 ## Adding a language pack
 
-A language pack is data only. A pack root holds scripts and languages:
+[`adding-a-language.md`](adding-a-language.md) is the step-by-step guide, including keyboard
+layouts. In short, a language pack is data only. A pack root holds scripts, layouts and
+languages:
 
 ```
 my-packs/
   scripts/
     arab.toml
+  layouts/
+    fa.toml
   languages/
     fa/
       pack.toml
@@ -122,9 +153,11 @@ To ship a pack:
 Check a pack directory with `lafz packs validate DIR`. It exits with status 1 when DIR is not a
 directory, holds no pack data, or contains a file that fails to load, and prints each problem.
 
-Capabilities used by the built-in fixer:
+Capabilities used by the built-in fixers:
 
 | Capability | Meaning |
 |---|---|
 | `baked_repair` | The script data supports repair of baked text. |
 | `lexical_order` | arafix's lexicon covers the language, so it may supply order evidence. |
+| `layout_swap` | The pack names two layouts in a `[layout_swap]` table; the two must appear together. |
+| `preshape` | arabic-reshaper knows the joining forms of the language's letters. |

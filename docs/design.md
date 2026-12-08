@@ -194,7 +194,6 @@ Packs are validated on load; an invalid pack is skipped with a logged reason. Th
 packs are published through the same entry point group as third-party packs. Directories
 given explicitly, such as the user folder, are read last and override packs with the same
 identifier. The procedure
-for contributors is described in [`architecture.md`](architecture.md); a dedicated
-`adding-a-language.md` follows with the layout data in week 2.
+for contributors is described in [`adding-a-language.md`](adding-a-language.md).
 
 Planned order: Persian (`fa`), then Urdu (`ur`), one release at a time.
