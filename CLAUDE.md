@@ -39,7 +39,7 @@ before changing code.
 
 - Use the superpowers skills on every task: `writing-plans` before implementation,
   `test-driven-development`, `verification-before-completion`, and `requesting-code-review`
-  before opening a PR. Use the code-review plugin on PRs.
+  before handing over a branch. Run the code-review plugin locally on the branch diff.
 - Practise TDD: write a failing test first. Add Hypothesis property tests where meaningful,
   for example round trips.
 - Before every commit, run and pass:
@@ -48,3 +48,7 @@ before changing code.
 - Use Conventional Commits in the imperative mood. Keep commits small and focused.
 - Write concise, neutral PR descriptions with the sections Summary, Changes, Testing and Notes.
   No emojis.
+- Never open pull requests, and never post comments, reviews or any content on GitHub. Push
+  branches only. At the end of each task, output the PR title and the full PR description in a
+  fenced block so the owner can open the PR from the GitHub web UI. No attribution or footers
+  anywhere.
