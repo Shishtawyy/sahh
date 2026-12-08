@@ -54,5 +54,9 @@ jobs:
           python-version: "3.13"
       - name: Install
         run: uv sync --locked
+      # Audit the locked, hashed requirements rather than the environment, which contains the
+      # project itself as an editable install that pip-audit cannot check.
+      - name: Export locked requirements
+        run: uv export --locked --no-emit-project --all-groups --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
       - name: pip-audit
-        run: uv run pip-audit --skip-editable --strict
+        run: uv run pip-audit --strict --disable-pip -r "$RUNNER_TEMP/requirements.txt"
