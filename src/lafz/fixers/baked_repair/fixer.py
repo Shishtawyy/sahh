@@ -5,7 +5,7 @@ import unicodedata
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
-from lafz.core.detection import Detection
+from lafz.core.detection import MAX_CONFIDENCE, Detection
 from lafz.core.language_pack import LanguagePack
 from lafz.core.script import Script
 from lafz.fixers.baked_repair.brackets import repair_mirrored_pairs
@@ -93,7 +93,7 @@ class BakedRepairFixer:
         reason = (
             f"{repairable} of {len(assessments)} lines with script letters carry presentation forms"
         )
-        return Detection(min(weighted / letters, 1.0), reason)
+        return Detection(min(weighted / letters, MAX_CONFIDENCE), reason)
 
     def fix(self, text: str) -> str:
         """Return ``text`` with every line that needs repair restored, keeping line endings."""
