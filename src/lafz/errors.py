@@ -25,6 +25,10 @@ class InvalidWrapWidthError(LafzError, ValueError):
     """Raised when a wrap width is not a positive number of characters."""
 
 
+class InvalidHotkeyError(LafzError, ValueError):
+    """Raised when a hotkey description names an unknown key or modifier."""
+
+
 class LanguagePackError(LafzError):
     """Base class for errors about language packs."""
 
