@@ -1,4 +1,6 @@
 import pytest
+from hypothesis import assume, given
+from hypothesis import strategies as st
 
 from lafz.core.history import FixHistory, FixRecord
 from lafz.core.ports import ClipboardBackend
@@ -71,5 +73,24 @@ def test_copies_either_side_of_a_fix(history: FixHistory, clipboard: FakeClipboa
 
 def test_reverts_text_that_a_recorded_fix_produced(history: FixHistory) -> None:
     service = UndoService(history, FakeClipboard())
-    assert service.revert("ABC") == "abc"
-    assert service.revert("unrelated") is None
+    assert service.revert("ABC", "upper") == "abc"
+    assert service.revert("unrelated", "upper") is None
+
+
+def test_reverts_only_fixes_of_the_given_fixer(history: FixHistory) -> None:
+    history.record(FixRecord("lower", "ABC", "abc", 0.9))
+    service = UndoService(history, FakeClipboard())
+    assert service.revert("ABC", "lower") is None
+    assert service.revert("abc", "lower") == "ABC"
+    assert service.revert("ABC", "upper") == "abc"
+
+
+@given(original=st.text(), fixed=st.text())
+def test_undo_restores_any_original(original: str, fixed: str) -> None:
+    assume(original != fixed)
+    history = FixHistory()
+    history.record(FixRecord("any", original, fixed, 1.0))
+    clipboard = FakeClipboard()
+    clipboard.write_text(fixed)
+    assert UndoService(history, clipboard).undo_last()
+    assert clipboard.read_text() == original
