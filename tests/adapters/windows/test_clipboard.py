@@ -1,3 +1,5 @@
+import logging
+
 import pytest
 
 from lafz.adapters.windows.clipboard import (
@@ -130,13 +132,21 @@ def test_rejected_text_data_is_freed() -> None:
     assert not api.is_open
 
 
-def test_rejected_tag_is_freed() -> None:
+def test_a_rejected_tag_keeps_the_written_text(caplog: pytest.LogCaptureFixture) -> None:
     api = FakeClipboardApi()
     clipboard = _clipboard(api)
     api.fail_set_formats = {api.register_clipboard_format(OWN_CONTENT_FORMAT)}
-    with pytest.raises(ClipboardUnavailableError, match="rejected the text"):
+    with caplog.at_level(logging.WARNING):
         clipboard.write_text("x")
+    assert clipboard.read_text() == "x"
+    assert not clipboard.holds_own_text()
     assert api.leaked_handles() == set()
+    assert "untagged" in caplog.text
+
+
+def test_a_missing_owner_window_is_an_error() -> None:
+    with pytest.raises(ClipboardUnavailableError, match="owner window"):
+        _clipboard(FakeClipboardApi(fail_window=True))
 
 
 def test_an_unregistrable_tag_format_is_an_error() -> None:
@@ -158,8 +168,10 @@ def test_retry_policy_needs_an_attempt_and_a_non_negative_delay(
         RetryPolicy(attempts, delay)
 
 
-def test_unreadable_clipboard_memory_reads_as_empty_text() -> None:
+def test_unreadable_clipboard_memory_is_an_error() -> None:
     api = FakeClipboardApi()
     api.copy_from_another_application(b"x\x00\x00\x00", CF_UNICODETEXT)
     api.fail_lock = True
-    assert _clipboard(api).read_text() == ""
+    with pytest.raises(ClipboardUnavailableError, match="cannot be read"):
+        _clipboard(api).read_text()
+    assert not api.is_open

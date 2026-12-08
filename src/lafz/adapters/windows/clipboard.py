@@ -1,5 +1,6 @@
 """Clipboard adapter over the Win32 clipboard and global-memory functions."""
 
+import logging
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -21,6 +22,8 @@ OWN_CONTENT_FORMAT = "LafzOrigin"
 OWN_CONTENT_MARKER = b"\x01"
 DEFAULT_ATTEMPTS = 10
 DEFAULT_DELAY_SECONDS = 0.02
+
+logger = logging.getLogger(__name__)
 
 
 class ClipboardApi(Protocol):
@@ -129,7 +132,8 @@ class WindowsClipboard:
             sleep: Function that waits the given number of seconds.
 
         Raises:
-            ClipboardUnavailableError: If the tag format cannot be registered.
+            ClipboardUnavailableError: If the tag format cannot be registered or the owner
+                window cannot be created.
         """
         self._api = api
         self._retry = retry or RetryPolicy()
@@ -141,12 +145,16 @@ class WindowsClipboard:
         # EmptyClipboard on a clipboard opened without an owner window makes SetClipboardData
         # fail, so writes need a window of their own.
         self._owner = api.create_owner_window()
+        if not self._owner:
+            message = "cannot create the clipboard owner window"
+            raise ClipboardUnavailableError(message)
 
     def read_text(self) -> str | None:
         """Return the clipboard text, or ``None`` if it holds no text.
 
         Raises:
-            ClipboardUnavailableError: If another application keeps the clipboard open.
+            ClipboardUnavailableError: If another application keeps the clipboard open or the
+                text cannot be read.
         """
         with self._opened():
             if not self._api.is_clipboard_format_available(CF_UNICODETEXT):
@@ -166,8 +174,14 @@ class WindowsClipboard:
             if not self._api.empty_clipboard():
                 message = "the clipboard cannot be emptied"
                 raise ClipboardUnavailableError(message)
-            self._set_data(CF_UNICODETEXT, text.encode(TEXT_ENCODING, ENCODING_ERRORS) + TERMINATOR)
-            self._set_data(self._own_format, OWN_CONTENT_MARKER)
+            encoded = text.encode(TEXT_ENCODING, ENCODING_ERRORS) + TERMINATOR
+            if not self._set_data(CF_UNICODETEXT, encoded):
+                message = "the clipboard rejected the text"
+                raise ClipboardUnavailableError(message)
+            # The text is already in place, so a missing tag costs at most one more detection
+            # of Lafz's own output; failing the write would misreport what the clipboard holds.
+            if not self._set_data(self._own_format, OWN_CONTENT_MARKER):
+                logger.warning("the clipboard text was written untagged")
 
     def holds_own_text(self) -> bool:
         """Return whether the clipboard content carries the Lafz tag."""
@@ -197,20 +211,21 @@ class WindowsClipboard:
     def _read_global(self, handle: int) -> bytes:
         pointer = self._api.global_lock(handle)
         if not pointer:
-            return b""
+            message = "the clipboard text cannot be read"
+            raise ClipboardUnavailableError(message)
         try:
             return self._api.read_memory(pointer, self._api.global_size(handle))
         finally:
             self._api.global_unlock(handle)
 
-    def _set_data(self, format_id: int, data: bytes) -> None:
+    def _set_data(self, format_id: int, data: bytes) -> bool:
         handle = self._allocate(data)
         # The system owns the memory only once SetClipboardData succeeds; until then it is
         # this process's to free.
-        if not self._api.set_clipboard_data(format_id, handle):
-            self._api.global_free(handle)
-            message = "the clipboard rejected the text"
-            raise ClipboardUnavailableError(message)
+        if self._api.set_clipboard_data(format_id, handle):
+            return True
+        self._api.global_free(handle)
+        return False
 
     def _allocate(self, data: bytes) -> int:
         handle = self._api.global_alloc(GMEM_MOVEABLE, len(data))

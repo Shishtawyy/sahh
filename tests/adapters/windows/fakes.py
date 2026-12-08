@@ -20,6 +20,7 @@ class FakeClipboardApi:
     fail_lock: bool = False
     fail_set_formats: set[int] = field(default_factory=set)
     fail_register: bool = False
+    fail_window: bool = False
     contents: dict[int, int] = field(default_factory=dict)
     heap: dict[int, bytearray] = field(default_factory=dict)
     formats: dict[str, int] = field(default_factory=dict)
@@ -30,7 +31,7 @@ class FakeClipboardApi:
     _next_handle: int = 1
 
     def create_owner_window(self) -> int:
-        self.owner = 0x5150
+        self.owner = 0 if self.fail_window else 0x5150
         return self.owner
 
     def destroy_window(self, window: int) -> bool:
