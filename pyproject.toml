@@ -54,6 +54,7 @@ dev = [
     "pytest-cov>=6.0",
     "resvg-py>=0.5",
     "ruff>=0.8",
+    "uharfbuzz>=0.50",
 ]
 fixtures = [
     "pdfminer-six>=20260107",
@@ -124,6 +125,8 @@ convention = "google"
 # Tests carry Arabic samples, which the confusable-character rule misreads as Latin.
 "tests/**" = ["D", "ANN401", "PLR2004", "S101", "FBT", "RUF001"]
 "tools/**" = ["D", "T20", "S603", "S607"]
+# Pens implement the camel-case method names of the fontTools pen protocol that HarfBuzz calls.
+"tools/brand/wordmark.py" = ["N802"]
 
 [tool.ruff.format]
 docstring-code-format = true
@@ -140,6 +143,11 @@ files = ["src", "tests", "tools/brand"]
 # Neither library ships type information. Runtime use of each is confined to one typed
 # module: python-bidi to sahh.fixers.common.bidi, arabic-reshaper to the preshape fixer.
 module = ["bidi", "bidi.*", "arabic_reshaper", "arabic_reshaper.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# uharfbuzz ships no type information; its use is confined to tools.brand.wordmark.
+module = ["uharfbuzz", "uharfbuzz.*"]
 ignore_missing_imports = true
 
 

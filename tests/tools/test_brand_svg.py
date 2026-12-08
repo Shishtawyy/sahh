@@ -4,7 +4,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tools.brand.svg import ViewBox, fit, read_viewbox, with_viewbox
+from tools.brand.svg import ViewBox, fit, format_number, read_viewbox, with_viewbox
 
 BRAND_DIR = Path(__file__).resolve().parents[2] / "assets" / "brand"
 
@@ -54,3 +54,10 @@ def test_fit_returns_a_box_that_already_has_the_aspect(
     box = ViewBox(x, y, width, height)
 
     assert fit(box, width / height) == box
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [(2.0, "2"), (-0.0001, "0"), (1.23456, "1.235"), (-1152.5, "-1152.5")]
+)
+def test_format_number_drops_trailing_zeros(value: float, expected: str) -> None:
+    assert format_number(value, 3) == expected
