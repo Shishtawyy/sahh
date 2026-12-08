@@ -1,0 +1,131 @@
+import arabic_reshaper
+import pytest
+from bidi import get_display
+from hypothesis import given
+from hypothesis import strategies as st
+
+from lafz.core.fixer import Fixer
+from lafz.core.language_pack import LanguagePack
+from lafz.fixers.baked_repair import BakedRepairFactory
+
+WORDS = [
+    "في",
+    "من",
+    "على",
+    "إلى",
+    "عن",
+    "أن",
+    "هذا",
+    "هذه",
+    "التي",
+    "الذي",
+    "كان",
+    "يكون",
+    "كل",
+    "بعد",
+    "قبل",
+    "بين",
+    "حتى",
+    "لكن",
+    "لا",
+    "ما",
+    "هو",
+    "هي",
+    "نحن",
+    "أنت",
+    "الكتاب",
+    "المدرسة",
+    "الطالب",
+    "المعلم",
+    "الحكومة",
+    "الشركة",
+    "العمل",
+    "الوقت",
+    "اليوم",
+    "السنة",
+    "العالم",
+    "الناس",
+    "البيت",
+    "الطريق",
+    "السيارة",
+    "المدينة",
+    "القاهرة",
+    "الرياض",
+    "بيروت",
+    "تونس",
+    "الجزائر",
+    "العربية",
+    "اللغة",
+    "الجديد",
+    "الكبير",
+    "الصغير",
+    "جميل",
+    "سريع",
+    "كتب",
+    "قرأ",
+    "ذهب",
+    "جاء",
+    "قال",
+    "يعمل",
+    "يدرس",
+    "يكتب",
+    "مشروع",
+    "برنامج",
+    "نظام",
+    "بيانات",
+    "شبكة",
+    "حاسوب",
+    "لاستعارة",
+    "بالإنترنت",
+    "الاصطناعي",
+    "للذكاء",
+    "والسلام",
+    "سلام",
+    "مرحبا",
+    "شكرا",
+]
+EMBEDDED_TOKENS = ("2024", "10:30", "Python", "(مثال)", "،", "؟", ".")
+
+
+def _carries_order_evidence(words: list[str]) -> bool:
+    # A line whose words all shape to one glyph, such as a run of lam-alef ligatures, reads
+    # the same in both orders, so no repair can tell which order it was stored in.
+    return any(len(arabic_reshaper.reshape(word)) > 1 for word in words)
+
+
+arabic_words = st.lists(st.sampled_from(WORDS), min_size=2, max_size=8).filter(
+    _carries_order_evidence
+)
+sentences = st.builds(
+    lambda words, extra, position: " ".join([*words[:position], *extra, *words[position:]]),
+    arabic_words,
+    st.lists(st.sampled_from(EMBEDDED_TOKENS), max_size=1),
+    st.integers(min_value=1, max_value=8),
+)
+
+
+@pytest.fixture(scope="module")
+def fixer(arabic_pack: LanguagePack) -> Fixer:
+    return BakedRepairFactory().create(arabic_pack)
+
+
+@given(sentence=sentences)
+def test_repair_inverts_shaping_and_visual_reordering(fixer: Fixer, sentence: str) -> None:
+    assert fixer.fix(str(get_display(arabic_reshaper.reshape(sentence)))) == sentence
+
+
+@given(sentence=sentences)
+def test_repair_inverts_shaping_alone(fixer: Fixer, sentence: str) -> None:
+    assert fixer.fix(str(arabic_reshaper.reshape(sentence))) == sentence
+
+
+@given(sentence=sentences)
+def test_clean_text_is_a_fixed_point(fixer: Fixer, sentence: str) -> None:
+    assert fixer.fix(sentence) == sentence
+
+
+@given(text=st.text())
+def test_repair_is_total(fixer: Fixer, text: str) -> None:
+    repaired = fixer.fix(text)
+    assert isinstance(repaired, str)
+    assert fixer.detect(text).confidence >= 0.0
