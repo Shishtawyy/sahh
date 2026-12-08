@@ -1,56 +1,134 @@
-**Sahh works 100% offline: it contains no network code.**
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/sahh-wordmark-dark.svg">
+    <img src="assets/brand/sahh-wordmark-light.svg" alt="Sahh (صح)" height="72">
+  </picture>
+</h1>
 
-# Sahh (صح)
+<p align="center">Offline repair for broken Arabic-script text on Windows and Linux.</p>
 
-Sahh, Arabic for "correct", is a desktop toolkit for Arabic-script text on Windows and Linux.
-It repairs text that arrives broken from PDFs and design tools, converts text typed with the
-wrong keyboard layout, and pre-shapes Arabic for games and applications that cannot render it.
+<p align="center">
+  <a href="https://github.com/Shishtawyy/sahh/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shishtawyy/sahh/ci.yml?branch=main&label=CI&color=1E2A5A" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1E2A5A" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-1E2A5A" alt="Python 3.11 or newer">
+</p>
 
-> Status: early development. The command-line repair tool works today; the tray application
+<p align="center">
+  <img src="assets/demo-repair.png" width="880" alt="Before and after: four lines of Arabic text extracted from a PDF show their letters in reverse order and in the wrong shapes; after sahh repair the same lines read correctly, starting with مرحبا بالعالم.">
+</p>
+
+<!-- Tray demo: add an animated GIF of the tray repairing the clipboard here once the tray
+     application exists. -->
+
+Sahh (صح, Arabic for "correct") fixes Arabic text that arrives broken from PDFs and design
+tools, text typed with the wrong keyboard layout, and Arabic that games and older applications
+cannot shape. It runs entirely on the local machine and contains no network code.
+
+> **Status:** early development. The `sahh` command repairs text today. The tray application
 > follows the plan in [`docs/design.md`](docs/design.md).
 
-## What it fixes
+## Why Sahh
 
-| Problem | Example | Sahh |
+| Problem | Broken text | Repaired by Sahh |
 |---|---|---|
-| Baked text copied from a PDF | `ﻢﻟﺎﻌﻟﺎﺑ ﺎﺒﺣﺮﻣ` | `مرحبا بالعالم` |
-| Wrong keyboard layout | `lvpfh` | `مرحبا` (planned) |
-| No shaping in the target application | `م ر ح ب ا` | pre-shaped text (planned) |
+| Text copied from a PDF or design tool | ﻢﻟﺎﻌﻟﺎﺑ ﺎﺒﺣﺮﻣ: letters reversed, in presentation forms | مرحبا بالعالم in logical Unicode |
+| Typing with the wrong keyboard layout active | `lvpfh` | مرحبا (planned) |
+| An application that cannot shape Arabic | م ر ح ب ا: disconnected, left to right | Pre-shaped text in visual order (planned) |
 
-Every change is reversible, detection is confidence-gated, and languages are added as data-only
-language packs. Arabic ships first.
+Every repair is checked before it is applied: detection returns a confidence, and text below
+the threshold is left untouched.
+
+## Features
+
+| Feature | Status |
+|---|---|
+| Repair of baked PDF text, line by line (`sahh repair`) | Available |
+| Detection with a confidence and a reason (`sahh detect`) | Available |
+| Language packs as data files, with validation (`sahh packs`) | Available |
+| Arabic language pack | Available |
+| Tray application with clipboard repair, ask first by default | Planned |
+| Wrong-layout fix for any pair of installed layouts, by hotkey | Planned |
+| Pre-shaping for games and applications without Arabic support | Planned |
+| Undo and a history of recent fixes, kept in memory only | Planned |
+| Persian and Urdu language packs | Planned |
+
+## Installation
+
+Sahh has no release yet. Install it from source with Python 3.11 or newer and
+[uv](https://docs.astral.sh/uv/):
+
+```bash
+git clone https://github.com/Shishtawyy/sahh.git
+cd sahh
+uv sync
+```
+
+Run commands inside the project with `uv run sahh`, or install the `sahh` command on the
+`PATH`:
+
+```bash
+uv tool install .
+```
 
 ## Usage
 
-Requires Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
+Repair a file extracted from a PDF and write the result to another file:
 
 ```bash
-uv sync
-uv run sahh repair extracted.txt -o repaired.txt
-uv run sahh detect extracted.txt
+uv run sahh repair tests/fixtures/baked/reportlab-amiri__pdfminer.txt -o repaired.txt
+```
+
+Check how likely a file is to need repair, without changing it:
+
+```bash
+uv run sahh detect tests/fixtures/baked/reportlab-amiri__pdfminer.txt
+```
+
+```text
+confidence: 1.00
+reason: 10 of 10 lines with script letters carry presentation forms
+```
+
+List the loaded language packs, or check a directory of additional packs:
+
+```bash
 uv run sahh packs list
 uv run sahh packs validate path/to/my-packs
 ```
 
-`sahh repair` leaves text unchanged when the detection confidence is below the threshold
-(`--threshold`, default 0.6). `--force` repairs every line that carries evidence regardless of
-the overall score. `--pack` selects a language pack when more than one supports the repair,
-and `--packs-dir` loads additional packs from a directory. Input and output are UTF-8; without
-a file argument the commands read stdin and write stdout. On Windows, prefer `-o` to shell
+| Option | Effect |
+|---|---|
+| `-o FILE` | Write UTF-8 to `FILE` instead of standard output |
+| `--threshold N` | Minimum confidence for `repair` to change anything (default 0.6) |
+| `--force` | Repair every line that carries evidence, whatever the overall confidence |
+| `--pack ID` | Choose the language pack when more than one supports the command |
+| `--packs-dir DIR` | Load more language packs from `DIR`; may be repeated |
+| `-v` | Log detection details |
+
+Without a file argument the commands read standard input. On Windows, prefer `-o` to shell
 redirection, which can re-encode the output.
 
-## Development
+## Privacy
 
-```bash
-uv sync
-uv run pre-commit install
-uv run pytest
-```
+Sahh works fully offline. The code base contains no network code: an import contract forbids
+every standard-library network module in the `sahh` package, an architecture test rejects
+network libraries, and CI runs both on every pull request and push to `main`. Text is read from
+and written to the files and streams named on the command line, nothing else. Updates will
+arrive through package managers, not through the application.
 
-CI runs ruff, mypy in strict mode, import-linter contracts, codespell and pytest with coverage
-on Windows and Ubuntu, and pip-audit over the locked dependencies. See [`docs/architecture.md`](docs/architecture.md)
-for the layering rules and for adding fixers and language packs, and [`docs/adr/`](docs/adr/) for
-design decisions.
+## Roadmap
+
+The first release adds the tray application: clipboard repair that asks first, the
+wrong-layout hotkey, pre-shaping, undo and fix history, on Windows and Linux. Later releases
+add Persian and Urdu packs and a command palette. The full plan, with scope and delivery
+order, is in [`docs/design.md`](docs/design.md).
+
+## Contributing
+
+Bug reports, fixtures of broken text from real applications and new language packs are
+welcome. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the development setup and checks,
+[`docs/adding-a-language.md`](docs/adding-a-language.md) for language packs, and
+[`SECURITY.md`](SECURITY.md) for reporting vulnerabilities.
 
 ## Related projects
 
@@ -74,13 +152,22 @@ Sahh builds on, or sits alongside, the following projects:
 - Pre-shaping for game localisation:
   [Arabic-Reshaper](https://github.com/KKING-ar/Arabic-Reshaper).
 
-## العربية
-
-**لفظ** أداة مكتبية لنظامي ويندوز ولينكس تعمل دون اتصال بالإنترنت إطلاقًا، ولا تحتوي على أي
-شيفرة شبكية. تصلح النص العربي المنسوخ من ملفات PDF وبرامج التصميم حين يظهر مقلوبًا ومقطّع
-الحروف، وتحوّل النص المكتوب بلغة لوحة المفاتيح الخطأ، وتجهّز النص العربي متصل الحروف للألعاب
-والبرامج التي لا تدعم العربية. كل تعديل قابل للتراجع، ولا يُطبَّق الإصلاح إلا عند ثقة كافية.
-
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The brand assets and their sources are described in
+[`docs/brand.md`](docs/brand.md).
+
+<div dir="rtl" lang="ar">
+
+## العربية
+
+**صح** أداة مكتبية لنظامي ويندوز ولينكس تعمل دون اتصال بالإنترنت إطلاقًا، ولا تحتوي على أي
+شيفرة شبكية. تصلح النص العربي المنسوخ من ملفات PDF وبرامج التصميم حين يظهر مقلوبًا ومقطّع
+الحروف، وتحوّل النص المكتوب بلغة لوحة المفاتيح الخطأ، وتجهّز النص العربي متصل الحروف للألعاب
+والبرامج التي لا تدعم العربية. لا يُطبَّق الإصلاح إلا عند ثقة كافية.
+
+المشروع في مرحلة التطوير الأولى: أمر `sahh repair` يصلح النصوص المستخرجة من ملفات PDF اليوم،
+وتطبيق شريط المهام قيد التخطيط. للتثبيت من المصدر اتبع قسم Installation أعلاه، والمساهمات
+مرحّب بها، ولا سيما نماذج النصوص المعطوبة من برامج حقيقية.
+
+</div>
