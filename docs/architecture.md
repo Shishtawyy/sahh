@@ -108,6 +108,14 @@ are imported only on that platform (ADR 0010).
 | `windows.input` | `WindowsInputInjector`: sends Ctrl+C and Ctrl+V after releasing held modifiers |
 | `windows.native` | ctypes bindings of user32 and kernel32, imported only on Windows |
 
+`Win32InputApi.send_key_events` compares the event count returned by `SendInput` against the
+requested count and raises `InputInjectionError` whenever fewer events are inserted, such as under
+UIPI, a secure desktop or a non-interactive session. Because Windows leaves `GetLastError` unset
+when UIPI blocks input, failure detection relies on the inserted count rather than the error code,
+attaching the Win32 error code only when `GetLastError` is non-zero. `WindowsInputInjector` lets
+`InputInjectionError` propagate to callers of `copy` and `paste` so blocked shortcuts never fail
+silently.
+
 ## Adding a language pack
 
 [`adding-a-language.md`](adding-a-language.md) is the step-by-step guide, including keyboard
