@@ -10,6 +10,7 @@ from sahh.errors import InvalidKeyStrokeError
 # ISO/IEC 9995-1 names alphanumeric keys by row (A at the bottom to E at the top) and column,
 # which identifies a physical key independently of any operating system's key codes.
 KEY_POSITION_PATTERN = re.compile(r"^[A-E](0[0-9]|1[0-4])$")
+WINDOWS_KLID_PATTERN = re.compile(r"^[0-9A-Fa-f]{8}$")
 BASE_LEVEL = 1
 SHIFT_LEVEL = 2
 
@@ -49,8 +50,14 @@ class KeyboardLayout:
     layout_id: str
     names: Mapping[str, str]
     outputs: Mapping[KeyStroke, str]
+    windows_klid: str | None = None
 
     def __post_init__(self) -> None:
+        if self.windows_klid is not None:
+            if not WINDOWS_KLID_PATTERN.match(self.windows_klid):
+                message = f"invalid windows_klid {self.windows_klid!r}, expected 8 hex digits"
+                raise InvalidKeyStrokeError(message)
+            object.__setattr__(self, "windows_klid", self.windows_klid.lower())
         for stroke, text in self.outputs.items():
             if not text:
                 message = f"empty output for key {stroke.position} level {stroke.level}"

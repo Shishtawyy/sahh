@@ -37,7 +37,7 @@ SCRIPT_KEYS = frozenset(
     }
 )
 PACK_KEYS = frozenset({"schema_version", "id", "script", "capabilities", "names", "layout_swap"})
-LAYOUT_KEYS = frozenset({"schema_version", "id", "names", "keys"})
+LAYOUT_KEYS = frozenset({"schema_version", "id", "names", "keys", "windows_klid"})
 SHAPING_KEYS = frozenset(
     {"schema_version", "script", "unicode_version", "joining_types", "forms", "ligatures"}
 )
@@ -378,11 +378,16 @@ def load_layout(resource: Traversable) -> KeyboardLayout:
         PackValidationError: If the file is unreadable or violates the schema.
     """
     document = _Document.read(resource, LAYOUT_KEYS)
-    return KeyboardLayout(
-        layout_id=document.text("id"),
-        names=document.text_table("names"),
-        outputs=_parse_strokes(document),
-    )
+    windows_klid = document.text("windows_klid") if document.has("windows_klid") else None
+    try:
+        return KeyboardLayout(
+            layout_id=document.text("id"),
+            names=document.text_table("names"),
+            outputs=_parse_strokes(document),
+            windows_klid=windows_klid,
+        )
+    except InvalidKeyStrokeError as error:
+        raise PackValidationError(document.source, str(error)) from error
 
 
 def _parse_swap_layouts(

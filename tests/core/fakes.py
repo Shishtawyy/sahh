@@ -69,6 +69,10 @@ class FakeClipboard:
         self._text = text
         self._own = True
 
+    def clear(self) -> None:
+        self._text = None
+        self._own = False
+
     def holds_own_text(self) -> bool:
         return self._own
 

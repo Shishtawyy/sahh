@@ -2,7 +2,14 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from sahh.core.hotkey import Hotkey, Modifier
+from sahh.core.hotkey import (
+    BACKQUOTE_KEY,
+    DEFAULT_LAYOUT_SWAP_HOTKEY,
+    VALID_KEYS,
+    Hotkey,
+    Modifier,
+)
+from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.errors import InvalidHotkeyError
 
 
@@ -14,6 +21,8 @@ from sahh.errors import InvalidHotkeyError
         ("Win+F12", Modifier.WIN, "F12"),
         (" Alt + 1 ", Modifier.ALT, "1"),
         ("Shift+Ctrl+A", Modifier.CTRL | Modifier.SHIFT, "A"),
+        ("Ctrl+Backquote", Modifier.CTRL, "Backquote"),
+        ("ctrl+backquote", Modifier.CTRL, "Backquote"),
     ],
 )
 def test_parses_modifiers_and_key(text: str, modifiers: Modifier, key: str) -> None:
@@ -46,11 +55,28 @@ def test_rejects_invalid_hotkeys(text: str, message: str) -> None:
 def test_rejects_invalid_keys_on_construction() -> None:
     with pytest.raises(InvalidHotkeyError, match="unknown key 'l'"):
         Hotkey(Modifier.CTRL, "l")
+    with pytest.raises(InvalidHotkeyError, match="unknown key 'backquote'"):
+        Hotkey(Modifier.CTRL, "backquote")
     with pytest.raises(InvalidHotkeyError, match="at least one modifier"):
         Hotkey(Modifier(0), "L")
 
 
-KEYS = [*"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", *(f"F{number}" for number in range(1, 25))]
+def test_default_layout_swap_hotkey_is_ctrl_backquote() -> None:
+    default_hotkey = DEFAULT_LAYOUT_SWAP_HOTKEY
+    assert default_hotkey == Hotkey(Modifier.CTRL, BACKQUOTE_KEY)
+    assert str(default_hotkey) == "Ctrl+Backquote"
+
+
+def test_formats_backquote_using_layout_character_when_mapped() -> None:
+    arabic_like = KeyboardLayout("test-rtl", {"en": "Test"}, {KeyStroke("E00", 1): "\u0630"})
+    unmapped = KeyboardLayout("test-empty", {"en": "Empty"}, {KeyStroke("D01", 1): "q"})
+    assert DEFAULT_LAYOUT_SWAP_HOTKEY.format_for_layout(arabic_like) == "Ctrl+\u0630"
+    assert DEFAULT_LAYOUT_SWAP_HOTKEY.format_for_layout(unmapped) == "Ctrl+Backquote"
+    assert DEFAULT_LAYOUT_SWAP_HOTKEY.format_for_layout(None) == "Ctrl+Backquote"
+    assert Hotkey(Modifier.CTRL, "L").format_for_layout(arabic_like) == "Ctrl+L"
+
+
+KEYS = sorted(VALID_KEYS)
 MODIFIER_SETS = st.lists(st.sampled_from(list(Modifier)), min_size=1, unique=True).map(
     lambda members: Modifier(sum(member.value for member in members))
 )
@@ -60,3 +86,5 @@ MODIFIER_SETS = st.lists(st.sampled_from(list(Modifier)), min_size=1, unique=Tru
 def test_formatting_round_trips(modifiers: Modifier, key: str) -> None:
     hotkey = Hotkey(modifiers, key)
     assert Hotkey.parse(str(hotkey)) == hotkey
+    assert Hotkey.parse(str(hotkey).lower()) == hotkey
+    assert Hotkey.parse(str(hotkey).upper()) == hotkey

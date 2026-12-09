@@ -428,3 +428,12 @@ def test_pack_with_letter_order_capability_carries_the_model(
         _write(tmp_path, "pack.toml", content), {"Test": script}, letter_order=model
     )
     assert pack.letter_order is model
+
+
+def test_layout_with_invalid_windows_klid_is_rejected(tmp_path: Path) -> None:
+    bad_layout = (
+        'schema_version = 1\nid = "x"\nwindows_klid = "bad"\n'
+        '[names]\nen = "X"\n[keys]\nD01 = ["q"]\n'
+    )
+    with pytest.raises(PackValidationError, match="windows_klid"):
+        load_layout(_write(tmp_path, "bad-layout.toml", bad_layout))

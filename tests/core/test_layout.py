@@ -59,3 +59,13 @@ def test_strokes_are_ordered_by_position_then_level() -> None:
         KeyStroke("D01", 2),
         KeyStroke("D02", 1),
     ]
+
+
+def test_normalizes_and_validates_windows_klid() -> None:
+    layout = KeyboardLayout("us", {"en": "US"}, {KeyStroke("D01", 1): "q"}, windows_klid="00000409")
+    assert layout.windows_klid == "00000409"
+    upper = KeyboardLayout("ar", {"en": "AR"}, {KeyStroke("D01", 1): "x"}, windows_klid="0001040A")
+    assert upper.windows_klid == "0001040a"
+
+    with pytest.raises(InvalidKeyStrokeError, match="windows_klid"):
+        KeyboardLayout("bad", {"en": "Bad"}, {KeyStroke("D01", 1): "q"}, windows_klid="409")

@@ -1,5 +1,6 @@
 schema_version = 1
 id = "us"
+windows_klid = "00000409"
 
 [names]
 en = "English (US)"
