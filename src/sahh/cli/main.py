@@ -6,7 +6,6 @@ import math
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from importlib import metadata
 from pathlib import Path
 from typing import BinaryIO, TextIO
 
@@ -15,11 +14,11 @@ from sahh.core.detection import MAX_CONFIDENCE, MIN_CONFIDENCE
 from sahh.core.pack_registry import pack_data_files
 from sahh.core.policy import DEFAULT_CONFIDENCE_THRESHOLD, apply_if_confident
 from sahh.errors import PackSelectionError, SahhError, TextTransferError
+from sahh.version import format_version_label
 
 logger = logging.getLogger(__name__)
 
 PROGRAM_NAME = "sahh"
-DISTRIBUTION_NAME = "sahh"
 REPAIR_FIXER_ID = "baked_repair"
 ENCODING = "utf-8"
 BYTE_ORDER_MARK = "\ufeff"
@@ -202,15 +201,8 @@ class _VersionAction(argparse.Action):
         _values: object,
         _option_string: str | None = None,
     ) -> None:
-        sys.stdout.write(f"{_version_text(parser.prog)}\n")
+        sys.stdout.write(f"{format_version_label(parser.prog)}\n")
         parser.exit(EXIT_OK)
-
-
-def _version_text(program: str) -> str:
-    try:
-        return f"{program} {metadata.version(DISTRIBUTION_NAME)}"
-    except metadata.PackageNotFoundError:
-        return f"{program} (version unknown)"
 
 
 def _parser() -> argparse.ArgumentParser:
