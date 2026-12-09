@@ -61,6 +61,7 @@ class FakeClipboard:
     def __init__(self) -> None:
         self._text: str | None = None
         self._own = False
+        self._sequence = 0
 
     def read_text(self) -> str | None:
         return self._text
@@ -68,14 +69,20 @@ class FakeClipboard:
     def write_text(self, text: str) -> None:
         self._text = text
         self._own = True
+        self._sequence += 1
 
     def clear(self) -> None:
         self._text = None
         self._own = False
+        self._sequence += 1
 
     def holds_own_text(self) -> bool:
         return self._own
 
+    def sequence_number(self) -> int:
+        return self._sequence
+
     def copy_from_another_application(self, text: str) -> None:
         self._text = text
         self._own = False
+        self._sequence += 1

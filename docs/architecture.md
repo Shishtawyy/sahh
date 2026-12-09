@@ -109,7 +109,7 @@ are imported only on that platform (ADR 0010).
 | Module | Responsibility |
 |---|---|
 | `settings` | `TomlSettingsStore`: atomic TOML persistence of `AppSettings` with default fallback on missing or invalid files |
-| `windows.clipboard` | `WindowsClipboard`: Unicode text with retries while another process holds the clipboard, and a private format that marks Sahh's own writes |
+| `windows.clipboard` | `WindowsClipboard`: Unicode text with retries while another process holds the clipboard, `GetClipboardSequenceNumber` change tracking, held-clipboard owner PID reporting (`GetOpenClipboardWindow` / `GetWindowThreadProcessId`) and a private format that marks Sahh's own writes |
 | `windows.hotkey` | `WindowsHotkeyBackend`: registers global hotkeys (including `Backquote` as `VK_OEM_3`) and dispatches their messages |
 | `windows.input` | `WindowsInputInjector`: sends Ctrl+C and Ctrl+V after releasing held modifiers |
 | `windows.layout` | `WindowsLayoutProvider`: resolves installed and foreground `HKL` handles from `GetKeyboardLayoutList` and `GetKeyboardLayout` to 8-hex-digit KLIDs |

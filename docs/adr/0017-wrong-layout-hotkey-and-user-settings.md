@@ -43,8 +43,12 @@ yet fixed by earlier ADRs:
   installed layouts that match a loaded layout pack are usable; installed layouts without a pack
   are logged at `INFO`. When fewer than two usable layouts are installed, pressing the hotkey logs
   the condition and shows a tray notification instead of failing.
-- **Undo and source detection.** Pressing the hotkey snapshots and clears the clipboard, sends
-  `Ctrl+C`, and restores the previous clipboard (tagged as Sahh's own write) at the end of the
+- **Undo and source detection.** Pressing the hotkey snapshots the previous clipboard text and
+  reads `GetClipboardSequenceNumber` without opening the clipboard, sends `Ctrl+C`, waits up to one
+  second for the sequence number to advance before reading the copied text (retrying transient held
+  clipboards during copy and restore, and logging the owning PID and window handle via
+  `GetOpenClipboardWindow` and `GetWindowThreadProcessId` at `WARNING` if the lock persists past the
+  timeout), and restores the previous clipboard (tagged as Sahh's own write) at the end of the
   operation. If the copied selection matches a recorded `layout_swap` output in `FixHistory`,
   `UndoService.revert` restores the exact original text immediately. Otherwise, the source layout
   is the usable layout whose key outputs cover the most non-whitespace characters of the selection,

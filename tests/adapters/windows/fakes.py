@@ -16,6 +16,9 @@ class FakeClipboardApi:
     """A clipboard with a global-memory heap and switches that make each call fail."""
 
     busy_attempts: int = 0
+    busy_window: int = 0
+    busy_pid: int = 0
+    sequence_number: int = 1
     fail_empty: bool = False
     fail_alloc: bool = False
     fail_lock: bool = False
@@ -58,6 +61,7 @@ class FakeClipboardApi:
         for handle in self.contents.values():
             self.heap.pop(handle, None)
         self.contents.clear()
+        self.sequence_number += 1
         return True
 
     def is_clipboard_format_available(self, format_id: int) -> bool:
@@ -72,6 +76,7 @@ class FakeClipboardApi:
         if format_id in self.fail_set_formats:
             return 0
         self.contents[format_id] = handle
+        self.sequence_number += 1
         return handle
 
     def register_clipboard_format(self, name: str) -> int:
@@ -107,6 +112,17 @@ class FakeClipboardApi:
     def write_memory(self, pointer: int, data: bytes) -> None:
         self.heap[pointer // POINTER_SCALE][: len(data)] = data
 
+    def get_clipboard_sequence_number(self) -> int:
+        return self.sequence_number
+
+    def get_open_clipboard_window(self) -> int:
+        return self.busy_window
+
+    def get_window_process_id(self, window: int) -> int:
+        if window == 0 or window != self.busy_window:
+            return 0
+        return self.busy_pid
+
     def leaked_handles(self) -> set[int]:
         """Return allocations that neither the clipboard owns nor anyone freed."""
         return set(self.heap) - set(self.contents.values())
@@ -115,6 +131,7 @@ class FakeClipboardApi:
         handle = self.global_alloc(GMEM_MOVEABLE, len(data))
         self.heap[handle][:] = data
         self.contents = {format_id: handle}
+        self.sequence_number += 1
 
 
 @dataclass

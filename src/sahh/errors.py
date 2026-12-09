@@ -106,6 +106,35 @@ class ClipboardUnavailableError(PlatformError):
     """Raised when the clipboard cannot be opened, read or written."""
 
 
+class ClipboardHeldError(ClipboardUnavailableError):
+    """Raised when another process keeps the clipboard open across retry attempts.
+
+    Attributes:
+        owner_pid: Process identifier of the window holding the clipboard, if known.
+        owner_window: Operating-system window handle holding the clipboard, if known.
+    """
+
+    def __init__(
+        self,
+        owner_pid: int | None = None,
+        owner_window: int | None = None,
+    ) -> None:
+        if owner_pid is not None and owner_window is not None:
+            detail = (
+                f"the clipboard is held by another application "
+                f"(PID {owner_pid}, window 0x{owner_window:x})"
+            )
+        elif owner_pid is not None:
+            detail = f"the clipboard is held by another application (PID {owner_pid})"
+        elif owner_window is not None:
+            detail = f"the clipboard is held by another application (window 0x{owner_window:x})"
+        else:
+            detail = "the clipboard is held by another application"
+        super().__init__(detail)
+        self.owner_pid = owner_pid
+        self.owner_window = owner_window
+
+
 class HotkeyRegistrationError(PlatformError):
     """Raised when a global hotkey cannot be registered."""
 

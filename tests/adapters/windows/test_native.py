@@ -46,10 +46,17 @@ if sys.platform == "win32":
         adapter.close()
 
     def test_clipboard_round_trips_unicode_text(clipboard: WindowsClipboard) -> None:
+        before = clipboard.sequence_number()
         text = "مرحبا \U0001f600 sahh"
         clipboard.write_text(text)
+        assert clipboard.sequence_number() != before
         assert clipboard.read_text() == text
         assert clipboard.holds_own_text()
+
+        api = Win32ClipboardApi()
+        open_window = api.get_open_clipboard_window()
+        assert isinstance(open_window, int)
+        assert api.get_window_process_id(0) == 0
 
     def test_hotkey_bindings_register_and_release() -> None:
         api = Win32HotkeyApi()

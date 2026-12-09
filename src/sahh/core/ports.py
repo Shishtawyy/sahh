@@ -43,6 +43,10 @@ class ClipboardBackend(Protocol):
         """
         ...
 
+    def sequence_number(self) -> int:
+        """Return the operating system's clipboard change counter without opening the clipboard."""
+        ...
+
 
 @runtime_checkable
 class HotkeyBackend(Protocol):

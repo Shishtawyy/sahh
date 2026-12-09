@@ -59,6 +59,8 @@ if sys.platform == "win32":
         _user32, "SetClipboardData", wintypes.HANDLE, wintypes.UINT, wintypes.HANDLE
     )
     _register_format = _bind(_user32, "RegisterClipboardFormatW", wintypes.UINT, wintypes.LPCWSTR)
+    _get_clipboard_sequence_number = _bind(_user32, "GetClipboardSequenceNumber", wintypes.DWORD)
+    _get_open_clipboard_window = _bind(_user32, "GetOpenClipboardWindow", wintypes.HWND)
     _create_window = _bind(
         _user32,
         "CreateWindowExW",
@@ -227,6 +229,22 @@ if sys.platform == "win32":
         def write_memory(self, pointer: int, data: bytes) -> None:
             """Copy ``data`` to ``pointer``."""
             ctypes.memmove(pointer, data, len(data))
+
+        def get_clipboard_sequence_number(self) -> int:
+            """GetClipboardSequenceNumber."""
+            return int(_get_clipboard_sequence_number())
+
+        def get_open_clipboard_window(self) -> int:
+            """GetOpenClipboardWindow."""
+            return _handle(_get_open_clipboard_window())
+
+        def get_window_process_id(self, window: int) -> int:
+            """GetWindowThreadProcessId process identifier."""
+            if window == 0:
+                return 0
+            process_id = wintypes.DWORD(0)
+            _get_window_thread_process_id(window, ctypes.byref(process_id))
+            return int(process_id.value)
 
     class Win32HotkeyApi:
         """``HotkeyApi`` over user32, for hotkeys posted to the calling thread."""
