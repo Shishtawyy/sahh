@@ -1,6 +1,6 @@
 # 0001. Build a new project rather than extend an existing tool
 
-Status: Accepted
+Status: Accepted; reused libraries revised by [0013](0013-remove-lexical-order-evidence.md)
 
 ## Context
 

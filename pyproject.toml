@@ -22,7 +22,6 @@ classifiers = [
 ]
 dependencies = [
     "arabic-reshaper>=3.0,<4",
-    "arafix>=1.2,<2",
     "python-bidi>=0.6,<1",
 ]
 
@@ -199,7 +198,6 @@ forbidden_modules = [
     "sahh.cli",
     "sahh.bootstrap",
     "arabic_reshaper",
-    "arafix",
     "bidi",
     "ctypes",
 ]

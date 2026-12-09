@@ -15,7 +15,7 @@ from sahh.fixers.common.lines import PARAGRAPH_SEPARATORS
 RIGHT_TO_LEFT_EMBEDDING = chr(0x202B)
 POP_DIRECTIONAL_FORMATTING = chr(0x202C)
 SENTENCE = "ذهب الطلاب إلى المكتبة لاستعارة الكتب"
-# Phrases that arafix scores as reversed or as logical with full confidence; none may change.
+# Short everyday phrases that a reversed reading could also match; none may change.
 CLEAN_PHRASES = (
     "شكرا لك",
     "شكرا جزيلا",
@@ -117,16 +117,16 @@ def test_paragraph_separators_are_the_bidi_paragraph_class() -> None:
     assert set(PARAGRAPH_SEPARATORS) == paragraph_class
 
 
-def test_lexical_evidence_is_used_only_for_packs_that_declare_it(
-    arabic_pack: LanguagePack,
-) -> None:
-    # Isolated forms carry no joining evidence, so only the lexical detector can order them.
-    baked = _bake("أن أن")
-    assert BakedRepairFactory().create(arabic_pack).fix(baked) == "أن أن"
-    without_lexicon = LanguagePack(
-        "zz", {"en": "Test"}, arabic_pack.script, frozenset({"baked_repair"})
-    )
-    assert BakedRepairFactory().create(without_lexicon).fix(baked) == "نأ نأ"
+@pytest.mark.xfail(
+    reason="ADR 0013: isolated forms carry no order evidence, so the line is not reordered",
+    strict=True,
+)
+def test_reorders_lines_whose_letters_never_join(fixer: Fixer) -> None:
+    assert fixer.fix(_bake("أن أن")) == "أن أن"
+
+
+def test_lines_whose_letters_never_join_are_folded_in_place(fixer: Fixer) -> None:
+    assert fixer.fix(_bake("أن أن")) == "نأ نأ"
 
 
 def test_repairs_each_line_and_preserves_line_endings(fixer: Fixer) -> None:

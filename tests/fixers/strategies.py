@@ -87,8 +87,8 @@ EMBEDDED_TOKENS = ("2024", "10:30", "Python", "(مثال)", "،", "؟", ".", "> 
 
 
 def _carries_order_evidence(words: list[str]) -> bool:
-    # Joining forms are the order evidence that holds for every line. A line whose letters all
-    # take isolated forms depends on lexical evidence, which unit tests of LexicalOrder cover.
+    # Joining forms are the only order evidence; a line whose letters all take isolated forms
+    # has none and is a known limitation (ADR 0013).
     return any(_joins(arabic_reshaper.reshape(word)) for word in words)
 
 

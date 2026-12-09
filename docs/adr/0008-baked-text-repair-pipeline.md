@@ -1,6 +1,6 @@
 # 0008. Baked-text repair pipeline
 
-Status: Accepted
+Status: Accepted; amended by [0013](0013-remove-lexical-order-evidence.md)
 
 ## Context
 
@@ -23,9 +23,8 @@ Compose the repair from narrow, well-defined steps, applied to each line indepen
    such as U+FDF2 for "Allah", are left out of the count: arabic-reshaper emits U+FDF2, but
    people also type these forms on purpose.
 2. Order evidence, only on those lines: each pair of adjacent joining forms that fits only one
-   order votes for it, with word edges counting as non-joining neighbours. When no pair votes,
-   and the pack declares the `lexical_order` capability, arafix's lexical detector reads the
-   line with presentation forms folded.
+   order votes for it, with word edges counting as non-joining neighbours. A line where no
+   pair votes has no order evidence and keeps its order (ADR 0013).
 3. Reorder lines with an order score of at least 0.3 using python-bidi (UAX #9). A line with
    left-to-right letters at both ends is laid out as a left-to-right paragraph; any other line
    uses the script's direction.
@@ -40,11 +39,8 @@ Compose the repair from narrow, well-defined steps, applied to each line indepen
 Lines end at CRLF and at every character of bidi class B (UAX #9, rule P1), such as LF,
 CR and U+2029, because the reordering treats each of them as the end of a paragraph.
 
-arafix scores common clean phrases, such as greetings, as reversed with full confidence, so
-its evidence never applies to lines without presentation forms. Poppler's pdftotext extracts
-lam-alef ligatures from Chromium PDFs as alef-lam in lines that are otherwise in logical order,
-which arafix also reads as visual order, so lines where arafix reports a certain lam-alef
-transposition get no lexical evidence.
+Order evidence is sought only on lines that presentation forms show to be baked, so clean text
+is never reordered.
 
 ## Consequences
 
@@ -53,8 +49,8 @@ transposition get no lexical evidence.
 - Lines of base letters stored in visual order are not repaired. A reliable order signal for
   them is future work.
 - Lines whose letters all take isolated forms, such as "أن لا" or a run of lam-alef ligatures,
-  carry no joining evidence. They are reordered only when the lexical detector finds evidence,
-  and a line made only of single-glyph words reads the same in both orders.
+  carry no joining evidence and keep their extracted order (ADR 0013). A line made only of
+  single-glyph words reads the same in both orders.
 - A word ligature typed on purpose inside a line that is otherwise baked is expanded with the
   rest of the line.
 - A line that starts with Latin letters and ends with a baked run is ambiguous between a
@@ -62,8 +58,6 @@ transposition get no lexical evidence.
 - Digit and Latin runs fused to neighbouring words by pypdf, and lam-alef ligatures transposed
   by pdftotext, remain unrepaired and are recorded as strict expected failures in the fixture
   tests.
-- arafix is used only for detection, which limits exposure to its reordering behaviour. Its
-  lexicon covers Arabic, so only packs whose language it covers declare `lexical_order`.
 - The thresholds are constants in the fixer, validated against the corpus and the property
   tests. Moving them into pack data is deferred until a second script needs different values.
 

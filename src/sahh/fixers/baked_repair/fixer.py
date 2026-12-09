@@ -1,21 +1,19 @@
 """Repair of text whose shaping and visual reordering were baked in by a producer."""
 
 import unicodedata
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sahh.core.detection import MAX_CONFIDENCE, Detection
 from sahh.core.language_pack import LanguagePack
 from sahh.core.script import Script
 from sahh.fixers.baked_repair.folding import fold_presentation_forms
-from sahh.fixers.baked_repair.order import JoiningFormOrder, LexicalOrder, OrderDetector
+from sahh.fixers.baked_repair.order import JoiningFormOrder, OrderDetector
 from sahh.fixers.baked_repair.reorder import paragraph_direction, reorder_visual_line
 from sahh.fixers.common.brackets import repair_mirrored_pairs
 from sahh.fixers.common.lines import split_line_ending, split_lines
 
 FIXER_ID = "baked_repair"
 REQUIRED_CAPABILITY = "baked_repair"
-LEXICAL_ORDER_CAPABILITY = "lexical_order"
 # A single letter carries no evidence of order and is the same in every form.
 MIN_SCRIPT_LETTERS = 2
 # Thresholds validated against the fixture corpus and the round-trip property tests; see
@@ -53,16 +51,15 @@ class BakedRepairFixer:
     logical order.
     """
 
-    def __init__(self, script: Script, order_detectors: Sequence[OrderDetector]) -> None:
+    def __init__(self, script: Script, order_detector: OrderDetector) -> None:
         """Create a fixer.
 
         Args:
             script: Script whose letters, presentation forms and mirrored pairs are repaired.
-            order_detectors: Sources of visual-order evidence, consulted in order until one
-                has evidence for a line.
+            order_detector: Source of visual-order evidence for each line.
         """
         self._script = script
-        self._order_detectors = tuple(order_detectors)
+        self._order_detector = order_detector
 
     @property
     def fixer_id(self) -> str:
@@ -118,8 +115,8 @@ class BakedRepairFixer:
             return None
         presentation_forms = sum(self._script.is_presentation_form(char) for char in letters)
         ratio = presentation_forms / len(letters)
-        # Order evidence is only trusted on lines that presentation forms show to be baked:
-        # lexical evidence misreads common clean phrases as reversed with full confidence.
+        # Order evidence is only sought on lines that presentation forms show to be baked, so
+        # clean text is never reordered.
         shaped = ratio >= PRESENTATION_FORM_THRESHOLD
         return _LineAssessment(
             script_letters=len(letters),
@@ -128,11 +125,8 @@ class BakedRepairFixer:
         )
 
     def _visual_order_score(self, line: str) -> float:
-        for detector in self._order_detectors:
-            score = detector.score(line)
-            if score is not None:
-                return score
-        return NO_EVIDENCE
+        score = self._order_detector.score(line)
+        return NO_EVIDENCE if score is None else score
 
 
 class BakedRepairFactory:
@@ -150,7 +144,4 @@ class BakedRepairFactory:
 
     def create(self, pack: LanguagePack) -> BakedRepairFixer:
         """Return a fixer for the script of ``pack``."""
-        detectors: list[OrderDetector] = [JoiningFormOrder(pack.script)]
-        if pack.supports(frozenset({LEXICAL_ORDER_CAPABILITY})):
-            detectors.append(LexicalOrder(pack.script))
-        return BakedRepairFixer(pack.script, detectors)
+        return BakedRepairFixer(pack.script, JoiningFormOrder(pack.script))

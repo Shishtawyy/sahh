@@ -117,9 +117,7 @@ def test_verbose_logs_the_detection() -> None:
 def test_packs_list_shows_built_in_packs() -> None:
     console = Console()
     assert console.run("packs", "list") == EXIT_OK
-    assert console.stdout.splitlines() == [
-        "ar\tArabic\tArab\tbaked_repair,layout_swap,lexical_order,preshape"
-    ]
+    assert console.stdout.splitlines() == ["ar\tArabic\tArab\tbaked_repair,layout_swap,preshape"]
 
 
 def _write_pack(root: Path, pack_id: str, capabilities: str = "") -> None:
