@@ -12,7 +12,14 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Protocol
 
 from sahh.core.language_pack import LanguagePack
-from sahh.core.pack_loader import load_language_pack, load_layout, load_script, load_shaping
+from sahh.core.letter_order import LetterOrderModel
+from sahh.core.pack_loader import (
+    load_language_pack,
+    load_layout,
+    load_letter_order,
+    load_script,
+    load_shaping,
+)
 from sahh.core.rejection import Rejection
 from sahh.errors import LanguagePackError, PackNotFoundError, PackValidationError, PluginLoadError
 
@@ -26,6 +33,7 @@ SHAPING_DIRECTORY = "shaping"
 LAYOUTS_DIRECTORY = "layouts"
 LANGUAGES_DIRECTORY = "languages"
 PACK_FILE = "pack.toml"
+LETTER_ORDER_FILE = "letter-order.toml"
 DATA_FILE_SUFFIX = ".toml"
 
 logger = logging.getLogger(__name__)
@@ -110,14 +118,26 @@ def _data_files(root: Traversable, directory: str) -> Iterator[Traversable]:
             yield entry
 
 
-def _pack_files(root: Traversable) -> Iterator[Traversable]:
+def _pack_directories(root: Traversable) -> Iterator[Traversable]:
     folder = root.joinpath(LANGUAGES_DIRECTORY)
     if not folder.is_dir():
         return
     for entry in sorted(folder.iterdir(), key=lambda item: item.name):
-        pack_file = entry.joinpath(PACK_FILE)
-        if entry.is_dir() and pack_file.is_file():
-            yield pack_file
+        if entry.is_dir() and entry.joinpath(PACK_FILE).is_file():
+            yield entry
+
+
+def _letter_order_file(pack_directory: Traversable) -> Traversable | None:
+    letter_order_file = pack_directory.joinpath(LETTER_ORDER_FILE)
+    return letter_order_file if letter_order_file.is_file() else None
+
+
+def _language_files(root: Traversable) -> Iterator[Traversable]:
+    for pack_directory in _pack_directories(root):
+        yield pack_directory.joinpath(PACK_FILE)
+        letter_order_file = _letter_order_file(pack_directory)
+        if letter_order_file is not None:
+            yield letter_order_file
 
 
 def pack_data_files(root: Traversable) -> tuple[Traversable, ...]:
@@ -126,7 +146,7 @@ def pack_data_files(root: Traversable) -> tuple[Traversable, ...]:
         *_data_files(root, SCRIPTS_DIRECTORY),
         *_data_files(root, SHAPING_DIRECTORY),
         *_data_files(root, LAYOUTS_DIRECTORY),
-        *_pack_files(root),
+        *_language_files(root),
     )
 
 
@@ -188,15 +208,26 @@ class _RegistryBuilder:
             self.layouts[layout.layout_id] = layout
 
     def add_packs(self, root: Traversable) -> None:
-        for pack_file in _pack_files(root):
+        for pack_directory in _pack_directories(root):
+            pack_file = pack_directory.joinpath(PACK_FILE)
+            letter_order_file = _letter_order_file(pack_directory)
             try:
-                pack = load_language_pack(pack_file, self.scripts, self.layouts)
+                letter_order = self._letter_order(letter_order_file)
+            except LanguagePackError as error:
+                self.reject(str(letter_order_file), error)
+                continue
+            try:
+                pack = load_language_pack(pack_file, self.scripts, self.layouts, letter_order)
             except LanguagePackError as error:
                 self.reject(str(pack_file), error)
                 continue
             if pack.pack_id in self.packs:
                 logger.warning("%s overrides language pack %r", pack_file, pack.pack_id)
             self.packs[pack.pack_id] = pack
+
+    @staticmethod
+    def _letter_order(letter_order_file: Traversable | None) -> LetterOrderModel | None:
+        return None if letter_order_file is None else load_letter_order(letter_order_file)
 
 
 class LanguagePackRegistry:

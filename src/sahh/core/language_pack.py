@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from sahh.core.layout import KeyboardLayout
+from sahh.core.letter_order import LetterOrderModel
 from sahh.core.script import Script
 
 
@@ -19,6 +20,8 @@ class LanguagePack:
         capabilities: Features the pack provides data for; fixer factories require them.
         swap_layouts: The two keyboard layouts that wrong-layout conversion swaps between, or
             None if the pack provides none.
+        letter_order: Letter statistics that tell visual from logical order in lines without
+            presentation forms, or None if the pack provides none.
     """
 
     pack_id: str
@@ -26,6 +29,7 @@ class LanguagePack:
     script: Script
     capabilities: frozenset[str]
     swap_layouts: tuple[KeyboardLayout, KeyboardLayout] | None = None
+    letter_order: LetterOrderModel | None = None
 
     def __post_init__(self) -> None:
         # Frozen dataclasses do not freeze mutable containers handed to them.

@@ -8,11 +8,13 @@ from typing import NoReturn
 
 from sahh.core.language_pack import LanguagePack
 from sahh.core.layout import BASE_LEVEL, KeyboardLayout, KeyStroke
+from sahh.core.letter_order import LetterOrderModel, OrderCalibration
 from sahh.core.script import MAX_CODEPOINT, CodepointRange, MirroredPair, Script, TextDirection
 from sahh.core.shaping import ContextualForms, JoiningType, ShapingTable
 from sahh.errors import (
     InvalidCodepointRangeError,
     InvalidKeyStrokeError,
+    InvalidLetterOrderDataError,
     InvalidMirroredPairError,
     InvalidShapingDataError,
     PackValidationError,
@@ -44,6 +46,24 @@ CODE_POINT_PATTERN = re.compile(r"[0-9A-Fa-f]{4,6}")
 # Surrogates are not characters and cannot stand alone in text (Unicode Standard, section 3.8).
 SURROGATES = range(0xD800, 0xE000)
 PRESHAPE_CAPABILITY = "preshape"
+LETTER_ORDER_CAPABILITY = "letter_order"
+LETTER_ORDER_KEYS = frozenset(
+    {
+        "schema_version",
+        "order",
+        "word_evidence_limit",
+        "ignored",
+        "word_final_letters",
+        "word_initial_prefix",
+        "folding",
+        "calibration",
+        "ngrams",
+        "backoffs",
+    }
+)
+CALIBRATION_KEYS = frozenset(
+    {"intercept", "likelihood_weight", "word_final_weight", "prefix_weight"}
+)
 LAYOUT_SWAP_KEYS = frozenset({"layouts"})
 SWAP_LAYOUT_COUNT = 2
 LAYOUT_SWAP_CAPABILITY = "layout_swap"
@@ -121,6 +141,31 @@ class _Document:
             self.fail(f"{key!r} must be a table of strings")
         return dict(value)
 
+    def integer(self, key: str) -> int:
+        value = self._value(key)
+        # TOML booleans are Python bools, which are ints; neither is accepted for the other.
+        if not isinstance(value, int) or isinstance(value, bool):
+            self.fail(f"{key!r} must be an integer")
+        return value
+
+    def number(self, key: str) -> float:
+        value = self._value(key)
+        if not isinstance(value, int | float) or isinstance(value, bool):
+            self.fail(f"{key!r} must be a number")
+        return float(value)
+
+    def number_table(self, key: str) -> dict[str, float]:
+        value = self._value(key)
+        if not isinstance(value, dict) or not all(_is_number(item) for item in value.values()):
+            self.fail(f"{key!r} must be a table of numbers")
+        return {name: float(item) for name, item in value.items()}
+
+    def characters(self, key: str) -> frozenset[str]:
+        items = self.text_list(key)
+        if not all(len(item) == 1 for item in items):
+            self.fail(f"{key!r} must list single characters")
+        return frozenset(items)
+
     def text_pairs(self, key: str) -> list[tuple[str, str]]:
         value = self._value(key)
         if not isinstance(value, list):
@@ -134,6 +179,10 @@ class _Document:
         if not isinstance(first, str) or not isinstance(second, str):
             self.fail(f"{key!r} must be a list of two-string lists")
         return first, second
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 def _parse_range(document: _Document, spec: str) -> CodepointRange:
@@ -264,6 +313,44 @@ def load_shaping(resource: Traversable) -> tuple[str, ShapingTable]:
     return document.text("script"), table
 
 
+def load_letter_order(resource: Traversable) -> LetterOrderModel:
+    """Load the letter-order model of a language pack.
+
+    Args:
+        resource: TOML file with n-gram statistics, folding, positional letters and calibration.
+
+    Returns:
+        The validated model.
+
+    Raises:
+        PackValidationError: If the file is unreadable or violates the schema.
+    """
+    document = _Document.read(resource, LETTER_ORDER_KEYS)
+    calibration = document.table("calibration", CALIBRATION_KEYS)
+    folding = document.text_table("folding")
+    if not all(len(letter) == 1 for pair in folding.items() for letter in pair):
+        document.fail("'folding' must map single characters to single characters")
+    try:
+        return LetterOrderModel(
+            order=document.integer("order"),
+            ngrams=document.number_table("ngrams"),
+            backoffs=document.number_table("backoffs"),
+            folding=folding,
+            ignored=document.characters("ignored"),
+            word_final_letters=document.characters("word_final_letters"),
+            word_initial_prefix=document.text("word_initial_prefix"),
+            calibration=OrderCalibration(
+                intercept=calibration.number("intercept"),
+                likelihood_weight=calibration.number("likelihood_weight"),
+                word_final_weight=calibration.number("word_final_weight"),
+                prefix_weight=calibration.number("prefix_weight"),
+            ),
+            word_evidence_limit=document.number("word_evidence_limit"),
+        )
+    except InvalidLetterOrderDataError as error:
+        raise PackValidationError(document.source, str(error)) from error
+
+
 def _parse_strokes(document: _Document) -> dict[KeyStroke, str]:
     outputs: dict[KeyStroke, str] = {}
     try:
@@ -325,6 +412,7 @@ def load_language_pack(
     resource: Traversable,
     scripts: Mapping[str, Script],
     layouts: Mapping[str, KeyboardLayout] | None = None,
+    letter_order: LetterOrderModel | None = None,
 ) -> LanguagePack:
     """Load a language pack definition.
 
@@ -332,6 +420,7 @@ def load_language_pack(
         resource: TOML file describing the pack.
         scripts: Known scripts keyed by identifier; the pack must reference one of them.
         layouts: Known keyboard layouts keyed by identifier, for the pack's layout swap.
+        letter_order: The pack's letter-order model, read from its own file, if it has one.
 
     Returns:
         The validated language pack.
@@ -347,10 +436,15 @@ def load_language_pack(
     capabilities = frozenset(document.text_list("capabilities"))
     if PRESHAPE_CAPABILITY in capabilities and scripts[script_id].shaping is None:
         document.fail(f"capability {PRESHAPE_CAPABILITY!r} needs shaping data for {script_id!r}")
+    if LETTER_ORDER_CAPABILITY in capabilities and letter_order is None:
+        document.fail(f"capability {LETTER_ORDER_CAPABILITY!r} needs letter-order data")
+    if LETTER_ORDER_CAPABILITY not in capabilities and letter_order is not None:
+        document.fail(f"has letter-order data but does not declare {LETTER_ORDER_CAPABILITY!r}")
     return LanguagePack(
         pack_id=document.text("id"),
         names=document.text_table("names"),
         script=scripts[script_id],
         capabilities=capabilities,
         swap_layouts=_parse_swap_layouts(document, capabilities, layouts or {}),
+        letter_order=letter_order,
     )

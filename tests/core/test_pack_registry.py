@@ -327,3 +327,63 @@ def test_later_shaping_data_overrides_earlier_with_warning(
     with caplog.at_level(logging.WARNING):
         LanguagePackRegistry.load([DirectoryPackSource(first), DirectoryPackSource(second)])
     assert "overrides the shaping data of 'Test'" in caplog.text
+
+
+LETTER_ORDER = """
+schema_version = 1
+order = 2
+word_evidence_limit = 3.0
+ignored = []
+word_final_letters = ["B"]
+word_initial_prefix = "A"
+
+[folding]
+
+[calibration]
+intercept = 0.0
+likelihood_weight = 1.0
+word_final_weight = 0.0
+prefix_weight = 0.0
+
+[ngrams]
+" " = -0.5
+A = -0.5
+B = -0.5
+
+[backoffs]
+"""
+
+
+def _add_letter_order(root: Path, pack_id: str, content: str = LETTER_ORDER) -> None:
+    pack_file = root / "languages" / pack_id / "pack.toml"
+    pack_file.write_text(
+        pack_file.read_text(encoding="utf-8").replace(
+            "capabilities = []", 'capabilities = ["letter_order"]'
+        ),
+        encoding="utf-8",
+    )
+    (root / "languages" / pack_id / "letter-order.toml").write_text(content, encoding="utf-8")
+
+
+def test_letter_order_data_is_loaded_from_the_pack_directory(tmp_path: Path) -> None:
+    root = _make_root(tmp_path, scripts=("Test",), packs=(("tt", "Test", "Test"),))
+    _add_letter_order(root, "tt")
+    pack = LanguagePackRegistry.load([DirectoryPackSource(root)]).get("tt")
+    assert pack.letter_order is not None
+    assert pack.letter_order.alphabet == frozenset("AB")
+
+
+def test_pack_with_invalid_letter_order_data_is_rejected(tmp_path: Path) -> None:
+    root = _make_root(tmp_path, scripts=("Test",), packs=(("tt", "Test", "Test"),))
+    _add_letter_order(root, "tt", LETTER_ORDER.replace("order = 2", "order = 1"))
+    registry = LanguagePackRegistry.load([DirectoryPackSource(root)])
+    assert registry.packs == ()
+    assert "letter-order.toml" in registry.rejected[0].source
+    assert "order must be at least" in registry.rejected[0].reason
+
+
+def test_pack_data_files_lists_letter_order_data_after_its_pack(tmp_path: Path) -> None:
+    root = _make_root(tmp_path, scripts=("Test",), packs=(("tt", "Test", "Test"),))
+    _add_letter_order(root, "tt")
+    names = [data_file.name for data_file in pack_data_files(root)]
+    assert names == ["test.toml", "pack.toml", "letter-order.toml"]

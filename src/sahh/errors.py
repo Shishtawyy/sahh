@@ -25,6 +25,10 @@ class InvalidShapingDataError(SahhError, ValueError):
     """Raised when shaping data lacks forms for a letter or has entries of the wrong length."""
 
 
+class InvalidLetterOrderDataError(SahhError, ValueError):
+    """Raised when a letter-order model is inconsistent or holds values that are not numbers."""
+
+
 class InvalidWrapWidthError(SahhError, ValueError):
     """Raised when a wrap width is not a positive number of characters."""
 
