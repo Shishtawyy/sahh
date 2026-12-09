@@ -5,12 +5,14 @@ fixer is required, which [`architecture.md`](architecture.md) describes.
 
 ## Pack root
 
-A pack root is a directory with up to three kinds of data:
+A pack root is a directory with up to four kinds of data:
 
 ```
 my-packs/
   scripts/
     arab.toml           # one file per writing system
+  shaping/
+    arab.toml           # joining data of a script, generated from the UCD
   layouts/
     fa.toml             # one file per keyboard layout
   languages/
@@ -20,8 +22,8 @@ my-packs/
 
 The built-in root is `src/sahh/packs/`. Other roots come from installed distributions that
 register under the `sahh.language_packs` entry point group, or from a directory passed with
-`--packs-dir`. Scripts and layouts load before languages, from every root, so a language may
-reference a script or layout defined in any root. When two roots define the same identifier,
+`--packs-dir`. Scripts and layouts load first, then shaping data, then languages, from every
+root, so each may reference data defined in any root. When two roots define the same identifier,
 the later one wins and a warning is logged.
 
 ## 1. Script
@@ -37,6 +39,11 @@ presentation_form_ranges = ["FB50-FDFF", "FE70-FEFF"]
 word_ligature_ranges = ["FDF0-FDFB"]  # whole-word forms also typed on purpose; may be empty
 mirrored_pairs = [["(", ")"]]
 ```
+
+A script that is shaped also needs shaping data: the joining type of each character and the
+presentation forms of each letter and lam-alef ligature. Do not write it by hand; generate it
+from the Unicode Character Database with `tools/unicode/build_shaping_data.py`, which reads the
+script file and writes `shaping/<script>.toml`. The built-in Arabic script has it already.
 
 ## 2. Keyboard layouts
 
@@ -98,7 +105,7 @@ Capabilities declare which fixers the data supports. Declare only those whose co
 |---|---|---|
 | `baked_repair` | Baked-text repair | The script's presentation-form ranges cover the language's letters. |
 | `layout_swap` | Wrong-layout conversion | The pack has a `[layout_swap]` table; the two must appear together. |
-| `preshape` | Pre-shaping | arabic-reshaper knows the joining forms of every letter the language uses. |
+| `preshape` | Pre-shaping | The script has shaping data; the pack is rejected otherwise. |
 
 ## 4. Tests
 

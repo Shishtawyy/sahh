@@ -1,3 +1,5 @@
+import unicodedata
+
 from sahh.core.pack_registry import LanguagePackRegistry, entry_point_pack_sources
 from sahh.core.script import TextDirection
 
@@ -45,3 +47,34 @@ def test_arabic_word_ligatures_are_the_presentation_forms_of_whole_words() -> No
     assert script.is_word_ligature("ﷺ")
     assert not script.is_word_ligature("ﻻ")
     assert not script.is_word_ligature("﷽")
+
+
+PRESENTATION_FORMS_B = range(0xFE70, 0xFEFF)
+FORM_TAGS = ("<isolated>", "<final>", "<initial>", "<medial>")
+
+
+def _letter_forms_in_presentation_forms_b() -> dict[str, tuple[str, str]]:
+    # Python's own Unicode tables check the generated data independently of the generator.
+    forms: dict[str, tuple[str, str]] = {}
+    for codepoint in PRESENTATION_FORMS_B:
+        tag, *bases = unicodedata.decomposition(chr(codepoint)).split() or [""]
+        letters = "".join(chr(int(base, 16)) for base in bases)
+        if tag in FORM_TAGS and all(unicodedata.category(char) == "Lo" for char in letters):
+            forms[chr(codepoint)] = (tag, letters)
+    return forms
+
+
+def test_arabic_shaping_data_covers_every_letter_form_of_presentation_forms_b() -> None:
+    shaping = LanguagePackRegistry.load(entry_point_pack_sources()).get("ar").script.shaping
+    assert shaping is not None
+    generated = {
+        form: (FORM_TAGS[index], letters)
+        for table in (shaping.forms, shaping.ligatures)
+        for letters, contextual in table.items()
+        for index, form in enumerate(
+            (contextual.isolated, contextual.final, contextual.initial, contextual.medial)
+        )
+        if form is not None and 0xFE70 <= ord(form) <= 0xFEFF
+    }
+    assert generated == _letter_forms_in_presentation_forms_b()
+    assert shaping.unicode_version == "17.0.0"

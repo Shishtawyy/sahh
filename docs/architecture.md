@@ -112,6 +112,8 @@ languages:
 my-packs/
   scripts/
     arab.toml
+  shaping/
+    arab.toml
   layouts/
     fa.toml
   languages/
@@ -129,6 +131,26 @@ letter_ranges = ["0600-06FF"]     # hexadecimal, inclusive
 presentation_form_ranges = ["FB50-FDFF", "FE70-FEFF"]
 word_ligature_ranges = ["FDF0-FDFB"]  # whole-word forms also typed on purpose; may be empty
 mirrored_pairs = [["(", ")"]]
+```
+
+A shaping file gives a script's joining data, generated from the Unicode Character Database by
+`tools/unicode/build_shaping_data.py` and attached to the script with the same `script` id. It
+lists joining types as ranges per type, and the four contextual presentation forms of each
+letter and lam-alef ligature:
+
+```toml
+schema_version = 1
+script = "Arab"
+unicode_version = "17.0.0"
+
+[joining_types]
+D = ["0628-0628"]                 # R, D, C, T or U; unlisted characters take the UCD default
+
+[forms]
+0628 = ["FE8F", "FE90", "FE91", "FE92"]   # isolated, final, initial, medial; "" if none
+
+[ligatures]
+"0644 0627" = ["FEFB", "FEFC", "", ""]
 ```
 
 A language file names its script and the capabilities its data supports:
@@ -164,4 +186,4 @@ Capabilities used by the built-in fixers:
 |---|---|
 | `baked_repair` | The script data supports repair of baked text. |
 | `layout_swap` | The pack names two layouts in a `[layout_swap]` table; the two must appear together. |
-| `preshape` | arabic-reshaper knows the joining forms of the language's letters. |
+| `preshape` | The script has shaping data in `shaping/`, generated from the UCD. |

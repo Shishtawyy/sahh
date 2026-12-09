@@ -1,10 +1,12 @@
+import dataclasses
 from pathlib import Path
 
 import pytest
 
 from sahh.core.layout import KeyboardLayout, KeyStroke
-from sahh.core.pack_loader import load_language_pack, load_layout, load_script
+from sahh.core.pack_loader import load_language_pack, load_layout, load_script, load_shaping
 from sahh.core.script import CodepointRange, MirroredPair, Script, TextDirection
+from sahh.core.shaping import ContextualForms, JoiningType
 from sahh.errors import LanguagePackError, PackValidationError
 
 VALID_SCRIPT = """
@@ -253,3 +255,71 @@ def test_layout_keys_must_be_a_table(tmp_path: Path) -> None:
     content = 'schema_version = 1\nid = "x"\nkeys = 1\n[names]\nen = "X"\n'
     with pytest.raises(PackValidationError, match="'keys' must be a table"):
         load_layout(_write(tmp_path, "bad.toml", content))
+
+
+VALID_SHAPING = """
+schema_version = 1
+script = "Test"
+unicode_version = "17.0.0"
+
+[joining_types]
+D = ["0628-0628", "0644-0644"]
+R = ["0627-0627"]
+C = ["0640-0640"]
+
+[forms]
+0628 = ["FE8F", "FE90", "FE91", "FE92"]
+0627 = ["FE8D", "FE8E", "", ""]
+
+[ligatures]
+"0644 0627" = ["FEFB", "FEFC", "", ""]
+"""
+
+
+def test_loads_shaping_table(tmp_path: Path) -> None:
+    script_id, table = load_shaping(_write(tmp_path, "test.toml", VALID_SHAPING))
+    assert script_id == "Test"
+    assert table.unicode_version == "17.0.0"
+    assert table.joining_type("\u0644") is JoiningType.DUAL
+    assert table.joining_type("\u0627") is JoiningType.RIGHT
+    assert table.joining_type("\u0640") is JoiningType.JOIN_CAUSING
+    assert table.forms_of("\u0627") == ContextualForms("\ufe8d", "\ufe8e", None, None)
+    assert table.ligature_of("\u0644\u0627") == ContextualForms("\ufefb", "\ufefc", None, None)
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement", "message"),
+    [
+        ('R = ["0627-0627"]', 'X = ["0627-0627"]', "joining type 'X'"),
+        ('R = ["0627-0627"]', 'R = ["0627-0627", "0627-0627"]', "listed twice"),
+        ('R = ["0627-0627"]', 'R = ["0627"]', "range"),
+        ('["FE8D", "FE8E", "", ""]', '["FE8D", "FE8E"]', "four forms"),
+        ('["FE8D", "FE8E", "", ""]', '["FE8D", "ZZ", "", ""]', "code point"),
+        ('["FE8D", "FE8E", "", ""]', '["", "", "", ""]', "at least one form"),
+        ("0627 = [", '"06Z7" = [', "code point"),
+        ('"0644 0627" = [', '"0644" = [', "two characters"),
+        ('unicode_version = "17.0.0"', "", "missing key 'unicode_version'"),
+    ],
+)
+def test_invalid_shaping_data_is_rejected(
+    tmp_path: Path, original: str, replacement: str, message: str
+) -> None:
+    content = VALID_SHAPING.replace(original, replacement, 1)
+    with pytest.raises(PackValidationError, match=message):
+        load_shaping(_write(tmp_path, "test.toml", content))
+
+
+def test_preshape_capability_needs_shaping_data(tmp_path: Path, script: Script) -> None:
+    content = VALID_PACK.replace('["baked_repair"]', '["preshape"]')
+    with pytest.raises(PackValidationError, match="'preshape' needs shaping data"):
+        load_language_pack(_write(tmp_path, "pack.toml", content), {"Test": script})
+
+
+def test_preshape_capability_accepts_a_script_with_shaping_data(
+    tmp_path: Path, script: Script
+) -> None:
+    _, table = load_shaping(_write(tmp_path, "shaping.toml", VALID_SHAPING))
+    shaped_script = dataclasses.replace(script, shaping=table)
+    content = VALID_PACK.replace('["baked_repair"]', '["preshape"]')
+    pack = load_language_pack(_write(tmp_path, "pack.toml", content), {"Test": shaped_script})
+    assert pack.script.shaping is table

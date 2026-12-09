@@ -254,3 +254,64 @@ def test_pack_data_files_lists_layouts_between_scripts_and_languages(tmp_path: P
     _add_layouts(root, "first")
     names = [data_file.name for data_file in pack_data_files(root)]
     assert names == ["test.toml", "first.toml", "pack.toml"]
+
+
+SHAPING = """
+schema_version = 1
+script = "{script_id}"
+unicode_version = "17.0.0"
+
+[joining_types]
+D = ["0628-0628"]
+
+[forms]
+0628 = ["FE8F", "FE90", "FE91", "FE92"]
+
+[ligatures]
+"""
+
+
+def _add_shaping(root: Path, script_id: str) -> None:
+    (root / "shaping").mkdir(parents=True, exist_ok=True)
+    (root / "shaping" / f"{script_id.lower()}.toml").write_text(
+        SHAPING.format(script_id=script_id), encoding="utf-8"
+    )
+
+
+def test_shaping_data_attaches_to_its_script(tmp_path: Path) -> None:
+    root = _make_root(tmp_path, scripts=("Test",), packs=(("tt", "Test", "T"),))
+    _add_shaping(root, "Test")
+    shaping = LanguagePackRegistry.load([DirectoryPackSource(root)]).get("tt").script.shaping
+    assert shaping is not None
+    assert shaping.unicode_version == "17.0.0"
+
+
+def test_shaping_data_may_come_from_another_source(tmp_path: Path) -> None:
+    base = _make_root(tmp_path / "base", scripts=("Test",), packs=(("tt", "Test", "T"),))
+    addon = _make_root(tmp_path / "addon")
+    _add_shaping(addon, "Test")
+    registry = LanguagePackRegistry.load([DirectoryPackSource(base), DirectoryPackSource(addon)])
+    assert registry.get("tt").script.shaping is not None
+
+
+def test_shaping_data_for_an_unknown_script_is_rejected(tmp_path: Path) -> None:
+    root = _make_root(tmp_path)
+    _add_shaping(root, "Missing")
+    registry = LanguagePackRegistry.load([DirectoryPackSource(root)])
+    assert "unknown script 'Missing'" in registry.rejected[0].reason
+
+
+def test_invalid_shaping_data_is_rejected(tmp_path: Path) -> None:
+    root = _make_root(tmp_path, scripts=("Test",))
+    (root / "shaping").mkdir()
+    (root / "shaping" / "bad.toml").write_text("schema_version = 1\n", encoding="utf-8")
+    registry = LanguagePackRegistry.load([DirectoryPackSource(root)])
+    assert "bad.toml" in registry.rejected[0].source
+
+
+def test_pack_data_files_lists_shaping_data_after_scripts(tmp_path: Path) -> None:
+    root = _make_root(tmp_path, scripts=("Test",), packs=(("tt", "Test", "T"),))
+    _add_shaping(root, "Test")
+    _add_layouts(root, "first")
+    folders = [Path(str(data_file)).parent.name for data_file in pack_data_files(root)]
+    assert folders == ["scripts", "shaping", "layouts", "tt"]
