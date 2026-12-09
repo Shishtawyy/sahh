@@ -56,3 +56,11 @@ def test_repair_is_total_on_baked_text_with_lone_surrogates(
     index = position % (len(baked) + 1)
     text = baked[:index] + surrogate + baked[index:]
     assert fixer.fix(text) == text
+
+
+@given(sentence=sentences)
+def test_plain_lines_in_visual_order_are_restored_or_left_unchanged(
+    fixer: Fixer, sentence: str
+) -> None:
+    visual = str(get_display(sentence))
+    assert fixer.fix(visual) in {sentence, visual}

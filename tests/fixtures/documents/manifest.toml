@@ -13,7 +13,8 @@ generator = "Word document converted to PDF by LibreOffice headless, Amiri font"
 extractor = "pdfminer"
 comparison = "exact"
 split_reason = "Sentences split across lines; Base letters in visual order"
-limitations = {}
+whole_lines = { "1" = 1, "2" = 2, "3" = 3 }
+limitations = { "1" = "Combining mark separated from its letter" }
 
 [[case]]
 name = "libreoffice-amiri__pdftotext"
@@ -35,6 +36,7 @@ generator = "Chromium print to PDF, Noto Naskh Arabic font"
 extractor = "pdfminer"
 comparison = "exact"
 split_reason = "Sentences split across lines; Glyphs without a Unicode mapping"
+whole_lines = {}
 limitations = {}
 
 [[case]]

@@ -1,4 +1,6 @@
 import sys
+from dataclasses import replace
+from pathlib import Path
 from unicodedata import bidirectional
 
 import arabic_reshaper
@@ -10,6 +12,9 @@ from sahh.core.fixer_registry import FixerRegistry
 from sahh.core.language_pack import LanguagePack
 from sahh.core.policy import apply_if_confident
 from sahh.fixers.baked_repair import BakedRepairFactory
+from sahh.fixers.baked_repair.fixer import BakedRepairFixer
+from sahh.fixers.baked_repair.order import JoiningFormOrder
+from sahh.fixers.baked_repair.plain_order import PLAIN_VISUAL_ORDER_THRESHOLD
 from sahh.fixers.common.lines import PARAGRAPH_SEPARATORS
 
 RIGHT_TO_LEFT_EMBEDDING = chr(0x202B)
@@ -29,6 +34,21 @@ CLEAN_PHRASES = (
     "لا",
     "نعم",
 )
+
+
+DOCUMENTS = Path(__file__).parents[1] / "fixtures" / "documents"
+
+
+class FixedOrder:
+    """Plain-order detector that gives every line the same score and records the lines."""
+
+    def __init__(self, score: float) -> None:
+        self.lines: list[str] = []
+        self._score = score
+
+    def score(self, line: str) -> float | None:
+        self.lines.append(line)
+        return self._score
 
 
 def hex_codepoint(char: str) -> str:
@@ -66,9 +86,48 @@ def test_repairs_shaped_text_in_logical_order(fixer: Fixer) -> None:
     assert fixer.fix(str(arabic_reshaper.reshape(SENTENCE))) == SENTENCE
 
 
-def test_lines_of_base_letters_are_never_reordered(fixer: Fixer) -> None:
-    # Lexical evidence misreads common clean phrases as reversed with full confidence, so it
-    # only settles the order of lines that presentation forms already show to be baked.
+def test_lines_of_base_letters_in_visual_order_are_reordered(fixer: Fixer) -> None:
+    detection = fixer.detect(SENTENCE[::-1])
+    assert fixer.fix(SENTENCE[::-1]) == SENTENCE
+    assert detection.confidence >= PLAIN_VISUAL_ORDER_THRESHOLD
+    assert "1 of 1 hold base letters in visual order" in detection.reason
+
+
+def test_a_repeated_name_is_not_taken_for_visual_order(fixer: Fixer) -> None:
+    # The name reads as a reversed Arabic word; repeating it adds no independent evidence.
+    line = " ".join(["بيروت"] * 3)
+    assert fixer.fix(line) == line
+    assert fixer.detect(line).confidence == 0.0
+
+
+def test_plain_lines_extracted_in_visual_order_are_restored(fixer: Fixer) -> None:
+    extraction = (DOCUMENTS / "libreoffice-amiri__pdfminer.txt").read_text(encoding="utf-8")
+    sentences = (DOCUMENTS / "source.txt").read_text(encoding="utf-8").splitlines()
+    assert fixer.fix(extraction.splitlines()[2]) == sentences[1]
+    assert fixer.fix(extraction.splitlines()[4]) == sentences[2]
+
+
+def test_plain_lines_below_the_threshold_are_left_unchanged(arabic_pack: LanguagePack) -> None:
+    fixer = BakedRepairFixer(
+        arabic_pack.script, JoiningFormOrder(arabic_pack.script), FixedOrder(0.99)
+    )
+    assert fixer.fix(SENTENCE[::-1]) == SENTENCE[::-1]
+    assert fixer.detect(SENTENCE[::-1]).confidence == 0.0
+
+
+def test_plain_order_is_not_judged_on_lines_with_presentation_forms(
+    arabic_pack: LanguagePack,
+) -> None:
+    plain = FixedOrder(1.0)
+    fixer = BakedRepairFixer(arabic_pack.script, JoiningFormOrder(arabic_pack.script), plain)
+    assert fixer.fix(_bake(SENTENCE)) == SENTENCE
+    assert plain.lines == []
+
+
+def test_without_a_letter_order_model_plain_lines_are_left_unchanged(
+    arabic_pack: LanguagePack,
+) -> None:
+    fixer = BakedRepairFactory().create(replace(arabic_pack, letter_order=None))
     assert fixer.fix(SENTENCE[::-1]) == SENTENCE[::-1]
     assert fixer.detect(SENTENCE[::-1]).confidence == 0.0
 

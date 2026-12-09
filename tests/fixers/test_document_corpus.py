@@ -39,13 +39,21 @@ def _extracted_lines(case: str) -> list[str]:
 def _line_cases() -> list[object]:
     params: list[object] = []
     for case in MANIFEST["case"]:
-        if "split_reason" in case:
-            continue
         lines = _extracted_lines(case["name"])
-        for number, (line, expected) in enumerate(zip(lines, SOURCES, strict=True), 1):
+        if "split_reason" in case:
+            # Lines of a split extraction that hold one whole sentence, numbered as extracted.
+            pairs = [
+                (int(number), int(sentence)) for number, sentence in case["whole_lines"].items()
+            ]
+        else:
+            pairs = [(number, number) for number in range(1, len(SOURCES) + 1)]
+            assert len(lines) == len(SOURCES)
+        for number, sentence in pairs:
             reason = case["limitations"].get(str(number))
             marks = [pytest.mark.xfail(reason=reason, strict=True)] if reason else []
-            document_line = DocumentLine(case["name"], number, line, expected, case["comparison"])
+            document_line = DocumentLine(
+                case["name"], number, lines[number - 1], SOURCES[sentence - 1], case["comparison"]
+            )
             params.append(pytest.param(document_line, marks=marks, id=f"{case['name']}:{number}"))
     return params
 

@@ -15,10 +15,10 @@ word_initial_prefix = "ال"
 "ٱ" = "ا"
 
 [calibration]
-intercept = 4.8126737816250176e-18
-likelihood_weight = 1.0497465950539373
-word_final_weight = 0.0602932073692911
-prefix_weight = 0.08941968265965834
+intercept = 2.4187360563817465e-18
+likelihood_weight = 1.0484961829603594
+word_final_weight = 0.06035292208465854
+prefix_weight = 0.08931396441242562
 
 [ngrams]
 " " = -1.45

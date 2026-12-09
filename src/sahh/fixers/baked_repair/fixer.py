@@ -8,6 +8,11 @@ from sahh.core.language_pack import LanguagePack
 from sahh.core.script import Script
 from sahh.fixers.baked_repair.folding import fold_presentation_forms
 from sahh.fixers.baked_repair.order import JoiningFormOrder, OrderDetector
+from sahh.fixers.baked_repair.plain_order import (
+    PLAIN_VISUAL_ORDER_THRESHOLD,
+    NgramOrder,
+    visual_order_probability,
+)
 from sahh.fixers.baked_repair.reorder import paragraph_direction, reorder_visual_line
 from sahh.fixers.common.brackets import repair_mirrored_pairs
 from sahh.fixers.common.lines import split_line_ending, split_lines
@@ -29,6 +34,7 @@ class _LineAssessment:
     script_letters: int
     presentation_form_ratio: float
     visual_order_score: float
+    plain_visual_probability: float | None = None
 
     @property
     def is_shaped(self) -> bool:
@@ -39,8 +45,13 @@ class _LineAssessment:
         return self.visual_order_score >= VISUAL_ORDER_THRESHOLD
 
     @property
+    def is_plain_visual(self) -> bool:
+        return self.plain_visual_probability is not None
+
+    @property
     def confidence(self) -> float:
-        return max(self.presentation_form_ratio, self.visual_order_score, NO_EVIDENCE)
+        plain = self.plain_visual_probability or NO_EVIDENCE
+        return max(self.presentation_form_ratio, self.visual_order_score, plain, NO_EVIDENCE)
 
 
 class BakedRepairFixer:
@@ -51,15 +62,23 @@ class BakedRepairFixer:
     logical order.
     """
 
-    def __init__(self, script: Script, order_detector: OrderDetector) -> None:
+    def __init__(
+        self,
+        script: Script,
+        order_detector: OrderDetector,
+        plain_order_detector: OrderDetector | None = None,
+    ) -> None:
         """Create a fixer.
 
         Args:
             script: Script whose letters, presentation forms and mirrored pairs are repaired.
-            order_detector: Source of visual-order evidence for each line.
+            order_detector: Source of visual-order evidence for lines with presentation forms.
+            plain_order_detector: Source of visual-order evidence for lines without
+                presentation forms; without one, such lines are never reordered.
         """
         self._script = script
         self._order_detector = order_detector
+        self._plain_order_detector = plain_order_detector
 
     @property
     def fixer_id(self) -> str:
@@ -79,10 +98,13 @@ class BakedRepairFixer:
         weighted = sum(
             assessment.confidence * assessment.script_letters for assessment in assessments
         )
-        repairable = sum(assessment.is_shaped for assessment in assessments)
+        shaped = sum(assessment.is_shaped for assessment in assessments)
+        plain = sum(assessment.is_plain_visual for assessment in assessments)
         reason = (
-            f"{repairable} of {len(assessments)} lines with script letters carry presentation forms"
+            f"{shaped} of {len(assessments)} lines with script letters carry presentation forms"
         )
+        if plain:
+            reason += f"; {plain} of {len(assessments)} hold base letters in visual order"
         return Detection(min(weighted / letters, MAX_CONFIDENCE), reason)
 
     def fix(self, text: str) -> str:
@@ -92,7 +114,11 @@ class BakedRepairFixer:
     def _fix_line(self, line: str) -> str:
         body, ending = split_line_ending(line)
         assessment = self._assess(body)
-        if assessment is None or not assessment.is_shaped:
+        if assessment is None:
+            return line
+        if assessment.is_plain_visual:
+            return self._reorder(body) + ending
+        if not assessment.is_shaped:
             return line
         repaired = body
         if assessment.is_visual:
@@ -100,6 +126,10 @@ class BakedRepairFixer:
             repaired = reorder_visual_line(repaired, direction)
         repaired = fold_presentation_forms(repaired, self._script)
         return repair_mirrored_pairs(repaired, self._script.mirrored_pairs) + ending
+
+    def _reorder(self, line: str) -> str:
+        reordered = reorder_visual_line(line, paragraph_direction(line, self._script))
+        return repair_mirrored_pairs(reordered, self._script.mirrored_pairs)
 
     def _assess(self, line: str) -> _LineAssessment | None:
         # python-bidi encodes text as UTF-8, which cannot carry lone surrogates. They only come
@@ -115,18 +145,33 @@ class BakedRepairFixer:
             return None
         presentation_forms = sum(self._script.is_presentation_form(char) for char in letters)
         ratio = presentation_forms / len(letters)
-        # Order evidence is only sought on lines that presentation forms show to be baked, so
-        # clean text is never reordered.
+        # Joining-form evidence is only sought on lines that presentation forms show to be
+        # baked. Lines with none rely on the letter-order model alone; a line mixing a few
+        # forms with base letters gets neither, since its damage is of another kind.
         shaped = ratio >= PRESENTATION_FORM_THRESHOLD
         return _LineAssessment(
             script_letters=len(letters),
             presentation_form_ratio=ratio,
             visual_order_score=self._visual_order_score(line) if shaped else NO_EVIDENCE,
+            plain_visual_probability=(
+                self._plain_visual_probability(line) if presentation_forms == 0 else None
+            ),
         )
 
     def _visual_order_score(self, line: str) -> float:
         score = self._order_detector.score(line)
         return NO_EVIDENCE if score is None else score
+
+    def _plain_visual_probability(self, line: str) -> float | None:
+        # Below the threshold a plain line is treated as clean and gives no evidence at all,
+        # so the policy gate is never asked about text the fixer would leave unchanged.
+        if self._plain_order_detector is None:
+            return None
+        score = self._plain_order_detector.score(line)
+        probability = None if score is None else visual_order_probability(score)
+        if probability is None or probability < PLAIN_VISUAL_ORDER_THRESHOLD:
+            return None
+        return probability
 
 
 class BakedRepairFactory:
@@ -144,4 +189,5 @@ class BakedRepairFactory:
 
     def create(self, pack: LanguagePack) -> BakedRepairFixer:
         """Return a fixer for the script of ``pack``."""
-        return BakedRepairFixer(pack.script, JoiningFormOrder(pack.script))
+        plain = None if pack.letter_order is None else NgramOrder(pack.script, pack.letter_order)
+        return BakedRepairFixer(pack.script, JoiningFormOrder(pack.script), plain)

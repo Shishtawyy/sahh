@@ -16,7 +16,7 @@ SCORE_SCALE = 2.0
 SCORE_OFFSET = 1.0
 # A line is repaired only from this probability up. Precision comes first, so the threshold is
 # set by the false-positive rate on clean text (docs/benchmarks/plain-order-detection.md).
-VISUAL_ORDER_THRESHOLD = 0.999
+PLAIN_VISUAL_ORDER_THRESHOLD = 0.999
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,13 +24,14 @@ class OrderEvidence:
     """Order evidence of one line; positive values point to visual order.
 
     Attributes:
-        likelihood_ratio: Sum over words of the log-likelihood ratio, in nats, of the word read
-            reversed against read forward, each clipped to the model's word evidence limit.
+        likelihood_ratio: Sum over distinct words of the log-likelihood ratio, in nats, of the
+            word read reversed against read forward, each clipped to the model's word evidence
+            limit.
         word_final_letters: Words that start with a word-final letter, minus words that end
             with one.
         prefix: Words that end with the reversed word-initial prefix, minus words that start
             with the prefix; words no longer than the prefix are not counted.
-        words: Number of words read from the line.
+        words: Number of distinct words read from the line.
     """
 
     likelihood_ratio: float
@@ -40,8 +41,12 @@ class OrderEvidence:
 
 
 def measure_order_evidence(line: str, model: LetterOrderModel) -> OrderEvidence | None:
-    """Return the order evidence of ``line``, or None if it holds no model letters."""
-    words = model.words(line)
+    """Return the order evidence of ``line``, or None if it holds no model letters.
+
+    Each distinct word counts once: a repeated word is no independent evidence, and a name the
+    model misreads would otherwise outweigh any threshold by repetition alone.
+    """
+    words = list(dict.fromkeys(model.words(line)))
     if not words:
         return None
     limit = model.word_evidence_limit
@@ -72,6 +77,11 @@ def _sigmoid(value: float) -> float:
         return 1 / (1 + math.exp(-value))
     exponential = math.exp(value)
     return exponential / (1 + exponential)
+
+
+def visual_order_probability(score: float) -> float:
+    """Return the probability of visual order that a ``NgramOrder`` score stands for."""
+    return (score + SCORE_OFFSET) / SCORE_SCALE
 
 
 class NgramOrder:
