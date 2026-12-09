@@ -297,6 +297,8 @@ def test_loads_shaping_table(tmp_path: Path) -> None:
         ('["FE8D", "FE8E", "", ""]', '["FE8D", "ZZ", "", ""]', "code point"),
         ('["FE8D", "FE8E", "", ""]', '["", "", "", ""]', "at least one form"),
         ("0627 = [", '"06Z7" = [', "code point"),
+        ('["FE8D", "FE8E", "", ""]', '["FE8D", "FE8E\\n", "", ""]', "code point"),
+        ('["FE8D", "FE8E", "", ""]', '["FE8D", "D800", "", ""]', "code point"),
         ('"0644 0627" = [', '"0644" = [', "two characters"),
         ('unicode_version = "17.0.0"', "", "missing key 'unicode_version'"),
     ],

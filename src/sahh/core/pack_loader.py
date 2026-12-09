@@ -40,7 +40,9 @@ SHAPING_KEYS = frozenset(
     {"schema_version", "script", "unicode_version", "joining_types", "forms", "ligatures"}
 )
 FORM_COUNT = 4
-CODE_POINT_PATTERN = re.compile(r"^[0-9A-Fa-f]{4,6}$")
+CODE_POINT_PATTERN = re.compile(r"[0-9A-Fa-f]{4,6}")
+# Surrogates are not characters and cannot stand alone in text (Unicode Standard, section 3.8).
+SURROGATES = range(0xD800, 0xE000)
 PRESHAPE_CAPABILITY = "preshape"
 LAYOUT_SWAP_KEYS = frozenset({"layouts"})
 SWAP_LAYOUT_COUNT = 2
@@ -190,9 +192,12 @@ def load_script(resource: Traversable) -> Script:
 
 
 def _parse_code_point(document: _Document, spec: str) -> str:
-    if CODE_POINT_PATTERN.match(spec) is None or int(spec, HEXADECIMAL) > MAX_CODEPOINT:
+    if CODE_POINT_PATTERN.fullmatch(spec) is None:
         document.fail(f"malformed code point {spec!r}, expected XXXX")
-    return chr(int(spec, HEXADECIMAL))
+    code_point = int(spec, HEXADECIMAL)
+    if code_point > MAX_CODEPOINT or code_point in SURROGATES:
+        document.fail(f"malformed code point {spec!r}, expected XXXX")
+    return chr(code_point)
 
 
 def _parse_joining_types(document: _Document) -> dict[str, JoiningType]:

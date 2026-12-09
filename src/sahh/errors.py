@@ -22,7 +22,7 @@ class InvalidKeyStrokeError(SahhError, ValueError):
 
 
 class InvalidShapingDataError(SahhError, ValueError):
-    """Raised when shaping data names forms or ligatures of the wrong length."""
+    """Raised when shaping data lacks forms for a letter or has entries of the wrong length."""
 
 
 class InvalidWrapWidthError(SahhError, ValueError):
