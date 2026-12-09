@@ -6,8 +6,9 @@ planned layers are in [`design.md`](design.md); decisions are recorded in [`adr/
 ## Layers
 
 ```
-sahh.cli            command-line interface
+sahh.cli / sahh.ui  command-line and system-tray user interfaces
 sahh.bootstrap      composition root: discovers language packs and fixer plugins
+sahh.version        installed package version lookup shared by the interfaces
 sahh.adapters.*     operating-system adapters behind ports defined in sahh.core
 sahh.fixers.*       fixer plugins (code, no language data)
 sahh.packs          built-in language packs (TOML data only)
@@ -20,15 +21,16 @@ Dependencies point inwards:
 - `sahh.fixers` imports only `sahh.core` and third-party libraries. Plugins do not import each
   other; shared helpers live in `sahh.fixers.common`.
 - `sahh.adapters` imports only `sahh.core`. Only adapters may use `ctypes`.
-- `sahh.cli` reaches plugins, packs and adapters only through `sahh.bootstrap`.
-- No module imports a network library.
+- `sahh.cli` and `sahh.ui` reach plugins, packs and adapters only through `sahh.bootstrap`, and
+  do not import each other.
+- `sahh.ui.presenters` holds plain-Python presenters and view models and imports no Qt or view
+  modules (ADR 0016).
+- No module imports a network library, including `PySide6.QtNetwork`.
 
 import-linter enforces these rules (`uv run lint-imports`, configured in `pyproject.toml`).
 The tests in `tests/architecture/` add the rules that import contracts cannot express:
 `sahh.core`, `sahh.fixers`, `sahh.adapters` and `sahh.cli` contain only ASCII source and never
 name a language pack, so that language data stays in packs.
-
-The tray application adds `sahh.ui` in a later milestone.
 
 ## Core
 
@@ -115,6 +117,19 @@ when UIPI blocks input, failure detection relies on the inserted count rather th
 attaching the Win32 error code only when `GetLastError` is non-zero. `WindowsInputInjector` lets
 `InputInjectionError` propagate to callers of `copy` and `paste` so blocked shortcuts never fail
 silently.
+
+## Desktop shell
+
+`sahh.ui` implements the `sahh-tray` GUI entry point over Qt 6 (`PySide6-Essentials`) using
+Model-View-Presenter (ADR 0002, ADR 0016):
+
+| Module | Responsibility |
+|---|---|
+| `presenters.tray` | Qt-free `TrayPresenter`, `TrayViewModel` and `ThemeSource` / `TrayView` protocols; maps light and dark themes to black and white tray icons |
+| `qt` | `QtThemeSource` over `QStyleHints.colorScheme` and `QtTrayView` over `QSystemTrayIcon` and `QMenu` |
+| `icons` | Resolves `sahh.ico`, `tray-black.ico` and `tray-white.ico` from wheel assets or the repository checkout |
+| `single_instance` | `SingleInstanceGuard` over `QLockFile` (`staleLockTime` 0, per-user path) so duplicate launches exit quietly without network sockets |
+| `app` | `sahh-tray` entry point: acquires the instance lock, builds services through `sahh.bootstrap` and runs the Qt event loop |
 
 ## Adding a language pack
 

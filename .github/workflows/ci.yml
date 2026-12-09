@@ -41,7 +41,22 @@ jobs:
         run: uv run lint-imports
       - name: Codespell
         run: uv run codespell
+      - name: Qt runtime libraries (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fonts-dejavu-core \
+            libdbus-1-3 \
+            libegl1 \
+            libfontconfig1 \
+            libgl1 \
+            libopengl0 \
+            libx11-6 \
+            libxkbcommon0
       - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: uv run pytest
       - name: Core coverage
         run: uv run coverage report --include="*/sahh/core/*" --fail-under=90

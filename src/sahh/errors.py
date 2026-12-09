@@ -74,6 +74,10 @@ class PluginLoadError(SahhError):
     """Raised when an entry point cannot be loaded or exposes the wrong kind of object."""
 
 
+class MissingAssetError(SahhError, FileNotFoundError):
+    """Raised when a packaged UI asset file or directory cannot be found."""
+
+
 class FixerError(SahhError):
     """Base class for errors about fixer plugins."""
 

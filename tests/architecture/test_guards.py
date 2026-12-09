@@ -40,12 +40,18 @@ def _python_files(*packages: str) -> list[Path]:
     return sorted(path for root in roots for path in root.rglob("*.py"))
 
 
-def _imported_roots(tree: ast.AST) -> Iterator[str]:
+def _imported_modules(tree: ast.AST) -> Iterator[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            yield from (alias.name.split(".")[0] for alias in node.names)
+            yield from (alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            yield node.module.split(".")[0]
+            yield node.module
+            yield from (f"{node.module}.{alias.name}" for alias in node.names)
+
+
+def _imported_roots(tree: ast.AST) -> Iterator[str]:
+    for module in _imported_modules(tree):
+        yield module.split(".")[0]
 
 
 def _string_constants(tree: ast.AST) -> Iterator[str]:
@@ -118,14 +124,22 @@ def test_language_neutral_code_names_no_pack(path: Path) -> None:
 def test_no_network_modules_are_imported(path: Path) -> None:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     imported = NETWORK_MODULES.intersection(_imported_roots(tree))
-    assert not imported, f"network modules {sorted(imported)} are forbidden"
+    qt_network = {name for name in _imported_modules(tree) if name.startswith("PySide6.QtNetwork")}
+    forbidden = imported | qt_network
+    assert not forbidden, f"network modules {sorted(forbidden)} are forbidden"
 
 
 def test_import_scan_detects_network_modules_in_every_import_form() -> None:
     source = (
-        "import socket\nimport os.path\nfrom urllib.request import urlopen\nfrom . import local\n"
+        "import socket\n"
+        "import os.path\n"
+        "from urllib.request import urlopen\n"
+        "from PySide6 import QtNetwork\n"
+        "from . import local\n"
     )
-    assert set(_imported_roots(ast.parse(source))) == {"socket", "os", "urllib"}
+    tree = ast.parse(source)
+    assert set(_imported_roots(tree)) == {"socket", "os", "urllib", "PySide6"}
+    assert "PySide6.QtNetwork" in set(_imported_modules(tree))
 
 
 def test_string_scan_finds_literals_used_as_identifiers() -> None:
