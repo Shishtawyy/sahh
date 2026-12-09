@@ -32,10 +32,14 @@ cannot shape. It runs entirely on the local machine and contains no network code
 | Situation | Broken text | Repaired by Sahh |
 |---|---|---|
 | An invoice line copied from a PDF generated with reportlab, extracted with pdfminer.six | <span dir="rtl">.ﺔﻓﺎﻀﻤﻟﺍ ﺔﻤﻴﻘﻟﺍ ﺔﺒﻳﺮﺿ ﺔﻠﻣﺎﺷ ﺎﻬﻴﻨﺟ 450 ﺓﺭﻮﺗﺎﻔﻟﺍ ﻲﻟﺎﻤﺟﺇ</span> | <span dir="rtl">إجمالي الفاتورة 450 جنيها شاملة ضريبة القيمة المضافة.</span> |
+| An official notice written in Word, converted to PDF by LibreOffice, extracted with pdfminer.six | <span dir="rtl">.عرفلا ىلإ هجوتلا دنع اهنم ةروصو يموقلا مقرلا ةقاطب لصأ راضحإ ىجري</span> | <span dir="rtl">يرجى إحضار أصل بطاقة الرقم القومي وصورة منها عند التوجه إلى الفرع.</span> |
 | A greeting typed with the US layout active instead of Arabic (101) | `hgsghl ugd;l` | السلام عليكم (planned) |
 | The same greeting in a game that cannot shape Arabic, shown disconnected and left to right | ﻡﻙﻱﻝﻉ ﻡﺍﻝﺱﻝﺍ | `ﻢﻜﻴﻠﻋ ﻡﻼﺴﻟﺍ`: joined forms stored in visual order, which the game shows as السلام عليكم (planned) |
 
-The PDF row is real extractor output and real `sahh repair` output. The corpus behind it, with
+The PDF rows are real extractor output and real `sahh repair` output. In the second, the letters
+carry no shaping, so their order is read from Arabic letter statistics; a line is reordered only
+when that evidence is strong, as the [benchmark](docs/benchmarks/plain-order-detection.md) on
+clean text measures. The corpus behind it, with
 the lines that are not restored yet, is in [`tests/fixtures/documents/`](tests/fixtures/documents/)
 and the [known limitations](docs/adr/0008-baked-text-repair-pipeline.md#known-limitations).
 
@@ -47,6 +51,7 @@ the threshold is left untouched.
 | Feature | Status |
 |---|---|
 | Repair of baked PDF text, line by line (`sahh repair`) | Available |
+| Repair of PDF lines whose unshaped letters arrive in reverse order, when the evidence is strong | Available |
 | Detection with a confidence and a reason (`sahh detect`) | Available |
 | Language packs as data files, with validation (`sahh packs`) | Available |
 | Arabic language pack | Available |
@@ -100,6 +105,12 @@ uv run sahh repair tests/fixtures/documents/reportlab-amiri__pdfminer.txt -o rep
 `repaired.txt` then holds the notice, the clause and the invoice line exactly as written. The
 lecture notes line reads `تعد` instead of `تُعد`, because the PDF generator removed the damma
 before drawing the page.
+
+The same commands repair `tests/fixtures/documents/libreoffice-amiri__pdfminer.txt`, where the
+letters arrive unshaped and in reverse order. The notice and the clause come out exactly as
+written. The lecture notes line is reordered, but its damma, extracted as a separate apostrophe,
+stays apart (`ت 'عد`). The invoice line is split across three lines by the extractor, and its
+two-word fragment gives too little evidence, so it is left as extracted.
 
 List the loaded language packs, or check a directory of additional packs:
 

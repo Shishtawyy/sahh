@@ -75,7 +75,12 @@ and returns its input unchanged when there is no evidence of the defect.
    strings, and fixtures of real inputs with expected outputs.
 6. Add the capability to the packs that supply the data the fixer needs.
 
-`sahh.fixers.baked_repair` is the reference implementation. ADR 0008 explains its pipeline.
+`sahh.fixers.baked_repair` is the reference implementation. ADR 0008 explains its pipeline. It
+reads the order of a line through the `OrderDetector` protocol, with two strategies: joining forms
+(`JoiningFormOrder`) for lines with presentation forms, and a character n-gram model
+(`NgramOrder`, ADR 0015) for lines of base letters when the pack has the `letter_order`
+capability. The second acts only at a calibrated probability of 0.999, measured on clean text in
+[`benchmarks/plain-order-detection.md`](benchmarks/plain-order-detection.md).
 
 | Fixer | Purpose | Runs on |
 |---|---|---|
@@ -119,6 +124,7 @@ my-packs/
   languages/
     fa/
       pack.toml
+      letter-order.toml
 ```
 
 A script file describes a writing system shared by several languages:
@@ -187,3 +193,4 @@ Capabilities used by the built-in fixers:
 | `baked_repair` | The script data supports repair of baked text. |
 | `layout_swap` | The pack names two layouts in a `[layout_swap]` table; the two must appear together. |
 | `preshape` | The script has shaping data in `shaping/`, generated from the UCD. |
+| `letter_order` | The language has a `letter-order.toml` beside its `pack.toml`; the two must appear together. |

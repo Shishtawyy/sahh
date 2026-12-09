@@ -18,6 +18,7 @@ my-packs/
   languages/
     fa/
       pack.toml         # one directory per language
+      letter-order.toml # optional letter-order model of the language
 ```
 
 The built-in root is `src/sahh/packs/`. Other roots come from installed distributions that
@@ -106,6 +107,13 @@ Capabilities declare which fixers the data supports. Declare only those whose co
 | `baked_repair` | Baked-text repair | The script's presentation-form ranges cover the language's letters. |
 | `layout_swap` | Wrong-layout conversion | The pack has a `[layout_swap]` table; the two must appear together. |
 | `preshape` | Pre-shaping | The script has shaping data; the pack is rejected otherwise. |
+| `letter_order` | Baked-text repair of lines of base letters in visual order | The pack has a `letter-order.toml`; the two must appear together. |
+
+A letter-order model is a character n-gram table of the language's words with its calibration,
+built offline from openly licensed text whose licence permits redistributing derived statistics.
+`tools/letter_order/build_letter_order.py` builds the Arabic one (ADR 0015). A new language
+needs its own sources, and its false-positive rate measured on clean text from other sources, as
+`tests/benchmarks/` does for Arabic, before it declares the capability.
 
 ## 4. Tests
 

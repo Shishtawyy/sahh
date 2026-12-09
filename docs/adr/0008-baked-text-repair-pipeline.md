@@ -39,15 +39,17 @@ Compose the repair from narrow, well-defined steps, applied to each line indepen
 Lines end at CRLF and at every character of bidi class B (UAX #9, rule P1), such as LF,
 CR and U+2029, because the reordering treats each of them as the end of a paragraph.
 
-Order evidence is sought only on lines that presentation forms show to be baked, so clean text
-is never reordered.
+Joining-form evidence is sought only on lines that presentation forms show to be baked. Lines
+without presentation forms are reordered only on the letter-order evidence of ADR 0015, when its
+calibrated probability of visual order reaches 0.999; lines that mix a few presentation forms
+with base letters get neither.
 
 ## Consequences
 
 - Clean text is never changed, and repairs on the fixture corpus and generated round trips
   are exact for every case the evidence can decide.
-- Lines of base letters stored in visual order are not repaired. A reliable order signal for
-  them is future work.
+- Lines of base letters stored in visual order are repaired when the language pack has a
+  letter-order model and the line gives strong evidence (ADR 0015). Short lines stay as they are.
 - Lines whose letters all take isolated forms, such as "أن لا" or a run of lam-alef ligatures,
   carry no joining evidence and keep their extracted order (ADR 0013). A line made only of
   single-glyph words reads the same in both orders.
@@ -112,7 +114,11 @@ text does not record.
 ### Base letters in visual order
 
 pdfminer.six returns LibreOffice's text as base letters in visual order, without presentation
-forms. The repair leaves such lines unchanged, as stated in the consequences above.
+forms. The letter-order model of ADR 0015 restores whole sentences of the fixture corpus, but a
+line too short to reach its threshold of 0.999 is left in visual order: no single word is
+reordered, and fewer than a third of two- and three-word lines are, as the benchmark in
+`docs/benchmarks/plain-order-detection.md` shows. The two-word fragment `ةروتافلا يلامجإ` of the
+invoice line is one of them.
 
 ### Sentences split across lines
 
