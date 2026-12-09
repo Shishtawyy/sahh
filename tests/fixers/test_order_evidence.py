@@ -1,12 +1,9 @@
 import arabic_reshaper
-import pytest
 from bidi import get_display
 
 from sahh.core.script import Script
-from sahh.fixers.baked_repair.order import JoiningFormOrder, LexicalOrder
+from sahh.fixers.baked_repair.order import JoiningFormOrder
 
-RIGHT_TO_LEFT_EMBEDDING = chr(0x202B)
-POP_DIRECTIONAL_FORMATTING = chr(0x202C)
 SENTENCE = "ذهب الطلاب إلى المكتبة"
 
 
@@ -29,42 +26,10 @@ def test_joining_forms_give_no_evidence_without_presentation_forms(
     assert JoiningFormOrder(arabic_script).score(SENTENCE) is None
 
 
-def test_lexical_order_scores_reversed_base_letters_positive(arabic_script: Script) -> None:
-    score = LexicalOrder(arabic_script).score(SENTENCE[::-1])
-    assert score is not None
-    assert score > 0
-
-
-def test_lexical_order_scores_logical_text_as_not_visual(arabic_script: Script) -> None:
-    score = LexicalOrder(arabic_script).score(SENTENCE)
-    assert score is None or score <= 0
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        "ال يوجد اتصال باإلنترنت",
-        f"{RIGHT_TO_LEFT_EMBEDDING}ال يوجد اتصال باإلنترنت{POP_DIRECTIONAL_FORMATTING}",
-    ],
-    ids=["plain", "embedded"],
-)
-def test_lexical_order_gives_no_evidence_for_transposed_lam_alef(
-    arabic_script: Script, line: str
-) -> None:
-    # Poppler extracts lam-alef ligatures as alef-lam in logical lines, which otherwise reads
-    # as strong evidence of visual order.
-    assert LexicalOrder(arabic_script).score(line) is None
-
-
-def test_lexical_order_reads_presentation_forms_without_joining_evidence(
-    arabic_script: Script,
-) -> None:
-    # Letters that never join leave only isolated forms, which carry no joining evidence.
+def test_isolated_forms_give_no_joining_evidence(arabic_script: Script) -> None:
+    # Letters that never join leave only isolated forms, so the line has no order evidence.
     visual = str(get_display(_shaped("أن أن")))
     assert JoiningFormOrder(arabic_script).score(visual) is None
-    score = LexicalOrder(arabic_script).score(visual)
-    assert score is not None
-    assert score > 0
 
 
 def test_joining_forms_vote_inside_words_with_non_joining_letters(arabic_script: Script) -> None:

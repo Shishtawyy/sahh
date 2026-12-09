@@ -34,9 +34,9 @@ def test_arabic_mirrored_pairs_are_the_bidi_paired_brackets() -> None:
     assert pairs == {("(", ")"), ("[", "]"), ("{", "}")}
 
 
-def test_arabic_pack_declares_lexical_order_evidence() -> None:
+def test_arabic_pack_declares_exactly_the_implemented_capabilities() -> None:
     arabic = LanguagePackRegistry.load(entry_point_pack_sources()).get("ar")
-    assert arabic.supports(frozenset({"lexical_order"}))
+    assert arabic.capabilities == frozenset({"baked_repair", "layout_swap", "preshape"})
 
 
 def test_arabic_word_ligatures_are_the_presentation_forms_of_whole_words() -> None:

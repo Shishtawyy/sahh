@@ -17,15 +17,6 @@ wheels = [
 ]
 
 [[package]]
-name = "arafix"
-version = "1.2.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/db/89/ae17eab76491a72ebcfb5d13a9ac1b7d0c68020458bdb37ac992e3d1b20c/arafix-1.2.0.tar.gz", hash = "sha256:67bd1c25af5e7503fd3ec6e144799557dd6d5aa7c92c196d66b7bc170b758c2f", size = 702937, upload-time = "2026-10-15T00:48:02.333Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/74/b3/53eed8434134698cca2de6e60a1d120c90bc0d2480ba8a28fbdc3d5239d9/arafix-1.2.0-py3-none-any.whl", hash = "sha256:75fb2b440934c78c288c5bb8fa2d088e7b918a9ef9164c787913eab1cbac4974", size = 168804, upload-time = "2026-10-15T00:48:00.594Z" },
-]
-
-[[package]]
 name = "ast-serialize"
 version = "0.13.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1931,7 +1922,6 @@ version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "arabic-reshaper" },
-    { name = "arafix" },
     { name = "python-bidi" },
 ]
 
@@ -1961,7 +1951,6 @@ fixtures = [
 [package.metadata]
 requires-dist = [
     { name = "arabic-reshaper", specifier = ">=3.0,<4" },
-    { name = "arafix", specifier = ">=1.2,<2" },
     { name = "python-bidi", specifier = ">=0.6,<1" },
 ]
 

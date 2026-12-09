@@ -97,7 +97,6 @@ Capabilities declare which fixers the data supports. Declare only those whose co
 | Capability | Fixer | Declare when |
 |---|---|---|
 | `baked_repair` | Baked-text repair | The script's presentation-form ranges cover the language's letters. |
-| `lexical_order` | Baked-text repair | arafix's lexicon covers the language. |
 | `layout_swap` | Wrong-layout conversion | The pack has a `[layout_swap]` table; the two must appear together. |
 | `preshape` | Pre-shaping | arabic-reshaper knows the joining forms of every letter the language uses. |
 

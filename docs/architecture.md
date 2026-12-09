@@ -137,7 +137,7 @@ A language file names its script and the capabilities its data supports:
 schema_version = 1
 id = "fa"                         # BCP 47 language tag
 script = "Arab"                   # a script id from any pack root
-capabilities = ["baked_repair"]  # add "lexical_order" only if arafix covers the language
+capabilities = ["baked_repair"]
 
 [names]
 en = "Persian"
@@ -163,6 +163,5 @@ Capabilities used by the built-in fixers:
 | Capability | Meaning |
 |---|---|
 | `baked_repair` | The script data supports repair of baked text. |
-| `lexical_order` | arafix's lexicon covers the language, so it may supply order evidence. |
 | `layout_swap` | The pack names two layouts in a `[layout_swap]` table; the two must appear together. |
 | `preshape` | arabic-reshaper knows the joining forms of the language's letters. |

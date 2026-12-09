@@ -5,10 +5,7 @@ import unicodedata
 from collections.abc import Iterator
 from typing import Protocol
 
-import arafix
-
 from sahh.core.script import Script
-from sahh.fixers.baked_repair.folding import fold_presentation_forms
 
 NONSPACING_MARK = "Mn"
 FORM_NAME_SUFFIX = " FORM"
@@ -80,27 +77,3 @@ class JoiningFormOrder:
 def _fits(first: str, second: str) -> bool:
     """Return whether ``second`` may follow ``first`` in logical order."""
     return (first in JOINS_FOLLOWING) == (second in JOINS_PRECEDING)
-
-
-class LexicalOrder:
-    """Reads the order of a line from word-level evidence on its letters.
-
-    Backed by arafix, which knows Arabic orthography only; lines in other scripts get no
-    evidence. The line is read with presentation forms folded, since arafix's lexical
-    evidence works on logical letters and it is the only evidence for words whose letters
-    never join. Poppler extracts lam-alef ligatures as alef-lam in otherwise logical lines,
-    which arafix reads as strong evidence of visual order, so lines showing that
-    transposition get no evidence.
-    """
-
-    def __init__(self, script: Script) -> None:
-        self._script = script
-
-    def score(self, line: str) -> float | None:
-        """Return arafix's visual-order score, or None for transposed lam-alef lines."""
-        letters = fold_presentation_forms(line, self._script)
-        certain_transpositions, _, _ = arafix.detect_lam_alef_transposition(letters)
-        if certain_transpositions:
-            return None
-        score, _ = arafix.detect_visual_order(letters)
-        return score
