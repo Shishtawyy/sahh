@@ -99,8 +99,6 @@ def detect_source_layout(
         for layout in tied:
             if layout.windows_klid == normalized_active:
                 return layout
-    if len(tied) < len(usable):
-        return tied[0]
     return None
 
 

@@ -12,6 +12,7 @@ from sahh.core.layout_fix import (
     LayoutFixDependencies,
     LayoutFixService,
     LayoutFixTiming,
+    detect_source_layout,
 )
 from sahh.core.undo import UndoService
 from sahh.errors import InputInjectionError
@@ -267,6 +268,18 @@ def test_foreground_active_layout_breaks_ties_between_layouts() -> None:
     )
     assert service.trigger()
     assert injector.selection == "qq"
+
+
+def test_partial_tie_across_three_layouts_without_active_tie_breaker_returns_none() -> None:
+    azerty_like = KeyboardLayout(
+        "lat-azerty",
+        {"en": "Latin AZERTY"},
+        {KeyStroke("D01", 1): "a", KeyStroke("C01", 1): "q"},
+        windows_klid="0000040c",
+    )
+    usable = (LATIN_LAYOUT, azerty_like, FIRST_ALT_LAYOUT)
+    assert detect_source_layout("qa", usable, active_system_id="00000401") is None
+    assert detect_source_layout("qa", usable, active_system_id="0000040c") == azerty_like
 
 
 def test_fewer_than_two_usable_layouts_logs_unbacked_layouts_and_notifies_user(
