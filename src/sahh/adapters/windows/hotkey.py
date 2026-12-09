@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable
 from typing import Protocol
 
-from sahh.core.hotkey import DIGIT_KEYS, LETTER_KEYS, Hotkey, Modifier
+from sahh.core.hotkey import BACKQUOTE_KEY, DIGIT_KEYS, LETTER_KEYS, Hotkey, Modifier
 from sahh.errors import HotkeyRegistrationError
 
 logger = logging.getLogger(__name__)
@@ -17,7 +17,9 @@ MOD_WIN = 0x0008
 # on its own output.
 MOD_NOREPEAT = 0x4000
 VK_F1 = 0x70
+VK_OEM_3 = 0xC0
 FUNCTION_KEY_PREFIX = "F"
+_NAMED_VIRTUAL_KEYS = {BACKQUOTE_KEY: VK_OEM_3}
 _MODIFIER_FLAGS = {
     Modifier.CTRL: MOD_CONTROL,
     Modifier.ALT: MOD_ALT,
@@ -101,7 +103,10 @@ def _modifier_flags(hotkey: Hotkey) -> int:
 
 def _virtual_key(hotkey: Hotkey) -> int:
     # Virtual-key codes of letters and digits equal their ASCII codes; F1 to F24 are
-    # consecutive from VK_F1.
+    # consecutive from VK_F1; OEM punctuation keys map by physical key name.
+    named = _NAMED_VIRTUAL_KEYS.get(hotkey.key)
+    if named is not None:
+        return named
     if hotkey.key in LETTER_KEYS or hotkey.key in DIGIT_KEYS:
         return ord(hotkey.key)
     return VK_F1 + int(hotkey.key.removeprefix(FUNCTION_KEY_PREFIX)) - 1

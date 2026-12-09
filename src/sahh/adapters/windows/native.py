@@ -12,10 +12,11 @@ import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 if sys.platform == "win32":
     import ctypes
+    import winreg
     from ctypes import wintypes
 
     from sahh.adapters.windows.input import VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RWIN, KeyEvent
@@ -30,6 +31,11 @@ if sys.platform == "win32":
     KEYEVENTF_EXTENDEDKEY = 0x0001
     KEYEVENTF_KEYUP = 0x0002
     KEY_DOWN_BIT = 0x8000
+    WM_HOTKEY = 0x0312
+    HEXADECIMAL = 16
+    KLID_LENGTH = 8
+    KEYBOARD_LAYOUTS_REG_PATH = r"SYSTEM\CurrentControlSet\Control\Keyboard Layouts"
+    LAYOUT_ID_VALUE_NAME = "Layout Id"
     # These virtual keys sit on the extended part of the keyboard; without the flag the
     # system reads them as their left-hand or numeric-keypad twins.
     EXTENDED_KEYS = frozenset({VK_LWIN, VK_RWIN, VK_RCONTROL, VK_RMENU})
@@ -91,6 +97,32 @@ if sys.platform == "win32":
         _user32, "UnregisterHotKey", wintypes.BOOL, wintypes.HWND, ctypes.c_int
     )
     _get_async_key_state = _bind(_user32, "GetAsyncKeyState", ctypes.c_short, ctypes.c_int)
+    _get_foreground_window = _bind(_user32, "GetForegroundWindow", wintypes.HWND)
+    _set_foreground_window = _bind(_user32, "SetForegroundWindow", wintypes.BOOL, wintypes.HWND)
+    _get_window_thread_process_id = _bind(
+        _user32,
+        "GetWindowThreadProcessId",
+        wintypes.DWORD,
+        wintypes.HWND,
+        ctypes.POINTER(wintypes.DWORD),
+    )
+    _get_keyboard_layout = _bind(_user32, "GetKeyboardLayout", wintypes.HKL, wintypes.DWORD)
+    _get_keyboard_layout_list = _bind(
+        _user32, "GetKeyboardLayoutList", ctypes.c_int, ctypes.c_int, ctypes.POINTER(wintypes.HKL)
+    )
+
+    class _Point(ctypes.Structure):
+        _fields_ = (("x", wintypes.LONG), ("y", wintypes.LONG))
+
+    class _Msg(ctypes.Structure):
+        _fields_ = (
+            ("hwnd", wintypes.HWND),
+            ("message", wintypes.UINT),
+            ("wParam", wintypes.WPARAM),
+            ("lParam", wintypes.LPARAM),
+            ("time", wintypes.DWORD),
+            ("pt", _Point),
+        )
 
     class _KeyboardInput(ctypes.Structure):
         _fields_ = (
@@ -241,6 +273,79 @@ if sys.platform == "win32":
         def is_key_down(self, virtual_key: int) -> bool:
             """GetAsyncKeyState."""
             return bool(_get_async_key_state(virtual_key) & KEY_DOWN_BIT)
+
+    class Win32LayoutApi:
+        """``LayoutApi`` over user32 and the Windows keyboard-layouts registry."""
+
+        def keyboard_layout_handles(self) -> tuple[int, ...]:
+            """GetKeyboardLayoutList."""
+            count = int(_get_keyboard_layout_list(0, None))
+            if count <= 0:
+                return ()
+            buffer = (wintypes.HKL * count)()
+            written = int(_get_keyboard_layout_list(count, buffer))
+            return tuple(_handle(buffer[index]) for index in range(max(0, written)))
+
+        def foreground_layout_handle(self) -> int:
+            """GetKeyboardLayout for the foreground window's thread."""
+            window = _get_foreground_window()
+            thread_id = int(_get_window_thread_process_id(window, None)) if window else 0
+            return _handle(_get_keyboard_layout(thread_id))
+
+        def variant_klids_by_layout_id(self) -> Mapping[int, str]:
+            r"""Read ``Layout Id`` entries from ``HKLM\...\Keyboard Layouts``."""
+            mapping: dict[int, str] = {}
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, KEYBOARD_LAYOUTS_REG_PATH) as root:
+                    subkey_count, _, _ = winreg.QueryInfoKey(root)
+                    for index in range(subkey_count):
+                        klid = winreg.EnumKey(root, index)
+                        if len(klid) != KLID_LENGTH:
+                            continue
+                        layout_id = _read_layout_id(root, klid)
+                        if layout_id is not None:
+                            mapping[layout_id] = klid.lower()
+            except OSError:
+                return mapping
+            return mapping
+
+    def _read_layout_id(root: winreg.HKEYType, klid: str) -> int | None:
+        try:
+            with winreg.OpenKey(root, klid) as subkey:
+                raw, _ = winreg.QueryValueEx(subkey, LAYOUT_ID_VALUE_NAME)
+        except OSError:
+            return None
+        if not isinstance(raw, str):
+            return None
+        try:
+            return int(raw, HEXADECIMAL)
+        except ValueError:
+            return None
+
+    class Win32FocusApi:
+        """``FocusApi`` over user32."""
+
+        def get_foreground_window(self) -> int:
+            """GetForegroundWindow."""
+            return _handle(_get_foreground_window())
+
+        def set_foreground_window(self, window: int) -> bool:
+            """SetForegroundWindow."""
+            return bool(_set_foreground_window(window))
+
+    def extract_wm_hotkey_id(message_address: int) -> int | None:
+        """Return ``wParam`` if ``message_address`` points to a Win32 ``WM_HOTKEY`` ``MSG``."""
+        if message_address == 0:
+            return None
+        msg = _Msg.from_address(message_address)
+        if int(msg.message) == WM_HOTKEY:
+            return int(msg.wParam)
+        return None
+
+    def build_native_msg_buffer(message_id: int, w_param: int) -> tuple[object, int]:
+        """Allocate an in-memory ``MSG`` structure for testing ``extract_wm_hotkey_id``."""
+        msg = _Msg(hwnd=None, message=message_id, wParam=w_param, lParam=0, time=0, pt=_Point(0, 0))
+        return msg, ctypes.addressof(msg)
 
     def _keyboard_input(event: KeyEvent) -> _Input:
         flags = KEYEVENTF_KEYUP if event.key_up else 0

@@ -21,7 +21,16 @@ if sys.platform == "win32":
         MOD_WIN,
     )
     from sahh.adapters.windows.input import UNASSIGNED_KEY, VK_LSHIFT, VK_RCONTROL, KeyEvent
-    from sahh.adapters.windows.native import Win32ClipboardApi, Win32HotkeyApi, Win32InputApi
+    from sahh.adapters.windows.native import (
+        WM_HOTKEY,
+        Win32ClipboardApi,
+        Win32FocusApi,
+        Win32HotkeyApi,
+        Win32InputApi,
+        Win32LayoutApi,
+        build_native_msg_buffer,
+        extract_wm_hotkey_id,
+    )
     from sahh.errors import InputInjectionError
 
     VK_F24 = 0x87
@@ -145,3 +154,26 @@ if sys.platform == "win32":
 
         allowed_api = Win32InputApi(send_input=lambda count, _inputs, _size: count)
         _send_or_skip_when_session_blocks_input(allowed_api, events)
+
+    def test_layout_and_focus_bindings_query_win32() -> None:
+        layout_api = Win32LayoutApi()
+        handles = layout_api.keyboard_layout_handles()
+        assert len(handles) >= 1
+        assert isinstance(layout_api.foreground_layout_handle(), int)
+        variants = layout_api.variant_klids_by_layout_id()
+        assert isinstance(variants, dict)
+
+        focus_api = Win32FocusApi()
+        foreground = focus_api.get_foreground_window()
+        assert isinstance(foreground, int)
+        assert isinstance(focus_api.set_foreground_window(foreground), bool)
+
+    def test_extract_wm_hotkey_id_decodes_win32_msg_structure() -> None:
+        assert extract_wm_hotkey_id(0) is None
+        hotkey_buf, hotkey_addr = build_native_msg_buffer(WM_HOTKEY, 7)
+        assert hotkey_buf is not None
+        assert extract_wm_hotkey_id(hotkey_addr) == 7
+
+        other_buf, other_addr = build_native_msg_buffer(0x0010, 7)
+        assert other_buf is not None
+        assert extract_wm_hotkey_id(other_addr) is None
