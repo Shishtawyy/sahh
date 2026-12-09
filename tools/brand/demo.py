@@ -30,7 +30,6 @@ from playwright.sync_api import Route, ViewportSize, sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "tests" / "fixtures" / "documents"
 FIXTURE = CORPUS / "reportlab-amiri__pdfminer.txt"
-MANIFEST = CORPUS / "manifest.toml"
 # The official notice, the contract clause and the invoice line, numbered as in the manifest;
 # the lecture notes line is left out because the PDF lacks its damma.
 SHOWN_LINES = (2, 3, 4)
