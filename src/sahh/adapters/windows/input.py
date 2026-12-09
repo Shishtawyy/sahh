@@ -50,7 +50,11 @@ class InputApi(Protocol):
     """The Win32 keyboard calls the input adapter needs."""
 
     def send_key_events(self, events: Sequence[KeyEvent]) -> int:
-        """SendInput; return the number of events inserted."""
+        """SendInput; return the number of events inserted.
+
+        Raises:
+            InputInjectionError: If fewer events are inserted than requested.
+        """
         ...
 
     def is_key_down(self, virtual_key: int) -> bool:
@@ -98,9 +102,9 @@ class WindowsInputInjector:
             KeyEvent(VK_CONTROL, key_up=True),
         ]
         # UIPI drops input aimed at a window of higher integrity, such as an elevated one.
-        if self._api.send_key_events(events) != len(events):
-            message = "keyboard input was blocked, possibly by an elevated window"
-            raise InputInjectionError(message)
+        inserted = self._api.send_key_events(events)
+        if inserted != len(events):
+            raise InputInjectionError(requested=len(events), inserted=inserted)
 
     def _release_held_modifiers(self) -> list[KeyEvent]:
         held = [key for key in HELD_MODIFIERS if self._api.is_key_down(key)]

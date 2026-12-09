@@ -6,9 +6,11 @@ The tests exist only on Windows, where the bindings do; elsewhere the module def
 import sys
 
 if sys.platform == "win32":
-    from collections.abc import Iterator
+    import ctypes
+    from collections.abc import Iterator, Sequence
 
     import pytest
+    from _pytest.outcomes import Skipped
 
     from sahh.adapters.windows.clipboard import WindowsClipboard
     from sahh.adapters.windows.hotkey import (
@@ -18,12 +20,15 @@ if sys.platform == "win32":
         MOD_SHIFT,
         MOD_WIN,
     )
-    from sahh.adapters.windows.input import UNASSIGNED_KEY, VK_LSHIFT, KeyEvent
+    from sahh.adapters.windows.input import UNASSIGNED_KEY, VK_LSHIFT, VK_RCONTROL, KeyEvent
     from sahh.adapters.windows.native import Win32ClipboardApi, Win32HotkeyApi, Win32InputApi
+    from sahh.errors import InputInjectionError
 
     VK_F24 = 0x87
     UNLIKELY_MODIFIERS = MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_WIN | MOD_NOREPEAT
     TEST_HOTKEY_ID = 0xBEEF
+    ERROR_ACCESS_DENIED = 5
+    ERROR_INVALID_PARAMETER = 87
 
     @pytest.fixture
     def clipboard() -> Iterator[WindowsClipboard]:
@@ -43,8 +48,98 @@ if sys.platform == "win32":
             assert api.unregister_hot_key(TEST_HOTKEY_ID)
         assert not api.unregister_hot_key(TEST_HOTKEY_ID)
 
+    def _send_or_skip_when_session_blocks_input(
+        api: Win32InputApi, events: Sequence[KeyEvent]
+    ) -> int:
+        try:
+            return api.send_key_events(events)
+        except InputInjectionError as error:
+            if error.inserted == 0:
+                pytest.skip(f"synthetic input is blocked in this session: {error}")
+            raise
+
     def test_input_bindings_send_a_full_input_structure() -> None:
         api = Win32InputApi()
         assert isinstance(api.is_key_down(VK_LSHIFT), bool)
         events = [KeyEvent(UNASSIGNED_KEY, key_up=False), KeyEvent(UNASSIGNED_KEY, key_up=True)]
-        assert api.send_key_events(events) == len(events)
+        inserted = _send_or_skip_when_session_blocks_input(api, events)
+        assert inserted == len(events)
+
+    def test_win32_input_api_returns_full_count_when_all_events_are_inserted() -> None:
+        recorded_counts: list[int] = []
+
+        def fake_send_input(count: int, _inputs: object, size: int) -> int:
+            assert size > 0
+            recorded_counts.append(count)
+            return count
+
+        api = Win32InputApi(send_input=fake_send_input)
+        events = [KeyEvent(VK_RCONTROL, key_up=False), KeyEvent(VK_RCONTROL, key_up=True)]
+        assert api.send_key_events(events) == 2
+        assert recorded_counts == [2]
+
+    def test_win32_input_api_sends_nothing_for_empty_events() -> None:
+        calls: list[int] = []
+
+        def record_call(count: int, _inputs: object, _size: int) -> int:
+            calls.append(count)
+            return count
+
+        api = Win32InputApi(send_input=record_call)
+        assert api.send_key_events(()) == 0
+        assert calls == []
+
+    def test_win32_input_api_raises_on_zero_insertion_without_error_code() -> None:
+        def fake_uipi_block(_count: int, _inputs: object, _size: int) -> int:
+            return 0
+
+        # A stale thread error from an earlier Win32 call must not be misreported when
+        # SendInput leaves LastError untouched, as UIPI blocking does.
+        ctypes.set_last_error(ERROR_INVALID_PARAMETER)
+        api = Win32InputApi(send_input=fake_uipi_block)
+        events = [KeyEvent(UNASSIGNED_KEY, key_up=False), KeyEvent(UNASSIGNED_KEY, key_up=True)]
+        with pytest.raises(InputInjectionError, match="inserted 0 of 2 events") as raised:
+            api.send_key_events(events)
+        assert raised.value.requested == 2
+        assert raised.value.inserted == 0
+        assert raised.value.error_code is None
+
+    def test_win32_input_api_raises_on_zero_insertion_with_win32_error_code() -> None:
+        def fake_denied(_count: int, _inputs: object, _size: int) -> int:
+            ctypes.set_last_error(ERROR_ACCESS_DENIED)
+            return 0
+
+        api = Win32InputApi(send_input=fake_denied)
+        events = [KeyEvent(UNASSIGNED_KEY, key_up=False), KeyEvent(UNASSIGNED_KEY, key_up=True)]
+        with pytest.raises(InputInjectionError, match=r"inserted 0 of 2 events.*5") as raised:
+            api.send_key_events(events)
+        assert raised.value.requested == 2
+        assert raised.value.inserted == 0
+        assert raised.value.error_code == ERROR_ACCESS_DENIED
+
+    def test_win32_input_api_raises_on_partial_insertion_with_counts_and_error_code() -> None:
+        def fake_partial(_count: int, _inputs: object, _size: int) -> int:
+            ctypes.set_last_error(ERROR_ACCESS_DENIED)
+            return 1
+
+        api = Win32InputApi(send_input=fake_partial)
+        events = [KeyEvent(UNASSIGNED_KEY, key_up=False), KeyEvent(UNASSIGNED_KEY, key_up=True)]
+        with pytest.raises(InputInjectionError, match=r"inserted 1 of 2 events.*5") as raised:
+            api.send_key_events(events)
+        assert raised.value.requested == 2
+        assert raised.value.inserted == 1
+        assert raised.value.error_code == ERROR_ACCESS_DENIED
+
+    def test_session_helper_never_skips_or_passes_on_partial_insertion() -> None:
+        events = [KeyEvent(UNASSIGNED_KEY, key_up=False), KeyEvent(UNASSIGNED_KEY, key_up=True)]
+        partial_api = Win32InputApi(send_input=lambda _count, _inputs, _size: 1)
+        with pytest.raises(InputInjectionError) as raised:
+            _send_or_skip_when_session_blocks_input(partial_api, events)
+        assert raised.value.inserted == 1
+
+        blocked_api = Win32InputApi(send_input=lambda _count, _inputs, _size: 0)
+        with pytest.raises(Skipped, match="synthetic input is blocked"):
+            _send_or_skip_when_session_blocks_input(blocked_api, events)
+
+        allowed_api = Win32InputApi(send_input=lambda count, _inputs, _size: count)
+        assert _send_or_skip_when_session_blocks_input(allowed_api, events) == 2

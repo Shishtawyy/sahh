@@ -12,13 +12,14 @@ import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 if sys.platform == "win32":
     import ctypes
     from ctypes import wintypes
 
     from sahh.adapters.windows.input import VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RWIN, KeyEvent
+    from sahh.errors import InputInjectionError
 
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
     _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -209,10 +210,34 @@ if sys.platform == "win32":
     class Win32InputApi:
         """``InputApi`` over user32."""
 
+        def __init__(
+            self,
+            send_input: Callable[[int, ctypes.Array[_Input], int], int] = _send_input,
+        ) -> None:
+            self._send_input = send_input
+
         def send_key_events(self, events: Sequence[KeyEvent]) -> int:
-            """SendInput."""
-            inputs = (_Input * len(events))(*(_keyboard_input(event) for event in events))
-            return int(_send_input(len(events), inputs, ctypes.sizeof(_Input)))
+            """Insert ``events`` with ``SendInput``.
+
+            Raises:
+                InputInjectionError: If fewer events are inserted than requested.
+            """
+            requested = len(events)
+            if requested == 0:
+                return 0
+            inputs = (_Input * requested)(*(_keyboard_input(event) for event in events))
+            # SendInput does not call SetLastError when UIPI blocks input, so any earlier
+            # thread error is cleared first to avoid misreporting a stale code.
+            ctypes.set_last_error(0)
+            inserted = int(self._send_input(requested, inputs, ctypes.sizeof(_Input)))
+            if inserted != requested:
+                last_error = ctypes.get_last_error()
+                raise InputInjectionError(
+                    requested=requested,
+                    inserted=inserted,
+                    error_code=last_error or None,
+                )
+            return inserted
 
         def is_key_down(self, virtual_key: int) -> bool:
             """GetAsyncKeyState."""

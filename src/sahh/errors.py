@@ -107,4 +107,29 @@ class HotkeyRegistrationError(PlatformError):
 
 
 class InputInjectionError(PlatformError):
-    """Raised when synthesized keyboard input does not reach the focused window."""
+    """Raised when synthesized keyboard input does not reach the focused window.
+
+    Attributes:
+        requested: Number of key events asked to be inserted.
+        inserted: Number of key events the operating system inserted.
+        error_code: Operating-system error code when one was reported, otherwise ``None``.
+    """
+
+    def __init__(
+        self,
+        requested: int,
+        inserted: int,
+        error_code: int | None = None,
+    ) -> None:
+        detail = (
+            f"keyboard input was blocked: inserted {inserted} of {requested} events"
+            if error_code is None
+            else (
+                f"keyboard input was blocked: inserted {inserted} of {requested} events "
+                f"(OS error {error_code})"
+            )
+        )
+        super().__init__(detail)
+        self.requested = requested
+        self.inserted = inserted
+        self.error_code = error_code
