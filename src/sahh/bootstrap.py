@@ -1,19 +1,32 @@
-"""Composition root: discovers language packs and fixer plugins."""
+"""Composition root: discovers language packs, fixer plugins and desktop adapters."""
 
-from collections.abc import Sequence
+import logging
+import sys
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from sahh.adapters.settings import TomlSettingsStore
 from sahh.core.fixer import Fixer
 from sahh.core.fixer_registry import FixerRegistry
+from sahh.core.history import FixHistory
+from sahh.core.hotkey_manager import LayoutHotkeyController
 from sahh.core.language_pack import LanguagePack
+from sahh.core.layout import KeyboardLayout
+from sahh.core.layout_fix import LayoutFixDependencies, LayoutFixService
 from sahh.core.pack_registry import (
     DirectoryPackSource,
     LanguagePackRegistry,
     PackSource,
     entry_point_pack_sources,
 )
+from sahh.core.ports import Notifier, TargetLayoutPicker
+from sahh.core.script import TextDirection
+from sahh.core.undo import UndoService
 from sahh.errors import PackSelectionError
+from sahh.fixers.layout_swap import LayoutConversion
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +66,26 @@ class Services:
         return compatible[0]
 
 
+@dataclass(frozen=True, slots=True)
+class DesktopHooks:
+    """UI ports and configuration path supplied by ``sahh.ui`` to the composition root."""
+
+    settings_path: Path
+    notifier: Notifier
+    target_picker: TargetLayoutPicker
+    platform: str = sys.platform
+
+
+@dataclass(frozen=True, slots=True)
+class DesktopRuntime:
+    """Wired desktop hotkey controller, native message dispatcher and teardown hook."""
+
+    hotkey_controller: LayoutHotkeyController | None
+    display_layout: KeyboardLayout | None
+    dispatch_native_message: Callable[[int], bool] | None
+    close: Callable[[], None]
+
+
 def build_services(pack_directories: Sequence[Path] = ()) -> Services:
     """Discover installed packs and fixers, with ``pack_directories`` taking precedence.
 
@@ -63,3 +96,103 @@ def build_services(pack_directories: Sequence[Path] = ()) -> Services:
         *(DirectoryPackSource(directory) for directory in pack_directories),
     ]
     return Services(LanguagePackRegistry.load(sources), FixerRegistry.from_entry_points())
+
+
+def select_rtl_display_layout(services: Services) -> KeyboardLayout | None:
+    """Return the first right-to-left keyboard layout declared by a loaded language pack."""
+    for pack in services.packs.packs:
+        if pack.script.direction is TextDirection.RTL and pack.swap_layouts is not None:
+            for layout in pack.swap_layouts:
+                if any(
+                    pack.script.is_script_letter(char)
+                    for _, output in layout.items()
+                    for char in output
+                ):
+                    return layout
+    return None
+
+
+def _convert_between_layouts(source: KeyboardLayout, target: KeyboardLayout, text: str) -> str:
+    return LayoutConversion(source, target).convert(text)
+
+
+def build_desktop_runtime(services: Services, hooks: DesktopHooks) -> DesktopRuntime:
+    """Wire the wrong-layout hotkey flow on Windows, or disable it cleanly elsewhere."""
+    display_layout = select_rtl_display_layout(services)
+    if hooks.platform != "win32" or sys.platform != "win32":
+        logger.info(
+            "wrong-layout global hotkey is not supported on platform %s; starting without hotkey",
+            hooks.platform,
+        )
+        return DesktopRuntime(
+            hotkey_controller=None,
+            display_layout=display_layout,
+            dispatch_native_message=None,
+            close=lambda: None,
+        )
+
+    from sahh.adapters.windows.clipboard import WindowsClipboard  # noqa: PLC0415
+    from sahh.adapters.windows.focus import WindowsFocusTracker  # noqa: PLC0415
+    from sahh.adapters.windows.hotkey import WindowsHotkeyBackend  # noqa: PLC0415
+    from sahh.adapters.windows.input import WindowsInputInjector  # noqa: PLC0415
+    from sahh.adapters.windows.layout import WindowsLayoutProvider  # noqa: PLC0415
+    from sahh.adapters.windows.native import (  # noqa: PLC0415
+        Win32ClipboardApi,
+        Win32FocusApi,
+        Win32HotkeyApi,
+        Win32InputApi,
+        Win32LayoutApi,
+        extract_wm_hotkey_id,
+    )
+
+    clipboard = WindowsClipboard(Win32ClipboardApi())
+    hotkey_backend = WindowsHotkeyBackend(Win32HotkeyApi())
+    input_injector = WindowsInputInjector(Win32InputApi())
+    layout_provider = WindowsLayoutProvider(Win32LayoutApi())
+    focus_tracker = WindowsFocusTracker(Win32FocusApi())
+    settings_store = TomlSettingsStore(hooks.settings_path)
+    history = FixHistory()
+    undo_service = UndoService(history, clipboard)
+
+    fix_service = LayoutFixService(
+        LayoutFixDependencies(
+            pack_layouts=services.packs.layouts,
+            layout_provider=layout_provider,
+            clipboard=clipboard,
+            input_injector=input_injector,
+            focus_tracker=focus_tracker,
+            target_picker=hooks.target_picker,
+            notifier=hooks.notifier,
+            history=history,
+            undo_service=undo_service,
+            converter=_convert_between_layouts,
+        )
+    )
+
+    def run_trigger() -> None:
+        fix_service.trigger()
+
+    controller = LayoutHotkeyController(
+        backend=hotkey_backend,
+        settings_store=settings_store,
+        notifier=hooks.notifier,
+        on_triggered=run_trigger,
+    )
+
+    def dispatch_native_message(address: int) -> bool:
+        hotkey_id = extract_wm_hotkey_id(address)
+        if hotkey_id is None:
+            return False
+        hotkey_backend.dispatch(hotkey_id)
+        return True
+
+    def close() -> None:
+        controller.stop()
+        clipboard.close()
+
+    return DesktopRuntime(
+        hotkey_controller=controller,
+        display_layout=display_layout,
+        dispatch_native_message=dispatch_native_message,
+        close=close,
+    )

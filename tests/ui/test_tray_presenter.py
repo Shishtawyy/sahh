@@ -3,13 +3,18 @@ from importlib import metadata
 
 import pytest
 
+from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey, Modifier
+from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.ui.presenters.tray import (
     SystemTheme,
+    TrayHotkeyBinding,
     TrayIconVariant,
     TrayPresenter,
     icon_for_theme,
 )
 from tests.ui.fakes import FakeThemeSource, FakeTrayView
+
+ARABIC_LAYOUT = KeyboardLayout("ar-101", {"en": "Arabic (101)"}, {KeyStroke("E00", 1): "\u0630"})
 
 
 def test_light_theme_chooses_black_tray_icon() -> None:
@@ -96,3 +101,67 @@ def test_presenter_defaults_version_label_from_package_metadata(
     )
     presenter.start()
     assert view.latest.header_item.text == "Sahh 2.4.0"
+
+
+def test_displays_arabic_hotkey_and_updates_when_rebound() -> None:
+    view = FakeTrayView()
+    rebound = Hotkey(Modifier.CTRL | Modifier.ALT, "K")
+    presenter = TrayPresenter(
+        view=view,
+        theme_source=FakeThemeSource(),
+        on_quit=lambda: None,
+        version_label="Sahh 0.1.0",
+    )
+    presenter.configure_hotkey(
+        TrayHotkeyBinding(
+            supported=True,
+            initial_hotkey=DEFAULT_LAYOUT_SWAP_HOTKEY,
+            display_layout=ARABIC_LAYOUT,
+            on_change_hotkey=lambda: rebound,
+        )
+    )
+    presenter.start()
+
+    assert view.latest.hotkey_status_item.text == "Wrong-layout fix: Ctrl+\u0630"
+    assert not view.latest.hotkey_status_item.enabled
+    assert view.latest.change_hotkey_item.text == "Change hotkey\u2026"
+    assert view.latest.change_hotkey_item.enabled
+
+    presenter.request_change_hotkey()
+    assert view.latest.hotkey_status_item.text == "Wrong-layout fix: Ctrl+Alt+K"
+
+    presenter.set_active_hotkey(None)
+    assert view.latest.hotkey_status_item.text == "Wrong-layout fix: not set"
+
+
+def test_handles_unset_or_unsupported_platform_hotkey_states() -> None:
+    unset_view = FakeTrayView()
+    unset_presenter = TrayPresenter(
+        view=unset_view,
+        theme_source=FakeThemeSource(),
+        on_quit=lambda: None,
+    )
+    unset_presenter.configure_hotkey(
+        TrayHotkeyBinding(
+            supported=True,
+            initial_hotkey=None,
+            on_change_hotkey=lambda: None,
+        )
+    )
+    unset_presenter.start()
+    assert "not set" in unset_view.latest.hotkey_status_item.text
+    assert unset_view.latest.change_hotkey_item.enabled
+    unset_presenter.request_change_hotkey()
+    assert "not set" in unset_view.latest.hotkey_status_item.text
+
+    linux_view = FakeTrayView()
+    linux_presenter = TrayPresenter(
+        view=linux_view,
+        theme_source=FakeThemeSource(),
+        on_quit=lambda: None,
+    )
+    linux_presenter.configure_hotkey(TrayHotkeyBinding(supported=False))
+    linux_presenter.start()
+    assert "unavailable" in linux_view.latest.hotkey_status_item.text
+    assert not linux_view.latest.change_hotkey_item.enabled
+    linux_presenter.request_change_hotkey()
