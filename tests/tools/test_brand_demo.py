@@ -8,7 +8,6 @@ from tools.brand.demo import (
     DEFAULT_TEMPLATE,
     FIXTURE,
     FONT_FILES,
-    MANIFEST,
     SHOWN_LINES,
     PageAssets,
     build_page,
@@ -19,7 +18,8 @@ from tools.brand.demo import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "tests" / "fixtures" / "documents" / "source.txt"
+SOURCE = FIXTURE.parent / "source.txt"
+MANIFEST = FIXTURE.parent / "manifest.toml"
 # Font directories are absolute in use; the repository root is absolute on every platform.
 FONTS = ROOT / "fonts"
 MARK = '<svg viewBox="0 0 1 1"></svg>'

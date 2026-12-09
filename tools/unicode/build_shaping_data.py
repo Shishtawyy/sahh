@@ -56,6 +56,9 @@ COMMENT = "#"
 FIELD_SEPARATOR = ";"
 SHAPING_FIELDS = 4
 CODE_POINT_FIELD = 0
+# Field positions in ArabicShaping.txt, then in UnicodeData.txt.
+JOINING_TYPE_FIELD = 2
+JOINING_GROUP_FIELD = 3
 CATEGORY_FIELD = 2
 DECOMPOSITION_FIELD = 5
 HEADER = (
@@ -123,7 +126,9 @@ def _data_lines(text: str) -> Iterator[list[str]]:
 
 def _parse_shaping(text: str) -> dict[int, _Shaping]:
     return {
-        int(fields[CODE_POINT_FIELD], HEXADECIMAL): _Shaping(fields[2], fields[3])
+        int(fields[CODE_POINT_FIELD], HEXADECIMAL): _Shaping(
+            fields[JOINING_TYPE_FIELD], fields[JOINING_GROUP_FIELD]
+        )
         for fields in _data_lines(text)
         if len(fields) == SHAPING_FIELDS
     }
