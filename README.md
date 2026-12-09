@@ -38,7 +38,7 @@ cannot shape. It runs entirely on the local machine and contains no network code
 
 The PDF rows are real extractor output and real `sahh repair` output. In the second, the letters
 carry no shaping, so their order is read from Arabic letter statistics; a line is reordered only
-when that evidence is strong, as the [benchmark](docs/benchmarks/plain-order-detection.md) on
+when that evidence is strong, as the [benchmark](docs/benchmarks/plain-order-repair.md) on
 clean text measures. The corpus behind it, with
 the lines that are not restored yet, is in [`tests/fixtures/documents/`](tests/fixtures/documents/)
 and the [known limitations](docs/adr/0008-baked-text-repair-pipeline.md#known-limitations).
