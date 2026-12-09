@@ -6,6 +6,7 @@ import math
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 from typing import BinaryIO, TextIO
 
@@ -17,6 +18,7 @@ from sahh.errors import PackSelectionError, SahhError, TextTransferError
 
 logger = logging.getLogger(__name__)
 
+DISTRIBUTION_NAME = "sahh"
 REPAIR_FIXER_ID = "baked_repair"
 ENCODING = "utf-8"
 BYTE_ORDER_MARK = "\ufeff"
@@ -193,8 +195,13 @@ def _threshold(value: str) -> float:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="sahh",
+        prog=DISTRIBUTION_NAME,
         description="Repair right-to-left text broken by PDF extraction and copy and paste.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {metadata.version(DISTRIBUTION_NAME)}",
     )
     parser.add_argument(
         "--packs-dir",
