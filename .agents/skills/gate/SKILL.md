@@ -1,5 +1,6 @@
 ---
-description: Run the full check gate that must pass before every commit
+name: gate
+description: Use before every commit and before reporting work as done: runs the full check gate (ruff, format, mypy, import-linter, codespell, pytest) and reports every result.
 ---
 
 1. Run each command from the repository root and stop at the first failure:

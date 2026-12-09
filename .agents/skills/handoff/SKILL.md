@@ -1,8 +1,9 @@
 ---
-description: Hand over a finished branch without opening a pull request
+name: handoff
+description: Use at the end of every task: verifies commit authorship, pushes the branch without opening a pull request, and outputs the PR title and description.
 ---
 
-1. Confirm the gate passed after the last change (`/gate`).
+1. Confirm the gate passed after the last change (the `gate` skill).
 2. Verify authorship: `git log --format='%an <%ae> | %cn <%ce>' main..HEAD` must show only
    `Shishtawyy <shishtawylearning@gmail.com>`, and no commit message may contain attribution
    lines.
