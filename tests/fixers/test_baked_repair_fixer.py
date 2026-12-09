@@ -129,9 +129,8 @@ def test_plain_visual_lines_with_unbalanced_brackets_are_not_read_as_mirrored(
 ) -> None:
     # A fragment of an ICU plural message: its braces only balance across lines, so a
     # mirrored reading cannot be told from a plain one.
-    sentence = ICU_FRAGMENT
-    visual = reorder_for_display(sentence)
-    assert fixer.fix(visual) in {sentence, visual}
+    visual = reorder_for_display(ICU_FRAGMENT)
+    assert fixer.fix(visual) in {ICU_FRAGMENT, visual}
 
 
 def test_plain_lines_extracted_in_visual_order_are_restored(fixer: Fixer) -> None:

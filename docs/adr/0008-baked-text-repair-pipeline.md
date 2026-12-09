@@ -119,7 +119,7 @@ text does not record.
 pdfminer.six returns LibreOffice's text as base letters in visual order, without presentation
 forms. The letter-order model of ADR 0015 restores whole sentences of the fixture corpus, but a
 line with fewer than three distinct Arabic words cannot reach its threshold of 0.999 and is left
-in visual order; between an eighth and a fifth of two- and three-word lines are restored, as the
+in visual order; between 13 and 21 percent of two- and three-word lines are restored, as the
 benchmark in `docs/benchmarks/plain-order-repair.md` shows. The two-word fragment
 `ةروتافلا يلامجإ` of the invoice line is one of them. A line in which no word starts with the
 word-final letters ة or ى is never reordered, whatever its other evidence.
