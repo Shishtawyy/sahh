@@ -40,6 +40,8 @@ before changing code.
 - Use the superpowers skills on every task: `writing-plans` before implementation,
   `test-driven-development`, `verification-before-completion`, and `requesting-code-review`
   before handing over a branch. Review the branch diff locally before handing it over.
+- Use the project skills in `.agents/skills`: `gate` before every commit, `review` before
+  handing over a branch, and `handoff` to finish every task.
 - Practise TDD: write a failing test first. Add Hypothesis property tests where meaningful,
   for example round trips.
 - Before every commit, run and pass:
