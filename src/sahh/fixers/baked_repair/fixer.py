@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from sahh.core.detection import MAX_CONFIDENCE, Detection
 from sahh.core.language_pack import LanguagePack
-from sahh.core.script import Script
+from sahh.core.script import Script, TextDirection
 from sahh.fixers.baked_repair.folding import fold_presentation_forms
 from sahh.fixers.baked_repair.order import JoiningFormOrder, OrderDetector
 from sahh.fixers.baked_repair.plain_order import (
@@ -14,8 +14,8 @@ from sahh.fixers.baked_repair.plain_order import (
     visual_order_probability,
 )
 from sahh.fixers.baked_repair.reorder import paragraph_direction, reorder_visual_line
-from sahh.fixers.common.bidi import reorder_for_display
-from sahh.fixers.common.brackets import repair_mirrored_pairs
+from sahh.fixers.common.bidi import reorder_and_mirror, reorder_for_display
+from sahh.fixers.common.brackets import pairs_are_balanced, repair_mirrored_pairs
 from sahh.fixers.common.lines import split_line_ending, split_lines
 
 FIXER_ID = "baked_repair"
@@ -130,12 +130,32 @@ class BakedRepairFixer:
 
     def _reorder_plain(self, line: str) -> str | None:
         # Base letters carry no joining evidence of the paragraph direction, so a repair is
-        # kept only if laying it out as a producer does, UAX #9 without mirroring and with the
-        # direction taken from the repaired text, gives the line back. Otherwise the direction
-        # was guessed wrong and the result would not be the text the producer started from.
-        reordered = reorder_visual_line(line, paragraph_direction(line, self._script))
-        repaired = repair_mirrored_pairs(reordered, self._script.mirrored_pairs)
-        return repaired if reorder_for_display(repaired) == line else None
+        # kept only if laying it out as a producer does, UAX #9 with the direction taken from
+        # the repaired text, gives the line back. Otherwise the direction was guessed wrong
+        # and the result would not be the text the producer started from.
+        repaired = self._repair_plain(line, paragraph_direction(line, self._script))
+        if reorder_for_display(repaired) == line:
+            return repaired
+        # Producers that mirror brackets (rule L4) lay out text that no plain layout gives
+        # back. A line that some direction does give back plainly came from a plain producer,
+        # and a mirrored reading of it would invert the wrong layout. Brackets that do not
+        # balance within the line, as in fragments of markup, leave the two readings
+        # indistinguishable.
+        pairs = self._script.mirrored_pairs
+        if (
+            not pairs_are_balanced(repaired, pairs)
+            or reorder_and_mirror(repaired, pairs) != line
+            or any(
+                reorder_for_display(self._repair_plain(line, direction)) == line
+                for direction in TextDirection
+            )
+        ):
+            return None
+        return repaired
+
+    def _repair_plain(self, line: str, direction: TextDirection) -> str:
+        reordered = reorder_visual_line(line, direction)
+        return repair_mirrored_pairs(reordered, self._script.mirrored_pairs)
 
     def _assess(self, line: str) -> _LineAssessment | None:
         # python-bidi encodes text as UTF-8, which cannot carry lone surrogates. They only come
