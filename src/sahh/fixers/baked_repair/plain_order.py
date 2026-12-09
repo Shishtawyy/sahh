@@ -14,6 +14,9 @@ from sahh.core.script import Script
 
 SCORE_SCALE = 2.0
 SCORE_OFFSET = 1.0
+# A line is repaired only from this probability up. Precision comes first, so the threshold is
+# set by the false-positive rate on clean text (docs/benchmarks/plain-order-detection.md).
+VISUAL_ORDER_THRESHOLD = 0.999
 
 
 @dataclass(frozen=True, slots=True)
