@@ -90,8 +90,8 @@ pdfminer.six extracts them from a PDF generated with reportlab
 (`tests/fixtures/documents/reportlab-amiri__pdfminer.txt`), before and after `sahh repair`. The
 caption names the generator and extractor from the fixture manifest. The repaired lines are the
 command's real output, captured when the image is rendered, and only lines the corpus tests
-record as restored are shown. The page uses the palette above with IBM Plex Sans Arabic (SIL
-Open Font License 1.1), which covers the Arabic presentation forms in the fixture. Regenerate it after a
+record as restored are shown. The page uses the palette above with IBM Plex Sans Arabic
+(SIL Open Font License 1.1), which covers the Arabic presentation forms in the fixture. Regenerate it after a
 change to the repair, with the IBM Plex Sans Arabic Regular and SemiBold files in one folder.
 Playwright needs a browser, which it installs once:
 
