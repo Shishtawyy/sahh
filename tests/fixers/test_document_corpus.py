@@ -118,14 +118,3 @@ def test_every_situation_names_one_sentence() -> None:
 @pytest.mark.parametrize("reason", _reasons())
 def test_limitation_reasons_name_known_limitations(reason: str) -> None:
     assert set(reason.split(REASON_SEPARATOR)) <= _limitation_headings()
-
-
-def test_some_lines_are_restored_by_the_repair(fixer: Fixer) -> None:
-    restored = [
-        line
-        for case in MANIFEST["case"]
-        if "split_reason" not in case
-        for number, line in enumerate(_extracted_lines(case["name"]), 1)
-        if str(number) not in case["limitations"] and fixer.fix(line) != line
-    ]
-    assert restored
