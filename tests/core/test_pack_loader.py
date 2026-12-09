@@ -4,7 +4,13 @@ from pathlib import Path
 import pytest
 
 from sahh.core.layout import KeyboardLayout, KeyStroke
-from sahh.core.pack_loader import load_language_pack, load_layout, load_script, load_shaping
+from sahh.core.pack_loader import (
+    load_language_pack,
+    load_layout,
+    load_letter_order,
+    load_script,
+    load_shaping,
+)
 from sahh.core.script import CodepointRange, MirroredPair, Script, TextDirection
 from sahh.core.shaping import ContextualForms, JoiningType
 from sahh.errors import LanguagePackError, PackValidationError
@@ -325,3 +331,100 @@ def test_preshape_capability_accepts_a_script_with_shaping_data(
     content = VALID_PACK.replace('["baked_repair"]', '["preshape"]')
     pack = load_language_pack(_write(tmp_path, "pack.toml", content), {"Test": shaped_script})
     assert pack.script.shaping is table
+
+
+VALID_LETTER_ORDER = """
+schema_version = 1
+order = 3
+word_evidence_limit = 3.0
+ignored = ["-"]
+word_final_letters = ["C"]
+word_initial_prefix = "AB"
+
+[folding]
+D = "A"
+
+[calibration]
+intercept = 0.0
+likelihood_weight = 1.0
+word_final_weight = 0.5
+prefix_weight = 0.25
+
+[ngrams]
+" " = -0.6
+A = -0.4
+B = -0.7
+C = -0.9
+" A" = -0.2
+AB = -1
+"  A" = -0.05
+
+[backoffs]
+" " = -0.3
+"  " = -0.1
+"""
+
+
+def test_letter_order_data_is_loaded(tmp_path: Path) -> None:
+    model = load_letter_order(_write(tmp_path, "letter-order.toml", VALID_LETTER_ORDER))
+    assert model.order == 3
+    assert model.alphabet == frozenset("ABC")
+    assert model.ngrams["AB"] == -1.0
+    assert model.log10_probability("  ", "A") == pytest.approx(-0.05)
+    assert model.backoffs == {" ": -0.3, "  ": -0.1}
+    assert model.folding == {"D": "A"}
+    assert model.ignored == frozenset("-")
+    assert model.word_final_letters == frozenset("C")
+    assert model.word_initial_prefix == "AB"
+    assert model.calibration.prefix_weight == pytest.approx(0.25)
+    assert model.word_evidence_limit == pytest.approx(3.0)
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement", "message"),
+    [
+        ("order = 3", 'order = "3"', "'order' must be an integer"),
+        ("order = 3", "order = true", "'order' must be an integer"),
+        ("order = 3", "order = 1", "order must be at least"),
+        ("word_evidence_limit = 3.0", 'word_evidence_limit = "x"', "must be a number"),
+        ("AB = -1", 'AB = "x"', "'ngrams' must be a table of numbers"),
+        ("AB = -1", "AB = 0.5", "log probability"),
+        ('D = "A"', 'D = "E"', "alphabet"),
+        ('D = "A"', 'D = "AB"', "single character"),
+        ('ignored = ["-"]', 'ignored = ["--"]', "single character"),
+        ('word_final_letters = ["C"]', 'word_final_letters = ["CC"]', "single character"),
+        ("intercept = 0.0\n", "", "missing key 'intercept'"),
+        ("[backoffs]", "[backoff]", "unknown key 'backoff'"),
+    ],
+)
+def test_invalid_letter_order_data_is_rejected(
+    tmp_path: Path, original: str, replacement: str, message: str
+) -> None:
+    content = VALID_LETTER_ORDER.replace(original, replacement, 1)
+    with pytest.raises(PackValidationError, match=message):
+        load_letter_order(_write(tmp_path, "letter-order.toml", content))
+
+
+def test_letter_order_capability_needs_letter_order_data(tmp_path: Path, script: Script) -> None:
+    content = VALID_PACK.replace('["baked_repair"]', '["baked_repair", "letter_order"]')
+    with pytest.raises(PackValidationError, match="'letter_order' needs letter-order data"):
+        load_language_pack(_write(tmp_path, "pack.toml", content), {"Test": script})
+
+
+def test_letter_order_data_needs_the_capability(tmp_path: Path, script: Script) -> None:
+    model = load_letter_order(_write(tmp_path, "letter-order.toml", VALID_LETTER_ORDER))
+    with pytest.raises(PackValidationError, match="does not declare 'letter_order'"):
+        load_language_pack(
+            _write(tmp_path, "pack.toml", VALID_PACK), {"Test": script}, letter_order=model
+        )
+
+
+def test_pack_with_letter_order_capability_carries_the_model(
+    tmp_path: Path, script: Script
+) -> None:
+    model = load_letter_order(_write(tmp_path, "letter-order.toml", VALID_LETTER_ORDER))
+    content = VALID_PACK.replace('["baked_repair"]', '["baked_repair", "letter_order"]')
+    pack = load_language_pack(
+        _write(tmp_path, "pack.toml", content), {"Test": script}, letter_order=model
+    )
+    assert pack.letter_order is model
