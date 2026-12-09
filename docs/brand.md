@@ -85,14 +85,26 @@ justify moving it off centre.
 
 ## README demo image
 
-`assets/demo-repair.png` shows an official notice, a contract clause and an invoice line as
-pdfminer.six extracts them from a PDF generated with reportlab
-(`tests/fixtures/documents/reportlab-amiri__pdfminer.txt`), before and after `sahh repair`. The
-caption names the generator and extractor from the fixture manifest. The repaired lines are the
-command's real output, captured when the image is rendered, and only lines the corpus tests
-record as restored are shown. The page uses the palette above with IBM Plex Sans Arabic
-(SIL Open Font License 1.1), which covers the Arabic presentation forms in the fixture. Regenerate it after a
-change to the repair, with the IBM Plex Sans Arabic Regular and SemiBold files in one folder.
+`assets/demo-repair.png` shows an official notice, a contract clause and an invoice line before
+and after `sahh repair`. Its caption describes the situation only: "Text copied from a
+system-generated PDF invoice and report. Unedited sahh repair output."
+
+Provenance of the broken lines:
+
+- Fixture: `tests/fixtures/documents/reportlab-amiri__pdfminer.txt`, lines 2 to 4.
+- PDF generator: reportlab, drawing strings pre-shaped with arabic-reshaper and reordered with
+  python-bidi.
+- Font in the PDF: Amiri.
+- Extractor: pdfminer.six.
+- Source sentences: `tests/fixtures/documents/source.txt`.
+
+The fixture manifest, `tests/fixtures/documents/manifest.toml`, records the same generator and
+extractor, and `tools/fixtures/build_document_fixtures.py` rebuilds the PDF and the extraction.
+The repaired lines are the command's real output, captured when the image is rendered, and only
+lines the corpus tests record as restored are shown. The page uses the palette above with IBM
+Plex Sans Arabic (SIL Open Font License 1.1), which covers the Arabic presentation forms in the
+fixture. Regenerate it after a change to the repair, with the IBM Plex Sans Arabic Regular and
+SemiBold files in one folder.
 Playwright needs a browser, which it installs once:
 
 ```bash
