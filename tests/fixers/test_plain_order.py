@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -58,10 +59,31 @@ def test_reversed_words_give_positive_clipped_evidence() -> None:
 
 
 def test_a_word_no_longer_than_the_prefix_is_not_counted_for_it() -> None:
-    evidence = measure_order_evidence("a", MODEL)
+    evidence = measure_order_evidence("ab", replace(MODEL, word_initial_prefix="ab"))
     assert evidence is not None
     assert evidence.prefix == 0
-    assert evidence.likelihood_ratio == 0.0
+
+
+def test_single_letters_give_no_evidence() -> None:
+    assert measure_order_evidence("a b", MODEL) is None
+    assert measure_order_evidence("a baa b ba", MODEL) == measure_order_evidence("baa ba", MODEL)
+
+
+def test_likelihood_alone_never_scores_a_line_as_visual() -> None:
+    # Names read reversed as readily as words; without a positional cue the line is not judged.
+    without_cues = replace(
+        MODEL,
+        ngrams={**MODEL.ngrams, "c": -1.0},
+        word_final_letters=frozenset({"c"}),
+        word_initial_prefix="cc",
+    )
+    detector = NgramOrder(SCRIPT, without_cues)
+    assert (detector.probability("baa ba") or 0.0) > 0.99
+    assert detector.score("baa ba") is None
+
+
+def test_lines_whose_positional_cues_point_to_logical_order_are_not_scored() -> None:
+    assert NgramOrder(SCRIPT, MODEL).score("ab aab") is None
 
 
 def test_a_line_without_model_letters_has_no_evidence() -> None:

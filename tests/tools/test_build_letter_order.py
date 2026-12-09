@@ -35,6 +35,7 @@ BIBLE = (
     '<seg id="b.GEN.1.1" type="verse"> first verse </seg>'
     '<seg id="b.GEN.1.2" type="verse">second verse</seg>'
     '<seg id="b.GEN.1.3" type="verse">  </seg>'
+    '<seg id="b.GEN.1.4" type="verse">second verse</seg>'
     "</body></text></cesDoc>"
 )
 COMMON_VOICE = "one\n\ntwo\none\n"
@@ -145,6 +146,14 @@ def test_lower_orders_use_continuation_counts() -> None:
     vocabulary = frozenset({"a", "b", "c", BOUNDARY})
     probabilities = kneser_ney(count_ngrams(["ab", "cb", "b"], 2), 2, vocabulary, 0.75)
     assert probabilities[BOUNDARY] == pytest.approx((0.25 + 0.75 * 4 / 4) / 6)
+
+
+def test_word_start_ngrams_keep_occurrence_counts() -> None:
+    # Only the boundary precedes an n-gram that starts a word, so its continuation count
+    # would always be one and the word-start statistics would be lost.
+    probabilities = kneser_ney(count_ngrams(["ab", "ab", "ab", "cb"], 3), 3, VOCABULARY, 0.75)
+    expected = (3 - 0.75 + 0.75 * 2 * probabilities["a"]) / 4
+    assert probabilities[BOUNDARY + "a"] == pytest.approx(expected)
 
 
 def test_pruned_model_is_renormalised_by_its_backoff_weights() -> None:

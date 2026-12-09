@@ -13,9 +13,10 @@ from sahh.core.letter_order import LetterOrderModel
 from sahh.core.script import Script
 
 SCORE_SCALE = 2.0
+MIN_WORD_LETTERS = 2
 SCORE_OFFSET = 1.0
 # A line is repaired only from this probability up. Precision comes first, so the threshold is
-# set by the false-positive rate on clean text (docs/benchmarks/plain-order-detection.md).
+# set by the false-positive rate on clean text (docs/benchmarks/plain-order-repair.md).
 PLAIN_VISUAL_ORDER_THRESHOLD = 0.999
 
 
@@ -31,7 +32,7 @@ class OrderEvidence:
             with one.
         prefix: Words that end with the reversed word-initial prefix, minus words that start
             with the prefix; words no longer than the prefix are not counted.
-        words: Number of distinct words read from the line.
+        words: Number of distinct words of two letters or more read from the line.
     """
 
     likelihood_ratio: float
@@ -41,12 +42,13 @@ class OrderEvidence:
 
 
 def measure_order_evidence(line: str, model: LetterOrderModel) -> OrderEvidence | None:
-    """Return the order evidence of ``line``, or None if it holds no model letters.
+    """Return the order evidence of ``line``, or None if it holds no word of model letters.
 
-    Each distinct word counts once: a repeated word is no independent evidence, and a name the
+    A single letter reads the same in both orders and is no word of evidence. Each distinct
+    word counts once: a repeated word is no independent evidence, and a name the
     model misreads would otherwise outweigh any threshold by repetition alone.
     """
-    words = list(dict.fromkeys(model.words(line)))
+    words = list(dict.fromkeys(word for word in model.words(line) if len(word) >= MIN_WORD_LETTERS))
     if not words:
         return None
     limit = model.word_evidence_limit
@@ -100,17 +102,32 @@ class NgramOrder:
     def probability(self, line: str) -> float | None:
         """Return the calibrated probability that ``line`` is in visual order.
 
-        Returns None when the line holds no model letters, or a letter of the script that the
-        model has no statistics for, such as a letter of another language written in the same
-        script, since its words would be scored in pieces.
+        Returns None when the line holds no word of model letters, or a letter of the script
+        that the model has no statistics for, such as a letter of another language written in
+        the same script, since its words would be scored in pieces.
         """
+        evidence = self._evidence(line)
+        return None if evidence is None else self._calibrated(evidence)
+
+    def score(self, line: str) -> float | None:
+        """Return the probability mapped onto ``[-1, 1]``, positive for visual order.
+
+        Returns None unless the positional cues point to visual order: transliterated names
+        read reversed as readily as forward, so letter statistics alone never mark a line.
+        """
+        evidence = self._evidence(line)
+        if evidence is None or evidence.word_final_letters + evidence.prefix <= 0:
+            return None
+        return SCORE_SCALE * self._calibrated(evidence) - SCORE_OFFSET
+
+    def _evidence(self, line: str) -> OrderEvidence | None:
         if any(
             self._script.is_script_letter(char) and not self._model.knows(char) for char in line
         ):
             return None
-        evidence = measure_order_evidence(line, self._model)
-        if evidence is None:
-            return None
+        return measure_order_evidence(line, self._model)
+
+    def _calibrated(self, evidence: OrderEvidence) -> float:
         calibration = self._model.calibration
         log_odds = (
             calibration.intercept
@@ -119,8 +136,3 @@ class NgramOrder:
             + calibration.prefix_weight * evidence.prefix
         )
         return _sigmoid(log_odds)
-
-    def score(self, line: str) -> float | None:
-        """Return the probability mapped onto ``[-1, 1]``, positive for visual order."""
-        probability = self.probability(line)
-        return None if probability is None else SCORE_SCALE * probability - SCORE_OFFSET

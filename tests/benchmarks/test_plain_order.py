@@ -2,23 +2,27 @@ from pathlib import Path
 
 import pytest
 
-from sahh.fixers.baked_repair.plain_order import PLAIN_VISUAL_ORDER_THRESHOLD
 from tests.benchmarks.plain_order import (
+    CONFIRMATION,
     DEVELOPMENT,
     HELD_OUT,
     Benchmark,
+    RealResult,
     Tally,
-    arabic_detector,
+    arabic_fixer,
     composition,
     evaluate,
+    evaluate_real,
     length_label,
     read_lines,
     real_visual_lines,
+    render_real,
     render_table,
     run_benchmark,
+    run_real,
 )
 
-PAGE = Path(__file__).parents[2] / "docs" / "benchmarks" / "plain-order-detection.md"
+PAGE = Path(__file__).parents[2] / "docs" / "benchmarks" / "plain-order-repair.md"
 ACCEPTED_FALSE_POSITIVE_RATE = 0.001
 MINIMUM_CLEAN_LINES = 10_000
 SALAM = "\u0627\u0644\u0633\u0644\u0627\u0645 \u0639\u0644\u064a\u0643\u0645"
@@ -38,16 +42,17 @@ def test_rates_are_undefined_without_lines() -> None:
 
 
 def test_rates_come_from_the_counts() -> None:
-    tally = Tally("row", clean=200, false_positives=1, visual=100, detected=49)
+    tally = Tally("row", clean=200, false_positives=1, visual=100, restored=49, wrong=1)
     assert tally.false_positive_rate == pytest.approx(0.005)
     assert tally.recall == pytest.approx(0.49)
-    assert tally.precision == pytest.approx(0.98)
+    assert tally.precision == pytest.approx(49 / 51)
 
 
-def test_a_clean_line_and_its_visual_version_are_both_scored() -> None:
-    tallies = evaluate([SALAM], arabic_detector(), PLAIN_VISUAL_ORDER_THRESHOLD)
+def test_a_clean_line_and_its_visual_version_are_both_repaired() -> None:
+    tallies = evaluate([SALAM], arabic_fixer())
     assert [tally.label for tally in tallies] == ["2-3 words", "All lines"]
-    assert (tallies[-1].clean, tallies[-1].visual, tallies[-1].false_positives) == (1, 1, 0)
+    total = tallies[-1]
+    assert (total.clean, total.visual, total.false_positives, total.wrong) == (1, 1, 0, 0)
 
 
 def test_composition_counts_short_mixed_and_vocalised_lines() -> None:
@@ -64,21 +69,37 @@ def test_composition_counts_short_mixed_and_vocalised_lines() -> None:
 
 
 def test_table_rows_show_rates_as_percentages() -> None:
-    table = render_table([Tally("All lines", clean=4, false_positives=0, visual=4, detected=2)])
-    assert table.splitlines()[-1] == "| All lines | 4 | 0 | 0.00 % | 4 | 2 | 50.00 % | 100.00 % |"
+    table = render_table([Tally("All lines", clean=4, visual=4, restored=2, wrong=1)])
+    assert table.splitlines()[-1] == (
+        "| All lines | 4 | 0 | 0.00 % | 4 | 2 | 1 | 50.00 % | 66.67 % |"
+    )
+
+
+def test_real_lines_count_changes_and_restored_sentences() -> None:
+    result = evaluate_real([SALAM[::-1], "x"], [SALAM], arabic_fixer())
+    assert result == RealResult(lines=2, changed=0, sentences=0)
+    assert render_real(result).splitlines()[-1] == "| 2 | 0 | 0 |"
 
 
 def test_the_real_visual_lines_are_the_arabic_lines_of_the_extraction() -> None:
     assert len(real_visual_lines()) == 5
 
 
-def test_development_and_held_out_lines_do_not_overlap() -> None:
-    assert not set(read_lines(DEVELOPMENT)) & set(read_lines(HELD_OUT))
+def test_the_line_sets_do_not_overlap() -> None:
+    development, held_out = set(read_lines(DEVELOPMENT)), set(read_lines(HELD_OUT))
+    confirmation = set(read_lines(CONFIRMATION))
+    assert not development & held_out
+    assert not (development | held_out) & confirmation
 
 
 @pytest.fixture(scope="module")
 def held_out() -> Benchmark:
     return run_benchmark(HELD_OUT)
+
+
+@pytest.fixture(scope="module")
+def confirmation() -> Benchmark:
+    return run_benchmark(CONFIRMATION)
 
 
 @pytest.fixture(scope="module")
@@ -96,5 +117,20 @@ def test_the_benchmark_page_shows_the_held_out_numbers(held_out: Benchmark) -> N
     assert held_out.render() in PAGE.read_text(encoding="utf-8")
 
 
+def test_confirmation_false_positive_rate_meets_the_acceptance_limit(
+    confirmation: Benchmark,
+) -> None:
+    assert confirmation.total.false_positive_rate is not None
+    assert confirmation.total.false_positive_rate <= ACCEPTED_FALSE_POSITIVE_RATE
+
+
+def test_the_benchmark_page_shows_the_confirmation_numbers(confirmation: Benchmark) -> None:
+    assert confirmation.render() in PAGE.read_text(encoding="utf-8")
+
+
 def test_the_benchmark_page_shows_the_development_numbers(development: Benchmark) -> None:
     assert development.render() in PAGE.read_text(encoding="utf-8")
+
+
+def test_the_benchmark_page_shows_the_real_lines() -> None:
+    assert render_real(run_real()) in PAGE.read_text(encoding="utf-8")

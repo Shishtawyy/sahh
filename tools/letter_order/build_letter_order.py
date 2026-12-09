@@ -89,7 +89,7 @@ class TrainingSources:
     """Sentences of the training sources, in file order.
 
     Attributes:
-        bible: The verses of the Bible corpus.
+        bible: The distinct verses of the Bible corpus.
         common_voice: The distinct sentences of Common Voice.
     """
 
@@ -109,10 +109,13 @@ def read_sources(bible: Path, common_voice: Path) -> TrainingSources:
     )
     # The digest check pins the exact file before it is parsed, so the XML holds no entity
     # declarations or other untrusted constructs.
+    # Repeated verses are kept once, so that none falls on both sides of the held-out split.
     verses = tuple(
-        verse.text.strip()
-        for verse in ElementTree.fromstring(bible_bytes).iter(VERSE_TAG)  # noqa: S314
-        if verse.text and verse.text.strip()
+        dict.fromkeys(
+            verse.text.strip()
+            for verse in ElementTree.fromstring(bible_bytes).iter(VERSE_TAG)  # noqa: S314
+            if verse.text and verse.text.strip()
+        )
     )
     sentences = tuple(
         dict.fromkeys(line.strip() for line in common_voice_text.splitlines() if line.strip())
@@ -170,7 +173,8 @@ def kneser_ney(
     """Return interpolated Kneser-Ney probabilities of every counted n-gram.
 
     The highest order uses occurrence counts and lower orders count the distinct letters that
-    precede an n-gram (continuation counts); the unigram level interpolates with the uniform
+    precede an n-gram (continuation counts), except n-grams that start a word, which keep their
+    occurrence counts; the unigram level interpolates with the uniform
     distribution over ``vocabulary``, so every letter keeps a probability.
     """
     levels = _level_counts(counts, order)
@@ -203,10 +207,16 @@ def _level_counts(counts: Mapping[str, int], order: int) -> dict[int, Counter[st
         order: Counter({ngram: count for ngram, count in counts.items() if len(ngram) == order})
     }
     for length in range(order - 1, 0, -1):
-        continuation: Counter[str] = Counter()
+        level: Counter[str] = Counter()
         for ngram in levels[length + 1]:
-            continuation[ngram[1:]] += 1
-        levels[length] = continuation
+            level[ngram[1:]] += 1
+        # Only the boundary can precede an n-gram that starts with it, so its continuation
+        # count is always one; such n-grams keep their occurrence counts, as for sentence
+        # starts in Chen and Goodman (1998).
+        for ngram, count in counts.items():
+            if len(ngram) == length > 1 and ngram.startswith(BOUNDARY):
+                level[ngram] = count
+        levels[length] = level
     return levels
 
 
