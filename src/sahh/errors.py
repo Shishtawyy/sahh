@@ -86,6 +86,10 @@ class CapabilityMismatchError(FixerError):
     """Raised when a language pack lacks capabilities that a fixer requires."""
 
 
+class MissingShapingDataError(FixerError):
+    """Raised when a shaping fixer is created for a script without shaping data."""
+
+
 class PlatformError(SahhError):
     """Base class for failures reported by the operating system."""
 

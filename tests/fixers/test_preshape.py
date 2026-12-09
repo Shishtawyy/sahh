@@ -1,10 +1,12 @@
+import dataclasses
+
 import pytest
 
 from sahh.core.fixer import Fixer
 from sahh.core.fixer_registry import FixerRegistry
 from sahh.core.language_pack import LanguagePack
 from sahh.core.script import Script
-from sahh.errors import InvalidWrapWidthError
+from sahh.errors import InvalidWrapWidthError, MissingShapingDataError
 from sahh.fixers.preshape import PreshapeFactory, PreshapeFixer, ShapingMode
 
 SALAM = "سلام"
@@ -162,3 +164,9 @@ def test_registry_offers_the_fixer_for_the_arabic_pack(arabic_pack: LanguagePack
 
 def test_modes_have_stable_setting_values() -> None:
     assert [mode.value for mode in ShapingMode] == ["shape_and_reverse", "shape_only"]
+
+
+def test_scripts_without_shaping_data_are_refused(arabic_script: Script) -> None:
+    unshaped = dataclasses.replace(arabic_script, shaping=None)
+    with pytest.raises(MissingShapingDataError, match="no shaping data"):
+        PreshapeFixer(unshaped)

@@ -21,7 +21,6 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "arabic-reshaper>=3.0,<4",
     "python-bidi>=0.6,<1",
 ]
 
@@ -41,6 +40,9 @@ builtin = "sahh.packs"
 
 [dependency-groups]
 dev = [
+    # Development only: the reference for the shaper's differential tests and the shaping step
+    # of the reportlab fixture path. The sahh package never imports it.
+    "arabic-reshaper>=3.0,<4",
     "codespell>=2.4",
     "coverage[toml]>=7.6",
     "hypothesis>=6.100",
@@ -122,8 +124,9 @@ known-first-party = ["sahh", "tools"]
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-# Tests carry Arabic samples, which the confusable-character rule misreads as Latin.
-"tests/**" = ["D", "ANN401", "PLR2004", "S101", "FBT", "RUF001"]
+# Tests carry Arabic samples, which the confusable-character rule misreads as Latin, and draw
+# seeded pseudo-random corpora, which hold no secrets.
+"tests/**" = ["D", "ANN401", "PLR2004", "S101", "S311", "FBT", "RUF001"]
 "tools/**" = ["D", "T20", "S603", "S607"]
 # Pens implement the camel-case method names of the fontTools pen protocol that HarfBuzz calls.
 "tools/brand/wordmark.py" = ["N802"]
@@ -140,8 +143,8 @@ enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 files = ["src", "tests", "tools/brand", "tools/unicode"]
 
 [[tool.mypy.overrides]]
-# Neither library ships type information. Runtime use of each is confined to one typed
-# module: python-bidi to sahh.fixers.common.bidi, arabic-reshaper to the preshape fixer.
+# Neither library ships type information. python-bidi is confined to sahh.fixers.common.bidi;
+# arabic-reshaper is used only by tests and fixture tools.
 module = ["bidi", "bidi.*", "arabic_reshaper", "arabic_reshaper.*"]
 ignore_missing_imports = true
 
@@ -225,6 +228,12 @@ name = "Interfaces reach plugins and adapters only through the composition root"
 type = "forbidden"
 source_modules = ["sahh.cli"]
 forbidden_modules = ["sahh.fixers", "sahh.packs", "sahh.adapters"]
+
+[[tool.importlinter.contracts]]
+name = "The package imports no development-only library"
+type = "forbidden"
+source_modules = ["sahh"]
+forbidden_modules = ["arabic_reshaper"]
 
 [[tool.importlinter.contracts]]
 name = "No network modules anywhere"
