@@ -75,11 +75,12 @@ detected from the layouts installed in the operating system.
 Each line is examined independently:
 
 1. **Presentation-form evidence:** the share of the script's letters that lie in its
-   presentation-form ranges. Lines without this evidence are never changed.
+   presentation-form ranges. Lines without this evidence are reordered only when the
+   language's letter-order model finds them in visual order with high confidence (ADR 0015).
 2. **Order evidence:** Unicode joining forms encode position within a word. In logical order a
    letter that joins the next one is followed by a letter that joins the previous one; in
    visual order the relation is reversed. Adjacent forms vote for the order they fit. When no
-   pair votes, a linguistic detector supplies the order evidence for languages it covers.
+   pair votes, the line keeps its order (ADR 0013).
 3. **Repair:** lines in visual order are reordered with the Unicode Bidirectional Algorithm
    (UAX #9), presentation forms are folded to their compatibility decompositions (UAX #15) one
    code point at a time, and bracket pairs that close before they open are swapped back.

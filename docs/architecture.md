@@ -79,8 +79,9 @@ and returns its input unchanged when there is no evidence of the defect.
 reads the order of a line through the `OrderDetector` protocol, with two strategies: joining forms
 (`JoiningFormOrder`) for lines with presentation forms, and a character n-gram model
 (`NgramOrder`, ADR 0015) for lines of base letters when the pack has the `letter_order`
-capability. The second acts only at a calibrated probability of 0.999, measured on clean text in
-[`benchmarks/plain-order-detection.md`](benchmarks/plain-order-detection.md).
+capability. The second acts only at a calibrated probability of 0.999, when the positional cues
+agree and the repair lays out as the line again, as measured on clean text in
+[`benchmarks/plain-order-repair.md`](benchmarks/plain-order-repair.md).
 
 | Fixer | Purpose | Runs on |
 |---|---|---|
