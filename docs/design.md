@@ -7,8 +7,8 @@ Status: accepted for v1. Decisions with lasting impact are recorded in [`adr/`](
 Sahh is an offline system-tray application for Windows and Linux that fixes three recurring
 problems with Arabic-script text on the desktop:
 
-1. **Wrong keyboard layout.** Text typed with the wrong layout active (`lvpfh` instead of
-   `مرحبا`) is converted between two installed layouts with a global hotkey.
+1. **Wrong keyboard layout.** Text typed with the wrong layout active (`hgsghl ugd;l` instead
+   of `السلام عليكم`) is converted between two installed layouts with a global hotkey.
 2. **Baked text.** Text copied from PDFs, design tools and legacy software often arrives as
    Unicode presentation forms in visual (reversed) order. Sahh detects such text and restores
    logical Unicode.

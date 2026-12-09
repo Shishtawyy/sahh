@@ -33,13 +33,23 @@ def test_arabic_pack_swaps_arabic_101_and_us_english(
     assert [layout.layout_id for layout in layouts] == ["ar-101", "us"]
 
 
-def test_the_same_keys_type_marhaban_and_lvpfh(
+@pytest.mark.parametrize(
+    ("positions", "arabic_word", "english_word"),
+    [
+        (("C06", "C05", "C02", "C05", "C06", "C09"), "السلام", "hgsghl"),
+        (("D07", "C05", "C03", "C10", "C09"), "عليكم", "ugd;l"),
+    ],
+)
+def test_the_same_keys_type_assalamu_alaykum_and_its_latin_garble(
     layouts: tuple[KeyboardLayout, KeyboardLayout],
+    positions: tuple[str, ...],
+    arabic_word: str,
+    english_word: str,
 ) -> None:
     arabic, english = layouts
-    keys = [KeyStroke(position, 1) for position in ("C09", "B04", "D10", "C04", "C06")]
-    assert _typed(arabic, keys) == "مرحبا"
-    assert _typed(english, keys) == "lvpfh"
+    keys = [KeyStroke(position, 1) for position in positions]
+    assert _typed(arabic, keys) == arabic_word
+    assert _typed(english, keys) == english_word
 
 
 def test_lam_alef_keys_produce_two_code_points(
