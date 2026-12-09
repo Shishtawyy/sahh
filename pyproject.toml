@@ -21,6 +21,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "pyside6-essentials>=6.8,<7",
     "python-bidi>=0.6,<1",
 ]
 
@@ -29,6 +30,9 @@ Repository = "https://github.com/Shishtawyy/sahh"
 
 [project.scripts]
 sahh = "sahh.cli.main:main"
+
+[project.gui-scripts]
+sahh-tray = "sahh.ui.app:main"
 
 [project.entry-points."sahh.fixers"]
 baked_repair = "sahh.fixers.baked_repair:BakedRepairFactory"
@@ -54,6 +58,7 @@ dev = [
     "pre-commit>=4.0",
     "pytest>=8.3",
     "pytest-cov>=6.0",
+    "pytest-qt>=4.4",
     "resvg-py>=0.5",
     "ruff>=0.8",
     "uharfbuzz>=0.50",
@@ -70,6 +75,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/sahh"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"assets/brand/ico" = "sahh/ui/_ico"
 
 
 [tool.ruff]
@@ -201,23 +209,37 @@ forbidden_modules = [
     "sahh.packs",
     "sahh.adapters",
     "sahh.cli",
+    "sahh.ui",
     "sahh.bootstrap",
+    "sahh.version",
     "arabic_reshaper",
     "bidi",
     "ctypes",
+    "PySide6",
+    "shiboken6",
 ]
 
 [[tool.importlinter.contracts]]
 name = "Fixers depend only on core"
 type = "forbidden"
 source_modules = ["sahh.fixers"]
-forbidden_modules = ["sahh.packs", "sahh.adapters", "sahh.cli", "sahh.bootstrap", "ctypes"]
+forbidden_modules = [
+    "sahh.packs",
+    "sahh.adapters",
+    "sahh.cli",
+    "sahh.ui",
+    "sahh.bootstrap",
+    "sahh.version",
+    "ctypes",
+    "PySide6",
+    "shiboken6",
+]
 
 [[tool.importlinter.contracts]]
 name = "Adapters depend only on core"
 type = "forbidden"
 source_modules = ["sahh.adapters"]
-forbidden_modules = ["sahh.fixers", "sahh.packs", "sahh.cli", "sahh.bootstrap"]
+forbidden_modules = ["sahh.fixers", "sahh.packs", "sahh.cli", "sahh.ui", "sahh.bootstrap"]
 
 [[tool.importlinter.contracts]]
 name = "Fixer plugins are independent of each other"
@@ -229,13 +251,25 @@ modules = ["sahh.fixers.baked_repair", "sahh.fixers.layout_swap", "sahh.fixers.p
 name = "Interfaces reach plugins and adapters only through the composition root"
 type = "forbidden"
 source_modules = ["sahh.cli"]
-forbidden_modules = ["sahh.fixers", "sahh.packs", "sahh.adapters"]
+forbidden_modules = ["sahh.fixers", "sahh.packs", "sahh.adapters", "sahh.ui"]
+
+[[tool.importlinter.contracts]]
+name = "Desktop UI reaches plugins and adapters only through the composition root"
+type = "forbidden"
+source_modules = ["sahh.ui"]
+forbidden_modules = ["sahh.fixers", "sahh.packs", "sahh.adapters", "sahh.cli"]
+
+[[tool.importlinter.contracts]]
+name = "Presenters depend on no Qt or view modules"
+type = "forbidden"
+source_modules = ["sahh.ui.presenters"]
+forbidden_modules = ["PySide6", "shiboken6", "sahh.ui.qt", "sahh.ui.app", "sahh.ui.single_instance"]
 
 [[tool.importlinter.contracts]]
 name = "The package imports no development-only library"
 type = "forbidden"
 source_modules = ["sahh"]
-forbidden_modules = ["arabic_reshaper"]
+forbidden_modules = ["arabic_reshaper", "pytest_qt"]
 
 [[tool.importlinter.contracts]]
 name = "No network modules anywhere"
