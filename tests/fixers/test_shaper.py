@@ -6,6 +6,7 @@ from sahh.fixers.preshape.shaper import Shaper, move_marks_before_bases
 FATHA = "\u064e"
 KASRA = "\u0650"
 DAMMA = "\u064f"
+SHADDA = "\u0651"
 ZERO_WIDTH_JOINER = "\u200d"
 ZERO_WIDTH_NON_JOINER = "\u200c"
 TATWEEL = "\u0640"
@@ -102,11 +103,27 @@ def test_word_ligatures_are_not_formed(shaper: Shaper) -> None:
     ("text", "moved"),
     [
         (f"\u0628{KASRA}\u0643{DAMMA}", f"{KASRA}\u0628{DAMMA}\u0643"),
-        (f"\u0628{FATHA}{KASRA}", f"{FATHA}{KASRA}\u0628"),
+        (f"\u0628{SHADDA}{FATHA}", f"{FATHA}{SHADDA}\u0628"),
+        (f"\ufe91{FATHA}", f"{FATHA}\ufe91"),
         (f"{FATHA}\u0628", f"{FATHA}\u0628"),
-        (f" {FATHA}", f"{FATHA} "),
+        (f" {FATHA}", f" {FATHA}"),
     ],
-    ids=["each-letter", "mark-run", "leading-mark", "after-space"],
+    ids=["each-letter", "stacked-marks", "presentation-form", "leading-mark", "after-space"],
 )
-def test_marks_move_before_their_base(shaper: Shaper, text: str, moved: str) -> None:
-    assert move_marks_before_bases(text, shaper.table) == moved
+def test_marks_move_before_their_base(text: str, moved: str) -> None:
+    assert move_marks_before_bases(text) == moved
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "cafe\u0301",
+        "abc \u2067\u0645\u0631\u062d\u0628\u0627\u2069 def",
+        "\u0628\u200e\u0627",
+        "\u0628\u061c\u0627",
+        f"\u0628{ZERO_WIDTH_JOINER}{FATHA}",
+    ],
+    ids=["latin-mark", "isolate-controls", "left-to-right-mark", "arabic-letter-mark", "joiner"],
+)
+def test_only_marks_on_right_to_left_letters_move(text: str) -> None:
+    assert move_marks_before_bases(text) == text

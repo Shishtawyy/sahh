@@ -6,6 +6,7 @@ finding neighbours, join-causing characters such as tatweel and ZWJ join both si
 followed by alef forms the mandatory ligature.
 """
 
+import unicodedata
 from collections.abc import Sequence
 
 from sahh.core.shaping import ContextualForms, JoiningType, ShapingTable
@@ -13,6 +14,9 @@ from sahh.core.shaping import ContextualForms, JoiningType, ShapingTable
 JOINS_PRECEDING = frozenset({JoiningType.RIGHT, JoiningType.DUAL, JoiningType.JOIN_CAUSING})
 JOINS_FOLLOWING = frozenset({JoiningType.DUAL, JoiningType.JOIN_CAUSING})
 FORMED = frozenset({JoiningType.RIGHT, JoiningType.DUAL})
+# Bidi classes from UnicodeData.txt field 4 (UAX #9, table 4).
+NONSPACING_MARK = "NSM"
+RIGHT_TO_LEFT_CLASSES = frozenset({"R", "AL"})
 
 
 class Shaper:
@@ -99,19 +103,22 @@ def _neighbour_joins(
     return False
 
 
-def move_marks_before_bases(text: str, table: ShapingTable) -> str:
-    """Return ``text`` with each run of transparent characters moved before its base.
+def move_marks_before_bases(text: str) -> str:
+    """Return ``text`` with the marks of each right-to-left letter moved before it, reversed.
 
-    Reversing text for visual order puts a mark before its letter; engines that attach a
-    combining mark to the preceding glyph need it after, so the marks move first (UAX #9, L3).
+    Reversing a right-to-left run puts a letter's marks before it in reverse order; engines
+    that attach a combining mark to the preceding glyph need them after it in logical order,
+    so the marks are placed where the reversal turns them around (UAX #9, L3). Only nonspacing
+    marks (bidi class NSM) on letters of class R or AL move: marks on left-to-right letters are
+    not reversed, and format controls such as isolates and joiners must keep their places.
     """
     moved: list[str] = []
     base_index: int | None = None
     for char in text:
-        if table.joining_type(char) is JoiningType.TRANSPARENT and base_index is not None:
+        if base_index is not None and unicodedata.bidirectional(char) == NONSPACING_MARK:
             moved.insert(base_index, char)
-            base_index += 1
-        else:
-            base_index = len(moved)
-            moved.append(char)
+            continue
+        is_right_to_left = unicodedata.bidirectional(char) in RIGHT_TO_LEFT_CLASSES
+        base_index = len(moved) if is_right_to_left else None
+        moved.append(char)
     return "".join(moved)
