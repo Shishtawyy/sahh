@@ -41,12 +41,16 @@ and the repair lays out as the line again.
   `Detection` like other evidence. The fixer reorders only at 0.999 and above, a threshold fixed
   before the held-out benchmark was run.
 - **Positional cues.** Transliterated names read reversed as readily as forward, so letter
-  statistics alone never mark a line as visual: the word-final letters and the article must
-  point to visual order on balance. A line without them, such as a list of names, is never
-  reordered.
+  statistics alone never mark a line as visual. Clean words can end like the reversed article,
+  such as بلا, فعلا and مثلا, so the article cue cannot stand alone either. A word-final letter
+  must start more words of the line than it ends, which clean Arabic words do not do, and the
+  word-final letters and the article together must point to visual order. A line without such a
+  word, such as a list of names, is never reordered.
 - **Round trip.** Base letters carry no evidence of the paragraph direction, so a repair is kept
-  only if UAX #9, without mirroring and with the direction taken from the repaired text, lays it
-  out as the line again.
+  only if UAX #9, with the direction taken from the repaired text, lays it out as the line
+  again. A layout with mirrored brackets (rule L4), as some producers draw, is accepted when no
+  direction gives the line back without mirroring and the brackets of the repair balance;
+  otherwise the two layouts cannot be told apart.
 - **Scope.** Only lines without presentation forms use this model; lines with presentation forms
   keep the joining-form evidence of ADR 0008. The model is a strategy behind the existing
   `OrderDetector` protocol, and its data is the `letter_order` capability of a language pack, so
@@ -61,18 +65,22 @@ and the repair lays out as the line again.
   10,000 clean lines from sources other than the training text is at or below 0.1 percent at the
   shipped threshold. The benchmark in `tests/benchmarks/` runs the shipped fixer and keeps a
   development set, used to choose the parameters above, apart from a held-out set that never
-  chose a parameter. The held-out set was scored three times as failures found elsewhere were
-  fixed, so a confirmation set from another source was added and scored once, with the final
-  model. Tests fail if the false-positive rate of either rises above the limit.
+  chose a parameter. The held-out set was scored five times as failures found elsewhere were
+  fixed, so a confirmation set from another source was added. One decision, accepting mirrored
+  layouts only when brackets balance, was taken on the confirmation results; it can only block
+  repairs. The benchmark page records the history. Tests fail if the false-positive rate of
+  either set rises above the limit.
 
 ## Consequences
 
 - Lines of base letters in visual order are repaired when they are long enough to give strong
   evidence. A line needs at least three distinct Arabic words to reach the threshold, so single
   words and most two- and three-word lines stay as they are: precision is chosen over recall.
-- A visual line of markup, such as HTML around Arabic text, can read as a different logical line
-  under the other paragraph direction; a few such lines are repaired wrongly, and the benchmark
-  counts them.
+- A visual line that is also the layout of a different logical line under the other paragraph
+  direction, mostly markup or placeholders around Arabic text, can be repaired wrongly; the
+  benchmark counts such lines.
+- Lines in which no word starts with a word-final letter are never repaired, about a fifth of
+  visual lines of four words or more.
 - The Arabic pack grows by the model file. Persian and Urdu packs need their own models before
   their plain lines are repaired.
 - Text whose letter statistics differ from the training text, such as transliterated foreign
