@@ -153,27 +153,33 @@ welcome. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the development setup and 
 [`docs/adding-a-language.md`](docs/adding-a-language.md) for language packs, and
 [`SECURITY.md`](SECURITY.md) for reporting vulnerabilities.
 
-## Related projects
+## Built on
 
-Sahh builds on, or sits alongside, the following projects:
+- [python-bidi](https://github.com/MeirKriheli/python-bidi): the Unicode Bidirectional
+  Algorithm (UAX #9), used to reorder text between logical and visual order. Sahh calls its
+  wrapper of the Rust `unicode-bidi` crate rather than reimplementing an algorithm that is long,
+  exactly specified and already maintained there.
 
-- [python-bidi](https://github.com/MeirKriheli/python-bidi): Unicode Bidirectional Algorithm;
-  used for reordering.
-- [arafix](https://github.com/bio-colab/arafix): recovery of Arabic text extracted from PDFs;
-  used for linguistic order detection.
-- [python-arabic-reshaper](https://github.com/mpcabd/python-arabic-reshaper): contextual
-  shaping of Arabic text.
-- [arabic-repair](https://github.com/balswyan/arabic-repair): detection and repair of
-  visually baked Arabic.
-- Wrong-layout converters for Arabic and English:
-  [Arabic Keyboard Layout Fixer](https://windhawk.net/mods/arabic-keyboard-layout-fixer)
-  (Windhawk mod), [Hawwel](https://github.com/ashrafabdulmn3m/Hawwel),
-  [Baddel](https://github.com/Mahmood83367/baddel),
-  [Kright](https://github.com/walteryaron/Kright),
-  [arabic-layout-fixer](https://github.com/Aelassal/arabic_english_layout_fixer).
-- Automatic layout switchers: [PolterType](https://github.com/Just-Code-NET/PolterType).
-- Pre-shaping for game localisation:
-  [Arabic-Reshaper](https://github.com/KKING-ar/Arabic-Reshaper).
+It is the only runtime dependency. Joining types and letter forms for shaping are generated
+from the Unicode Character Database into the Arabic pack
+([ADR 0014](docs/adr/0014-in-house-shaper-from-ucd-data.md)).
+
+## Similar tools
+
+Facts are taken from each project's own repository or page. "Planned" marks a Sahh feature
+that does not exist yet.
+
+| Tool | Platforms | What it does | What Sahh adds |
+|---|---|---|---|
+| [arafix](https://github.com/bio-colab/arafix) | Python library, tested on Linux, Windows and macOS; browser playground | Recovers Arabic text extracted from PDFs: reversed words, presentation forms, numbers | Language packs as data files; clipboard repair from the tray, with undo (planned) |
+| [python-arabic-reshaper](https://github.com/mpcabd/python-arabic-reshaper) | Python 3 library | Replaces Arabic letters with their contextual forms for software without Arabic support | Repair of text that was already shaped and reordered; pre-shaping from the tray (planned) |
+| [Arabic / Persian Text Shaper](https://github.com/KKING-ar/Arabic-Reshaper) | Offline HTML and JavaScript app | Shapes and reverses Arabic and Persian text for game engines, with harakat and line wrapping to a box width | Repair of broken PDF text; system-wide pre-shaping from the clipboard (planned) |
+| [Arabic Keyboard Layout Fixer](https://github.com/ramensoftware/windhawk-mods/blob/main/mods/arabic-keyboard-layout-fixer.wh.cpp) | Windows, as a Windhawk mod | Converts text mistyped between Arabic and English layouts with a hotkey, in any application | Repair of broken PDF text; layout fix for any pair of installed layouts (planned) |
+| [Hawwel](https://github.com/ashrafabdulmn3m/Hawwel) | macOS, Windows, Linux | Converts selected text typed with the wrong layout between English and Arabic, by shortcut | Repair of broken PDF text; pre-shaping (planned) |
+| [Baddel](https://github.com/Mahmood83367/baddel) | macOS 13 or later, Windows 10 and 11, Linux (X11 prototype) | Fixes Arabic and English text typed with the wrong layout, in place, by shortcut, with undo | Repair of broken PDF text; pre-shaping (planned) |
+| [arabic-layout-fixer](https://github.com/Aelassal/arabic_english_layout_fixer) | Windows, macOS, Linux | Replaces selected text typed in the wrong Arabic or English layout, by hotkey, with undo | Repair of broken PDF text; pre-shaping (planned) |
+| [Kright](https://github.com/walteryaron/Kright) | macOS 13 or later, Windows | Fixes text typed in the wrong layout for installed non-Latin and Latin layout pairs, by global hotkey | Repair of broken PDF text; pre-shaping (planned) |
+| [PolterType](https://github.com/Just-Code-NET/PolterType) | Windows, macOS, Linux (Wayland and X11) | Notices typing in the wrong layout, switches the layout and retypes the last word; Arabic is among its languages | Repair of text that is already written, such as copied PDF text |
 
 ## License
 
