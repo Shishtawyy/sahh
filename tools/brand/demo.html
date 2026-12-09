@@ -32,26 +32,29 @@
     color: var(--navy);
   }
   .panel {
-    display: grid;
-    grid-template-columns: 190px 1fr;
-    column-gap: 24px;
-    align-items: start;
     border-radius: 12px;
-    padding: 20px 26px;
+    padding: 18px 26px 16px;
   }
   .before { background: var(--mist); }
   .after { background: var(--white); }
-  .caption { padding-top: 10px; font-size: 16px; font-weight: 600; line-height: 1.35; }
+  .caption {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 6px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
   .caption small {
-    display: block;
-    margin-top: 6px;
     font-size: 14px;
     font-weight: 400;
     color: var(--slate);
   }
   .line {
-    font-size: 25px;
-    line-height: 1.75;
+    font-size: 23px;
+    line-height: 1.7;
+    white-space: nowrap;
     text-align: right;
     unicode-bidi: plaintext;
   }
@@ -67,6 +70,7 @@
   .seam svg { height: 34px; width: auto; }
   .seam .rule { flex: 1; height: 2px; background: var(--mint); border-radius: 1px; }
   footer { margin-top: 14px; padding: 0 6px; font-size: 14px; color: var(--haze); }
+  footer .origin { display: block; margin-bottom: 4px; color: var(--mist); }
 </style>
 </head>
 <body>
@@ -84,7 +88,7 @@ $broken
 $repaired
     </div>
   </section>
-  <footer>Unedited output of sahh repair on $source</footer>
+  <footer><span class="origin">An official notice, a contract clause and an invoice line. $caption.</span>Unedited output of sahh repair on $source</footer>
 </figure>
 </body>
 </html>
