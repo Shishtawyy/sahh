@@ -47,8 +47,11 @@ name a language pack, so that language data stays in packs.
 | `policy` | `apply_if_confident`, the gate in front of every fix, and `ConfidencePolicy`, which maps a clipboard mode and a confidence to ignore, ask or fix |
 | `history` | `FixHistory`: the last fixes in memory only (ADR 0006) |
 | `undo` | `UndoService`: restores or copies the original or fixed text of a recorded fix |
-| `hotkey` | `Hotkey` and `Modifier`: platform-neutral global hotkeys parsed from text such as `Ctrl+Alt+F` |
-| `ports` | `ClipboardBackend`, `HotkeyBackend` and `InputInjector`, implemented by adapters |
+| `hotkey` | `Hotkey` and `Modifier`: platform-neutral global hotkeys parsed from text such as `Ctrl+Alt+F` or `Ctrl+Backquote`, with layout-aware display formatting |
+| `settings` | `AppSettings`: user preferences such as the wrong-layout global hotkey (ADR 0017) |
+| `hotkey_manager` | `LayoutHotkeyController`: loads, registers and live-rebinds the global wrong-layout hotkey without restarting |
+| `layout_fix` | `LayoutFixService`: Qt-free wrong-layout conversion flow (copy, undo, source detection with active-layout tie-breaker, target selection, conversion and paste) |
+| `ports` | `ClipboardBackend`, `HotkeyBackend`, `InputInjector`, `LayoutProvider`, `FocusTracker`, `TargetLayoutPicker`, `Notifier` and `SettingsStore`, implemented by adapters and UI views |
 
 Registries never fail on a broken plugin or pack. They log a warning and record a `Rejection`,
 so one bad installation cannot disable the others.
@@ -105,10 +108,13 @@ are imported only on that platform (ADR 0010).
 
 | Module | Responsibility |
 |---|---|
+| `settings` | `TomlSettingsStore`: atomic TOML persistence of `AppSettings` with default fallback on missing or invalid files |
 | `windows.clipboard` | `WindowsClipboard`: Unicode text with retries while another process holds the clipboard, and a private format that marks Sahh's own writes |
-| `windows.hotkey` | `WindowsHotkeyBackend`: registers global hotkeys and dispatches their messages |
+| `windows.hotkey` | `WindowsHotkeyBackend`: registers global hotkeys (including `Backquote` as `VK_OEM_3`) and dispatches their messages |
 | `windows.input` | `WindowsInputInjector`: sends Ctrl+C and Ctrl+V after releasing held modifiers |
-| `windows.native` | ctypes bindings of user32 and kernel32, imported only on Windows |
+| `windows.layout` | `WindowsLayoutProvider`: resolves installed and foreground `HKL` handles from `GetKeyboardLayoutList` and `GetKeyboardLayout` to 8-hex-digit KLIDs |
+| `windows.focus` | `WindowsFocusTracker`: captures and restores the foreground window handle around transient popups |
+| `windows.native` | ctypes and `winreg` bindings of user32, kernel32 and keyboard-layout registry entries, plus `WM_HOTKEY` `MSG` decoding, imported only on Windows |
 
 `Win32InputApi.send_key_events` compares the event count returned by `SendInput` against the
 requested count and raises `InputInjectionError` whenever fewer events are inserted, such as under
@@ -125,16 +131,23 @@ Model-View-Presenter (ADR 0002, ADR 0016):
 
 | Module | Responsibility |
 |---|---|
-| `presenters.tray` | Qt-free `TrayPresenter`, `TrayViewModel` and `ThemeSource` / `TrayView` protocols; maps light and dark themes to black and white tray icons |
-| `qt` | `QtThemeSource` over `QStyleHints.colorScheme` and `QtTrayView` over `QSystemTrayIcon` and `QMenu` |
+| `presenters.tray` | Qt-free `TrayPresenter`, `TrayViewModel` and `ThemeSource` / `TrayView` protocols; maps light and dark themes to black and white tray icons and formats the active hotkey |
+| `presenters.hotkey_recorder` | Qt-free `HotkeyRecorderPresenter` and view model validating captured key combinations |
+| `presenters.target_picker` | Qt-free `TargetPickerPresenter` and view model for multi-layout target selection |
+| `qt` | `QtThemeSource` over `QStyleHints.colorScheme`, `QtNativeHotkeyFilter` forwarding native `MSG` addresses to the adapter callback, and `QtTrayView` over `QSystemTrayIcon` and `QMenu` |
+| `hotkey_dialog` | Reusable `QtHotkeyRecorderWidget` (reading physical virtual keys across layouts) and `QtHotkeyDialog` |
+| `target_popup` | `QtTargetPopup` and `QtTargetLayoutPicker` popup list near the cursor for 3+ usable layouts |
 | `icons` | Resolves `sahh.ico`, `tray-black.ico` and `tray-white.ico` from wheel assets or the repository checkout |
 | `single_instance` | `SingleInstanceGuard` over `QLockFile` (`staleLockTime` 0, per-user path) so duplicate launches exit quietly without network sockets |
 | `logging_setup` | Rotating file logger and `sys.excepthook` capture configured by `main()` |
-| `app` | `sahh-tray` entry point: configures logging, acquires the instance lock, checks tray availability and pack discovery, and runs the Qt event loop |
+| `app` | `sahh-tray` entry point: configures logging, acquires the instance lock, checks tray availability, wires desktop services through `sahh.bootstrap` and runs the Qt event loop |
 
 `sahh-tray` writes rotating logs and unhandled exceptions to `sahh-tray.log` under the per-user
 application data directory (`QStandardPaths.AppLocalDataLocation`, e.g.
-`%LOCALAPPDATA%\Sahh\sahh-tray.log` on Windows and `~/.local/share/Sahh/sahh-tray.log` on Linux).
+`%LOCALAPPDATA%\Sahh\sahh-tray.log` on Windows and `~/.local/share/Sahh/sahh-tray.log` on Linux),
+and stores user preferences in `settings.toml` under the per-user configuration directory
+(`QStandardPaths.AppConfigLocation`, e.g. `%APPDATA%\Sahh\settings.toml` on Windows and
+`~/.config/Sahh/settings.toml` on Linux, ADR 0017).
 
 ## Adding a language pack
 

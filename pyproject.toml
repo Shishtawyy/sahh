@@ -251,13 +251,21 @@ modules = ["sahh.fixers.baked_repair", "sahh.fixers.layout_swap", "sahh.fixers.p
 name = "Interfaces reach plugins and adapters only through the composition root"
 type = "forbidden"
 source_modules = ["sahh.cli"]
-forbidden_modules = ["sahh.fixers", "sahh.packs", "sahh.adapters", "sahh.ui"]
+forbidden_modules = ["sahh.fixers", "sahh.packs", "sahh.adapters", "sahh.ui", "ctypes"]
+ignore_imports = [
+    "sahh.bootstrap -> sahh.adapters.**",
+    "sahh.bootstrap -> sahh.fixers.**",
+]
 
 [[tool.importlinter.contracts]]
 name = "Desktop UI reaches plugins and adapters only through the composition root"
 type = "forbidden"
 source_modules = ["sahh.ui"]
-forbidden_modules = ["sahh.fixers", "sahh.packs", "sahh.adapters", "sahh.cli"]
+forbidden_modules = ["sahh.fixers", "sahh.packs", "sahh.adapters", "sahh.cli", "ctypes"]
+ignore_imports = [
+    "sahh.bootstrap -> sahh.adapters.**",
+    "sahh.bootstrap -> sahh.fixers.**",
+]
 
 [[tool.importlinter.contracts]]
 name = "Presenters depend on no Qt or view modules"
@@ -267,6 +275,8 @@ forbidden_modules = [
     "PySide6",
     "shiboken6",
     "sahh.ui.qt",
+    "sahh.ui.hotkey_dialog",
+    "sahh.ui.target_popup",
     "sahh.ui.app",
     "sahh.ui.single_instance",
     "sahh.ui.logging_setup",
