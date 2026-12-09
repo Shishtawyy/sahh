@@ -263,7 +263,14 @@ forbidden_modules = ["sahh.fixers", "sahh.packs", "sahh.adapters", "sahh.cli"]
 name = "Presenters depend on no Qt or view modules"
 type = "forbidden"
 source_modules = ["sahh.ui.presenters"]
-forbidden_modules = ["PySide6", "shiboken6", "sahh.ui.qt", "sahh.ui.app", "sahh.ui.single_instance"]
+forbidden_modules = [
+    "PySide6",
+    "shiboken6",
+    "sahh.ui.qt",
+    "sahh.ui.app",
+    "sahh.ui.single_instance",
+    "sahh.ui.logging_setup",
+]
 
 [[tool.importlinter.contracts]]
 name = "The package imports no development-only library"

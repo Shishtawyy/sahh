@@ -1,11 +1,14 @@
 """Tray view model and presenter, independent of Qt."""
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol
 
 from sahh.version import format_version_label
+
+logger = logging.getLogger(__name__)
 
 PRODUCT_NAME = "Sahh"
 PLACEHOLDER_TEXT = "Clipboard repair (coming soon)"
@@ -104,6 +107,7 @@ class TrayPresenter:
 
     def request_quit(self) -> None:
         """Handle the Quit menu action."""
+        logger.info("sahh-tray quit requested by user")
         self._on_quit()
 
     def _render_for_theme(self, theme: SystemTheme) -> None:

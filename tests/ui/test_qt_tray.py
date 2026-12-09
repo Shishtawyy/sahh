@@ -1,3 +1,4 @@
+import logging
 import sys
 from importlib import metadata
 from pathlib import Path
@@ -6,8 +7,10 @@ import pytest
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication
 
+from sahh.bootstrap import Services
+from sahh.errors import PackValidationError
 from sahh.ui import app as tray_app
-from sahh.ui.app import EXIT_OK, main, obtain_application, run_tray
+from sahh.ui.app import EXIT_ERROR, EXIT_OK, TrayOptions, main, obtain_application, run_tray
 from sahh.ui.presenters.tray import SystemTheme, TrayPresenter
 from sahh.ui.qt import QtThemeSource, QtTrayView, color_scheme_to_theme
 from sahh.ui.single_instance import SingleInstanceGuard
@@ -100,7 +103,7 @@ def test_qt_tray_view_renders_menu_switches_icons_and_triggers_quit(
 
 
 def test_run_tray_rejects_second_instance_quietly_and_releases_lock(
-    qapp: QApplication, tmp_path: Path
+    qapp: QApplication, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     _ = qapp
     lock_path = tmp_path / "sahh-tray.lock"
@@ -113,36 +116,124 @@ def test_run_tray_rejects_second_instance_quietly_and_releases_lock(
         return EXIT_OK
 
     def first_loop(_application: QApplication) -> int:
-        nested_statuses.append(run_tray(["sahh-tray"], lock_path=lock_path, run_loop=second_loop))
+        nested_statuses.append(
+            run_tray(
+                ["sahh-tray"],
+                TrayOptions(
+                    lock_path=lock_path,
+                    run_loop=second_loop,
+                    is_tray_available=lambda: True,
+                ),
+            )
+        )
         return EXIT_OK
 
-    status = run_tray(
-        ["sahh-tray"],
-        lock_path=lock_path,
-        theme_source=FakeThemeSource(SystemTheme.DARK),
-        run_loop=first_loop,
-    )
+    with caplog.at_level(logging.INFO, logger="sahh.ui.app"):
+        status = run_tray(
+            ["sahh-tray"],
+            TrayOptions(
+                lock_path=lock_path,
+                theme_source=FakeThemeSource(SystemTheme.DARK),
+                run_loop=first_loop,
+                is_tray_available=lambda: True,
+            ),
+        )
     assert status == EXIT_OK
     assert nested_statuses == [EXIT_OK]
     assert not second_loop_ran
+    assert any("started" in record.message for record in caplog.records)
+    assert any("another sahh-tray instance" in record.message for record in caplog.records)
 
     with SingleInstanceGuard(lock_path) as after_exit:
         assert after_exit.acquired
 
 
-def test_main_exits_with_run_tray_status(monkeypatch: pytest.MonkeyPatch) -> None:
-    received: list[list[str]] = []
+def test_run_tray_returns_error_when_system_tray_is_unavailable(
+    qapp: QApplication, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _ = qapp
+    lock_path = tmp_path / "sahh-tray.lock"
+    loop_ran = False
+
+    def should_not_run(_application: QApplication) -> int:
+        nonlocal loop_ran
+        loop_ran = True
+        return EXIT_OK
+
+    with caplog.at_level(logging.ERROR, logger="sahh.ui.app"):
+        status = run_tray(
+            ["sahh-tray"],
+            TrayOptions(
+                lock_path=lock_path,
+                run_loop=should_not_run,
+                is_tray_available=lambda: False,
+            ),
+        )
+    assert status == EXIT_ERROR
+    assert not loop_ran
+    assert any("system tray" in record.message.lower() for record in caplog.records)
+    with SingleInstanceGuard(lock_path) as after_exit:
+        assert after_exit.acquired
+
+
+def test_run_tray_logs_pack_error_at_startup_and_returns_error(
+    qapp: QApplication, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _ = qapp
+    lock_path = tmp_path / "sahh-tray.lock"
+    loop_ran = False
+
+    def failing_services() -> Services:
+        source = "pack.toml"
+        detail = "invalid schema"
+        raise PackValidationError(source, detail)
+
+    def should_not_run(_application: QApplication) -> int:
+        nonlocal loop_ran
+        loop_ran = True
+        return EXIT_OK
+
+    with caplog.at_level(logging.ERROR, logger="sahh.ui.app"):
+        status = run_tray(
+            ["sahh-tray"],
+            TrayOptions(
+                lock_path=lock_path,
+                services_factory=failing_services,
+                run_loop=should_not_run,
+                is_tray_available=lambda: True,
+            ),
+        )
+    assert status == EXIT_ERROR
+    assert not loop_ran
+    assert "pack.toml: invalid schema" in caplog.text
+    with SingleInstanceGuard(lock_path) as after_exit:
+        assert after_exit.acquired
+
+
+def test_main_configures_logging_and_exits_with_run_tray_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[str] = []
+
+    class FakeLoggingHandle:
+        def close(self) -> None:
+            events.append("close")
+
+    def fake_configure_logging() -> FakeLoggingHandle:
+        events.append("configure")
+        return FakeLoggingHandle()
 
     def fake_run_tray(argv: list[str]) -> int:
-        received.append(list(argv))
+        events.append(f"run:{argv[0]}")
         return EXIT_OK
 
     monkeypatch.setattr(sys, "argv", ["sahh-tray"])
+    monkeypatch.setattr(tray_app, "configure_tray_logging", fake_configure_logging)
     monkeypatch.setattr(tray_app, "run_tray", fake_run_tray)
     with pytest.raises(SystemExit) as raised:
         main()
     assert raised.value.code == EXIT_OK
-    assert received == [["sahh-tray"]]
+    assert events == ["configure", "run:sahh-tray", "close"]
 
 
 def test_run_tray_executes_real_event_loop_and_default_theme_source(
@@ -150,7 +241,8 @@ def test_run_tray_executes_real_event_loop_and_default_theme_source(
 ) -> None:
     lock_path = tmp_path / "sahh-tray.lock"
     QTimer.singleShot(0, qapp.quit)
-    assert run_tray(["sahh-tray"], lock_path=lock_path) == EXIT_OK
+    options = TrayOptions(lock_path=lock_path, is_tray_available=lambda: True)
+    assert run_tray(["sahh-tray"], options) == EXIT_OK
 
 
 def test_obtain_application_reuses_or_creates_instance(qapp: QApplication) -> None:

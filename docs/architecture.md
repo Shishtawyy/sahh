@@ -129,7 +129,12 @@ Model-View-Presenter (ADR 0002, ADR 0016):
 | `qt` | `QtThemeSource` over `QStyleHints.colorScheme` and `QtTrayView` over `QSystemTrayIcon` and `QMenu` |
 | `icons` | Resolves `sahh.ico`, `tray-black.ico` and `tray-white.ico` from wheel assets or the repository checkout |
 | `single_instance` | `SingleInstanceGuard` over `QLockFile` (`staleLockTime` 0, per-user path) so duplicate launches exit quietly without network sockets |
-| `app` | `sahh-tray` entry point: acquires the instance lock, builds services through `sahh.bootstrap` and runs the Qt event loop |
+| `logging_setup` | Rotating file logger and `sys.excepthook` capture configured by `main()` |
+| `app` | `sahh-tray` entry point: configures logging, acquires the instance lock, checks tray availability and pack discovery, and runs the Qt event loop |
+
+`sahh-tray` writes rotating logs and unhandled exceptions to `sahh-tray.log` under the per-user
+application data directory (`QStandardPaths.AppLocalDataLocation`, e.g.
+`%LOCALAPPDATA%\Sahh\sahh-tray.log` on Windows and `~/.local/share/Sahh/sahh-tray.log` on Linux).
 
 ## Adding a language pack
 
