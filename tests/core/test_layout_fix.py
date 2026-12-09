@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import pytest
@@ -9,13 +9,16 @@ from hypothesis import strategies as st
 from sahh.core.history import FixHistory
 from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.core.layout_fix import (
+    DEFAULT_CLIPBOARD_ACCESS_TIMEOUT_SECONDS,
+    DEFAULT_CLIPBOARD_POLL_SECONDS,
+    DEFAULT_COPY_TIMEOUT_SECONDS,
     LayoutFixDependencies,
     LayoutFixService,
     LayoutFixTiming,
     detect_source_layout,
 )
 from sahh.core.undo import UndoService
-from sahh.errors import InputInjectionError
+from sahh.errors import ClipboardHeldError, InputInjectionError
 from sahh.fixers.layout_swap import LayoutConversion
 from tests.core.fakes import FakeClipboard
 
@@ -65,11 +68,91 @@ def _convert(source: KeyboardLayout, target: KeyboardLayout, text: str) -> str:
 
 
 @dataclass
-class FakeEditorInputInjector:
-    """Simulates a focused editor with a current selection against ``FakeClipboard``."""
+class FakeClock:
+    """Deterministic virtual clock driven by ``sleep`` with scheduled tasks."""
 
-    clipboard: FakeClipboard
+    current: float = 0.0
+    _scheduled: list[tuple[float, Callable[[], None]]] = field(default_factory=list)
+
+    def now(self) -> float:
+        return self.current
+
+    def schedule_after(self, delay: float, action: Callable[[], None]) -> None:
+        self._scheduled.append((self.current + delay, action))
+
+    def sleep(self, seconds: float) -> None:
+        self.current += seconds
+        pending: list[tuple[float, Callable[[], None]]] = []
+        ready: list[Callable[[], None]] = []
+        for due, action in self._scheduled:
+            if due <= self.current + 1e-9:
+                ready.append(action)
+            else:
+                pending.append((due, action))
+        self._scheduled = pending
+        for action in ready:
+            action()
+
+
+class SimulatedClipboard(FakeClipboard):
+    """``FakeClipboard`` that can simulate transient or stuck held-clipboard locks."""
+
+    def __init__(
+        self,
+        *,
+        owner_pid: int | None = 4880,
+        owner_window: int | None = 0x3010,
+    ) -> None:
+        super().__init__()
+        self.owner_pid = owner_pid
+        self.owner_window = owner_window
+        self.held_sequence_polls = 0
+        self.held_reads = 0
+        self.held_writes = 0
+        self.read_calls = 0
+
+    def sequence_number(self) -> int:
+        if self.held_sequence_polls > 0:
+            self.held_sequence_polls -= 1
+            raise ClipboardHeldError(owner_pid=self.owner_pid, owner_window=self.owner_window)
+        return super().sequence_number()
+
+    def read_text(self) -> str | None:
+        self.read_calls += 1
+        if self.held_reads > 0:
+            self.held_reads -= 1
+            raise ClipboardHeldError(owner_pid=self.owner_pid, owner_window=self.owner_window)
+        return super().read_text()
+
+    def peek_text(self) -> str | None:
+        return super().read_text()
+
+    def write_text(self, text: str) -> None:
+        if self.held_writes > 0:
+            self.held_writes -= 1
+            raise ClipboardHeldError(owner_pid=self.owner_pid, owner_window=self.owner_window)
+        super().write_text(text)
+
+    def clear(self) -> None:
+        if self.held_writes > 0:
+            self.held_writes -= 1
+            raise ClipboardHeldError(owner_pid=self.owner_pid, owner_window=self.owner_window)
+        super().clear()
+
+
+@dataclass
+class FakeEditorInputInjector:
+    """Simulates a focused editor with a current selection against ``SimulatedClipboard``."""
+
+    clipboard: SimulatedClipboard
+    clock: FakeClock
     selection: str = ""
+    copy_delay: float = 0.0
+    copy_never_arrives: bool = False
+    copy_clears_clipboard: bool = False
+    hold_sequence_polls_after_copy: int = 0
+    hold_reads_after_copy: int = 0
+    hold_writes_after_paste: int = 0
     fail_copy: bool = False
     fail_paste: bool = False
     events: list[str] = field(default_factory=list)
@@ -78,16 +161,31 @@ class FakeEditorInputInjector:
         self.events.append("copy")
         if self.fail_copy:
             raise InputInjectionError(requested=4, inserted=0)
-        if self.selection:
-            self.clipboard.copy_from_another_application(self.selection)
+        if self.copy_clears_clipboard:
+            self.clipboard.clear()
+            return
+        if self.copy_never_arrives or not self.selection:
+            return
+        self.clipboard.held_sequence_polls += self.hold_sequence_polls_after_copy
+        copied_text = self.selection
+
+        def perform_copy() -> None:
+            self.clipboard.copy_from_another_application(copied_text)
+            self.clipboard.held_reads += self.hold_reads_after_copy
+
+        if self.copy_delay > 0:
+            self.clock.schedule_after(self.copy_delay, perform_copy)
+        else:
+            perform_copy()
 
     def paste(self) -> None:
         self.events.append("paste")
         if self.fail_paste:
             raise InputInjectionError(requested=4, inserted=0)
-        pasted = self.clipboard.read_text()
+        pasted = self.clipboard.peek_text()
         if pasted is not None:
             self.selection = pasted
+        self.clipboard.held_writes += self.hold_writes_after_paste
 
 
 @dataclass
@@ -150,19 +248,23 @@ def _build_harness(
     choices: list[str | None] | None = None,
 ) -> tuple[
     LayoutFixService,
-    FakeClipboard,
+    SimulatedClipboard,
     FakeEditorInputInjector,
     FakeFocusTracker,
     FakeTargetPicker,
     FakeNotifier,
     FixHistory,
 ]:
-    clipboard = FakeClipboard()
+    clock = FakeClock()
+    clipboard = SimulatedClipboard()
     if previous_clipboard is not None:
         clipboard.copy_from_another_application(previous_clipboard)
     shared_timeline: list[str] = []
     injector = FakeEditorInputInjector(
-        clipboard=clipboard, selection=selection, events=shared_timeline
+        clipboard=clipboard,
+        clock=clock,
+        selection=selection,
+        events=shared_timeline,
     )
     focus = FakeFocusTracker(events=shared_timeline)
     picker = FakeTargetPicker(choices=list(choices or []), events=shared_timeline)
@@ -181,12 +283,14 @@ def _build_harness(
         undo_service=undo,
         converter=_convert,
         timing=LayoutFixTiming(
-            copy_poll_attempts=2,
-            copy_poll_seconds=0.0,
+            copy_timeout_seconds=DEFAULT_COPY_TIMEOUT_SECONDS,
+            clipboard_access_timeout_seconds=DEFAULT_CLIPBOARD_ACCESS_TIMEOUT_SECONDS,
+            clipboard_poll_seconds=DEFAULT_CLIPBOARD_POLL_SECONDS,
             paste_settle_seconds=0.0,
             focus_settle_seconds=0.0,
         ),
-        sleep=lambda _seconds: None,
+        sleep=clock.sleep,
+        clock=clock.now,
     )
     return LayoutFixService(deps), clipboard, injector, focus, picker, notifier, history
 
@@ -325,6 +429,113 @@ def test_input_injection_failure_notifies_user_instead_of_crashing() -> None:
     assert not service.trigger()
     assert len(notifier.messages) == 1
     assert "elevated window" in notifier.messages[0][1]
+
+
+def test_waits_for_delayed_sequence_change_before_reading_clipboard() -> None:
+    service, clipboard, injector, _focus, _picker, notifier, _history = _build_harness(
+        selection="qwas",
+        previous_clipboard="qwas",
+    )
+    injector.copy_delay = 0.35
+
+    assert service.trigger()
+    assert injector.selection == "\u0636\u0635\u0634\u0633"
+    assert injector.clock.now() == pytest.approx(0.35)
+    # Only two reads occur: initial previous-clipboard snapshot and one read after sequence change.
+    assert clipboard.read_calls == 2
+    assert clipboard.read_text() == "qwas"
+    assert clipboard.holds_own_text()
+    assert notifier.messages == []
+
+
+def test_retries_held_clipboard_while_waiting_reading_and_restoring() -> None:
+    service, clipboard, injector, _focus, _picker, notifier, _history = _build_harness(
+        selection="qwas",
+        previous_clipboard="keep me",
+    )
+    injector.copy_delay = 0.05
+    injector.hold_sequence_polls_after_copy = 2
+    injector.hold_reads_after_copy = 4
+    injector.hold_writes_after_paste = 3
+
+    assert service.trigger()
+    assert injector.selection == "\u0636\u0635\u0634\u0633"
+    assert clipboard.read_text() == "keep me"
+    assert clipboard.holds_own_text()
+    assert notifier.messages == []
+
+
+def test_sequence_number_never_changing_within_timeout_logs_info_without_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service, clipboard, injector, _focus, _picker, notifier, history = _build_harness(
+        selection="qwas",
+        previous_clipboard="untouched",
+    )
+    injector.copy_never_arrives = True
+
+    with caplog.at_level(logging.INFO, logger="sahh.core.layout_fix"):
+        assert not service.trigger()
+
+    assert injector.clock.now() == pytest.approx(DEFAULT_COPY_TIMEOUT_SECONDS)
+    assert injector.selection == "qwas"
+    assert clipboard.read_text() == "untouched"
+    assert notifier.messages == []
+    assert len(history) == 0
+    assert any(
+        record.levelno == logging.INFO and "no text selected" in record.message
+        for record in caplog.records
+    )
+
+
+@pytest.mark.parametrize(
+    ("hold_reads", "hold_writes"),
+    [
+        (500, 0),
+        (0, 500),
+    ],
+)
+def test_clipboard_held_past_timeout_logs_owning_process_at_warning(
+    hold_reads: int,
+    hold_writes: int,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service, clipboard, injector, _focus, _picker, notifier, _history = _build_harness(
+        selection="qwas",
+    )
+    clipboard.owner_pid = 9120
+    clipboard.owner_window = 0x4020
+    injector.hold_reads_after_copy = hold_reads
+    injector.hold_writes_after_paste = hold_writes
+
+    with caplog.at_level(logging.WARNING, logger="sahh.core.layout_fix"):
+        assert not service.trigger()
+
+    assert len(notifier.messages) == 1
+    assert any(
+        record.levelno == logging.WARNING
+        and "9120" in record.message
+        and "0x4020" in record.message
+        for record in caplog.records
+    )
+
+
+def test_non_text_copy_that_advances_sequence_restores_previous_clipboard() -> None:
+    service, clipboard, injector, _focus, _picker, notifier, _history = _build_harness(
+        selection="",
+        previous_clipboard="keep me",
+    )
+    injector.copy_clears_clipboard = True
+
+    assert not service.trigger()
+    assert clipboard.read_text() == "keep me"
+    assert clipboard.holds_own_text()
+    assert notifier.messages == []
+
+
+def test_clipboard_held_error_formats_partial_owner_fields() -> None:
+    assert "PID 500" in str(ClipboardHeldError(owner_pid=500))
+    assert "0x1234" in str(ClipboardHeldError(owner_window=0x1234))
 
 
 @given(

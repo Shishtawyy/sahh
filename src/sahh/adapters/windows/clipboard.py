@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Protocol
 
-from sahh.errors import ClipboardUnavailableError, InvalidRetryPolicyError
+from sahh.errors import ClipboardHeldError, ClipboardUnavailableError, InvalidRetryPolicyError
 
 CF_UNICODETEXT = 13
 GMEM_MOVEABLE = 0x0002
@@ -94,6 +94,18 @@ class ClipboardApi(Protocol):
 
     def write_memory(self, pointer: int, data: bytes) -> None:
         """Copy ``data`` to ``pointer``."""
+        ...
+
+    def get_clipboard_sequence_number(self) -> int:
+        """GetClipboardSequenceNumber without opening the clipboard."""
+        ...
+
+    def get_open_clipboard_window(self) -> int:
+        """GetOpenClipboardWindow; return 0 when no window holds the clipboard."""
+        ...
+
+    def get_window_process_id(self, window: int) -> int:
+        """GetWindowThreadProcessId process identifier for ``window``, or 0."""
         ...
 
 
@@ -198,6 +210,10 @@ class WindowsClipboard:
         """Return whether the clipboard content carries the Sahh tag."""
         return self._api.is_clipboard_format_available(self._own_format)
 
+    def sequence_number(self) -> int:
+        """Return ``GetClipboardSequenceNumber`` without opening the clipboard."""
+        return self._api.get_clipboard_sequence_number()
+
     def close(self) -> None:
         """Destroy the window that owns Sahh's clipboard writes."""
         self._api.destroy_window(self._owner)
@@ -216,8 +232,13 @@ class WindowsClipboard:
                 return
             if attempt < self._retry.attempts:
                 self._sleep(self._retry.delay)
-        message = "the clipboard is held by another application"
-        raise ClipboardUnavailableError(message)
+        owner_window = self._api.get_open_clipboard_window() or None
+        owner_pid = (
+            (self._api.get_window_process_id(owner_window) or None)
+            if owner_window is not None
+            else None
+        )
+        raise ClipboardHeldError(owner_pid=owner_pid, owner_window=owner_window)
 
     def _read_global(self, handle: int) -> bytes:
         pointer = self._api.global_lock(handle)

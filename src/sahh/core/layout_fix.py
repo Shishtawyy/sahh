@@ -4,6 +4,7 @@ import logging
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import TypeVar
 
 from sahh.core.history import FixHistory, FixRecord
 from sahh.core.layout import KeyboardLayout
@@ -16,27 +17,30 @@ from sahh.core.ports import (
     TargetLayoutPicker,
 )
 from sahh.core.undo import UndoService
-from sahh.errors import PlatformError
+from sahh.errors import ClipboardHeldError, PlatformError
 
 logger = logging.getLogger(__name__)
 
 LAYOUT_SWAP_FIXER_ID = "layout_swap"
 MIN_USABLE_LAYOUTS = 2
 NOTIFICATION_TITLE = "Sahh"
-DEFAULT_COPY_POLL_ATTEMPTS = 10
-DEFAULT_COPY_POLL_SECONDS = 0.015
-DEFAULT_PASTE_SETTLE_SECONDS = 0.05
+DEFAULT_COPY_TIMEOUT_SECONDS = 1.0
+DEFAULT_CLIPBOARD_ACCESS_TIMEOUT_SECONDS = 1.0
+DEFAULT_CLIPBOARD_POLL_SECONDS = 0.01
+DEFAULT_PASTE_SETTLE_SECONDS = 0.15
 DEFAULT_FOCUS_SETTLE_SECONDS = 0.03
 
 LayoutTextConverter = Callable[[KeyboardLayout, KeyboardLayout, str], str]
+_T = TypeVar("_T")
 
 
 @dataclass(frozen=True, slots=True)
 class LayoutFixTiming:
-    """Wait intervals around asynchronous clipboard copy, focus restoration and paste."""
+    """Bounded timeouts and intervals around clipboard copy, focus restoration and paste."""
 
-    copy_poll_attempts: int = DEFAULT_COPY_POLL_ATTEMPTS
-    copy_poll_seconds: float = DEFAULT_COPY_POLL_SECONDS
+    copy_timeout_seconds: float = DEFAULT_COPY_TIMEOUT_SECONDS
+    clipboard_access_timeout_seconds: float = DEFAULT_CLIPBOARD_ACCESS_TIMEOUT_SECONDS
+    clipboard_poll_seconds: float = DEFAULT_CLIPBOARD_POLL_SECONDS
     paste_settle_seconds: float = DEFAULT_PASTE_SETTLE_SECONDS
     focus_settle_seconds: float = DEFAULT_FOCUS_SETTLE_SECONDS
 
@@ -57,6 +61,7 @@ class LayoutFixDependencies:
     converter: LayoutTextConverter
     timing: LayoutFixTiming = LayoutFixTiming()
     sleep: Callable[[float], None] = time.sleep
+    clock: Callable[[], float] = time.monotonic
 
 
 def resolve_usable_layouts(
@@ -130,6 +135,18 @@ class LayoutFixService:
 
         try:
             return self._convert_selection(usable)
+        except ClipboardHeldError as error:
+            window_hex = (
+                f"0x{error.owner_window:x}" if error.owner_window is not None else "unknown"
+            )
+            logger.warning(
+                "clipboard stayed held past timeout (owner_pid=%s, owner_window=%s): %s",
+                error.owner_pid if error.owner_pid is not None else "unknown",
+                window_hex,
+                error,
+            )
+            self._deps.notifier.notify(NOTIFICATION_TITLE, str(error))
+            return False
         except PlatformError as error:
             logger.warning("wrong-layout fix could not access clipboard or input: %s", error)
             self._deps.notifier.notify(NOTIFICATION_TITLE, str(error))
@@ -138,11 +155,16 @@ class LayoutFixService:
     def _convert_selection(self, usable: Sequence[KeyboardLayout]) -> bool:
         origin_window = self._deps.focus_tracker.capture_focus()
         active_id = self._deps.layout_provider.active_layout_id()
-        previous_clipboard = self._deps.clipboard.read_text()
+        access_timeout = self._deps.timing.clipboard_access_timeout_seconds
+        previous_clipboard = self._with_clipboard_retry(
+            self._deps.clipboard.read_text,
+            access_timeout,
+        )
 
-        selected = self._copy_selection()
+        selected, clipboard_modified = self._copy_selection()
         if not selected:
-            self._restore_clipboard(previous_clipboard)
+            if clipboard_modified:
+                self._restore_clipboard(previous_clipboard)
             logger.info("no text selected for wrong-layout conversion")
             return False
 
@@ -188,17 +210,63 @@ class LayoutFixService:
         )
         return True
 
-    def _copy_selection(self) -> str | None:
-        self._deps.clipboard.clear()
+    def _copy_selection(self) -> tuple[str | None, bool]:
+        access_timeout = self._deps.timing.clipboard_access_timeout_seconds
+        copy_timeout = self._deps.timing.copy_timeout_seconds
+        before_sequence = self._with_clipboard_retry(
+            self._deps.clipboard.sequence_number,
+            access_timeout,
+        )
         self._deps.input_injector.copy()
-        attempts = max(1, self._deps.timing.copy_poll_attempts)
-        for attempt in range(1, attempts + 1):
-            copied = self._deps.clipboard.read_text()
-            if copied:
-                return copied
-            if attempt < attempts:
-                self._deps.sleep(self._deps.timing.copy_poll_seconds)
-        return None
+        if not self._wait_for_sequence_change(before_sequence, copy_timeout):
+            return None, False
+        copied = self._with_clipboard_retry(
+            self._deps.clipboard.read_text,
+            access_timeout,
+        )
+        return copied, True
+
+    def _wait_for_sequence_change(self, before_sequence: int, timeout_seconds: float) -> bool:
+        deadline = self._deps.clock() + max(0.0, timeout_seconds)
+        poll_interval = max(0.0, self._deps.timing.clipboard_poll_seconds)
+        last_held_error: ClipboardHeldError | None = None
+        while True:
+            try:
+                current = self._deps.clipboard.sequence_number()
+                last_held_error = None
+            except ClipboardHeldError as error:
+                last_held_error = error
+            else:
+                if current != before_sequence:
+                    return True
+            now = self._deps.clock()
+            if now >= deadline:
+                if last_held_error is not None:
+                    raise last_held_error
+                return False
+            wait = min(poll_interval, deadline - now) if poll_interval > 0 else deadline - now
+            if wait <= 0:
+                return False
+            self._deps.sleep(wait)
+            if self._deps.clock() <= now:
+                return False
+
+    def _with_clipboard_retry(self, operation: Callable[[], _T], timeout_seconds: float) -> _T:
+        deadline = self._deps.clock() + max(0.0, timeout_seconds)
+        poll_interval = max(0.0, self._deps.timing.clipboard_poll_seconds)
+        while True:
+            try:
+                return operation()
+            except ClipboardHeldError:
+                now = self._deps.clock()
+                if now >= deadline:
+                    raise
+                wait = min(poll_interval, deadline - now) if poll_interval > 0 else deadline - now
+                if wait <= 0:
+                    raise
+                self._deps.sleep(wait)
+                if self._deps.clock() <= now:
+                    raise
 
     def _select_target(
         self,
@@ -227,16 +295,24 @@ class LayoutFixService:
         return [*preferred, *remaining]
 
     def _paste_and_restore(self, replacement: str, previous_clipboard: str | None) -> None:
-        self._deps.clipboard.write_text(replacement)
+        access_timeout = self._deps.timing.clipboard_access_timeout_seconds
+        self._with_clipboard_retry(
+            lambda: self._deps.clipboard.write_text(replacement),
+            access_timeout,
+        )
         self._deps.input_injector.paste()
         self._deps.sleep(self._deps.timing.paste_settle_seconds)
         self._restore_clipboard(previous_clipboard)
 
     def _restore_clipboard(self, previous_clipboard: str | None) -> None:
+        access_timeout = self._deps.timing.clipboard_access_timeout_seconds
         if previous_clipboard is not None:
-            self._deps.clipboard.write_text(previous_clipboard)
+            self._with_clipboard_retry(
+                lambda: self._deps.clipboard.write_text(previous_clipboard),
+                access_timeout,
+            )
         else:
-            self._deps.clipboard.clear()
+            self._with_clipboard_retry(self._deps.clipboard.clear, access_timeout)
 
 
 def _layout_characters(layout: KeyboardLayout) -> frozenset[str]:

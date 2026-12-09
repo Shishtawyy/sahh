@@ -9,7 +9,7 @@ from sahh.adapters.windows.clipboard import (
     WindowsClipboard,
 )
 from sahh.core.ports import ClipboardBackend
-from sahh.errors import ClipboardUnavailableError
+from sahh.errors import ClipboardHeldError, ClipboardUnavailableError
 from tests.adapters.windows.fakes import FakeClipboardApi
 
 
@@ -187,3 +187,33 @@ def test_clear_empties_clipboard_and_reports_failure() -> None:
     api.fail_empty = True
     with pytest.raises(ClipboardUnavailableError, match="cannot be emptied"):
         clipboard.clear()
+
+
+def test_sequence_number_reflects_external_and_local_changes_without_opening() -> None:
+    api = FakeClipboardApi()
+    clipboard = _clipboard(api)
+    initial = clipboard.sequence_number()
+    assert api.open_calls == 0
+
+    api.copy_from_another_application(b"a\x00\x00\x00", CF_UNICODETEXT)
+    after_external = clipboard.sequence_number()
+    assert after_external > initial
+    assert api.open_calls == 0
+
+    clipboard.write_text("updated")
+    after_write = clipboard.sequence_number()
+    assert after_write > after_external
+
+
+def test_held_clipboard_raises_clipboard_held_error_with_owner_pid_and_window() -> None:
+    api = FakeClipboardApi(busy_attempts=4, busy_window=0x2048, busy_pid=4321)
+    with pytest.raises(ClipboardHeldError, match=r"PID 4321.*0x2048") as raised:
+        _clipboard(api).read_text()
+    assert raised.value.owner_pid == 4321
+    assert raised.value.owner_window == 0x2048
+
+    unknown_owner_api = FakeClipboardApi(busy_attempts=4, busy_window=0, busy_pid=0)
+    with pytest.raises(ClipboardHeldError) as unknown_raised:
+        _clipboard(unknown_owner_api).read_text()
+    assert unknown_raised.value.owner_pid is None
+    assert unknown_raised.value.owner_window is None
