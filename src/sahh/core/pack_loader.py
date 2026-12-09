@@ -8,11 +8,13 @@ from typing import NoReturn
 
 from sahh.core.language_pack import LanguagePack
 from sahh.core.layout import BASE_LEVEL, KeyboardLayout, KeyStroke
-from sahh.core.script import CodepointRange, MirroredPair, Script, TextDirection
+from sahh.core.script import MAX_CODEPOINT, CodepointRange, MirroredPair, Script, TextDirection
+from sahh.core.shaping import ContextualForms, JoiningType, ShapingTable
 from sahh.errors import (
     InvalidCodepointRangeError,
     InvalidKeyStrokeError,
     InvalidMirroredPairError,
+    InvalidShapingDataError,
     PackValidationError,
 )
 
@@ -34,6 +36,12 @@ SCRIPT_KEYS = frozenset(
 )
 PACK_KEYS = frozenset({"schema_version", "id", "script", "capabilities", "names", "layout_swap"})
 LAYOUT_KEYS = frozenset({"schema_version", "id", "names", "keys"})
+SHAPING_KEYS = frozenset(
+    {"schema_version", "script", "unicode_version", "joining_types", "forms", "ligatures"}
+)
+FORM_COUNT = 4
+CODE_POINT_PATTERN = re.compile(r"^[0-9A-Fa-f]{4,6}$")
+PRESHAPE_CAPABILITY = "preshape"
 LAYOUT_SWAP_KEYS = frozenset({"layouts"})
 SWAP_LAYOUT_COUNT = 2
 LAYOUT_SWAP_CAPABILITY = "layout_swap"
@@ -181,6 +189,76 @@ def load_script(resource: Traversable) -> Script:
     )
 
 
+def _parse_code_point(document: _Document, spec: str) -> str:
+    if CODE_POINT_PATTERN.match(spec) is None or int(spec, HEXADECIMAL) > MAX_CODEPOINT:
+        document.fail(f"malformed code point {spec!r}, expected XXXX")
+    return chr(int(spec, HEXADECIMAL))
+
+
+def _parse_joining_types(document: _Document) -> dict[str, JoiningType]:
+    joining_types: dict[str, JoiningType] = {}
+    for letter, ranges in document.text_lists("joining_types").items():
+        try:
+            joining_type = JoiningType(letter)
+        except ValueError:
+            document.fail(f"unknown joining type {letter!r}")
+        for block in (_parse_range(document, spec) for spec in ranges):
+            for codepoint in range(block.first, block.last + 1):
+                if chr(codepoint) in joining_types:
+                    document.fail(f"U+{codepoint:04X} is listed twice")
+                joining_types[chr(codepoint)] = joining_type
+    return joining_types
+
+
+def _parse_forms(document: _Document, specs: list[str]) -> ContextualForms:
+    if len(specs) != FORM_COUNT:
+        document.fail("forms must list four forms: isolated, final, initial, medial")
+    isolated, final, initial, medial = (
+        _parse_code_point(document, spec) if spec else None for spec in specs
+    )
+    try:
+        return ContextualForms(isolated, final, initial, medial)
+    except InvalidShapingDataError as error:
+        raise PackValidationError(document.source, str(error)) from error
+
+
+def _parse_sequence(document: _Document, key: str) -> str:
+    return "".join(_parse_code_point(document, spec) for spec in key.split())
+
+
+def load_shaping(resource: Traversable) -> tuple[str, ShapingTable]:
+    """Load the shaping data of a script.
+
+    Args:
+        resource: TOML file with joining types, presentation forms and ligatures.
+
+    Returns:
+        The identifier of the script the data belongs to, and the validated table.
+
+    Raises:
+        PackValidationError: If the file is unreadable or violates the schema.
+    """
+    document = _Document.read(resource, SHAPING_KEYS)
+    forms = {
+        _parse_sequence(document, key): _parse_forms(document, specs)
+        for key, specs in document.text_lists("forms").items()
+    }
+    ligatures = {
+        _parse_sequence(document, key): _parse_forms(document, specs)
+        for key, specs in document.text_lists("ligatures").items()
+    }
+    try:
+        table = ShapingTable(
+            unicode_version=document.text("unicode_version"),
+            joining_types=_parse_joining_types(document),
+            forms=forms,
+            ligatures=ligatures,
+        )
+    except InvalidShapingDataError as error:
+        raise PackValidationError(document.source, str(error)) from error
+    return document.text("script"), table
+
+
 def _parse_strokes(document: _Document) -> dict[KeyStroke, str]:
     outputs: dict[KeyStroke, str] = {}
     try:
@@ -262,6 +340,8 @@ def load_language_pack(
     if script_id not in scripts:
         document.fail(f"unknown script {script_id!r}")
     capabilities = frozenset(document.text_list("capabilities"))
+    if PRESHAPE_CAPABILITY in capabilities and scripts[script_id].shaping is None:
+        document.fail(f"capability {PRESHAPE_CAPABILITY!r} needs shaping data for {script_id!r}")
     return LanguagePack(
         pack_id=document.text("id"),
         names=document.text_table("names"),

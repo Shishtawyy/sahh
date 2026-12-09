@@ -1,7 +1,7 @@
 schema_version = 1
 id = "ar"
 script = "Arab"
-# preshape: arabic-reshaper knows the joining forms of every letter the language uses.
+# preshape: the Arabic script has shaping data generated from the UCD in shaping/arab.toml.
 capabilities = ["baked_repair", "layout_swap", "preshape"]
 
 [names]

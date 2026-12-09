@@ -21,6 +21,10 @@ class InvalidKeyStrokeError(SahhError, ValueError):
     """Raised when a key position, level or output of a keyboard layout is invalid."""
 
 
+class InvalidShapingDataError(SahhError, ValueError):
+    """Raised when shaping data names forms or ligatures of the wrong length."""
+
+
 class InvalidWrapWidthError(SahhError, ValueError):
     """Raised when a wrap width is not a positive number of characters."""
 

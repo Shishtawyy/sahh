@@ -1,5 +1,6 @@
 """Discovery and lookup of language packs."""
 
+import dataclasses
 import importlib.resources
 import logging
 from collections.abc import Iterator, Sequence
@@ -11,9 +12,9 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Protocol
 
 from sahh.core.language_pack import LanguagePack
-from sahh.core.pack_loader import load_language_pack, load_layout, load_script
+from sahh.core.pack_loader import load_language_pack, load_layout, load_script, load_shaping
 from sahh.core.rejection import Rejection
-from sahh.errors import LanguagePackError, PackNotFoundError, PluginLoadError
+from sahh.errors import LanguagePackError, PackNotFoundError, PackValidationError, PluginLoadError
 
 if TYPE_CHECKING:
     from sahh.core.layout import KeyboardLayout
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
 
 LANGUAGE_PACK_ENTRY_POINT_GROUP = "sahh.language_packs"
 SCRIPTS_DIRECTORY = "scripts"
+SHAPING_DIRECTORY = "shaping"
 LAYOUTS_DIRECTORY = "layouts"
 LANGUAGES_DIRECTORY = "languages"
 PACK_FILE = "pack.toml"
@@ -119,9 +121,10 @@ def _pack_files(root: Traversable) -> Iterator[Traversable]:
 
 
 def pack_data_files(root: Traversable) -> tuple[Traversable, ...]:
-    """Return the script, layout and language files a pack root contributes, in loading order."""
+    """Return the script, shaping, layout and language files of a pack root, in loading order."""
     return (
         *_data_files(root, SCRIPTS_DIRECTORY),
+        *_data_files(root, SHAPING_DIRECTORY),
         *_data_files(root, LAYOUTS_DIRECTORY),
         *_pack_files(root),
     )
@@ -160,6 +163,19 @@ class _RegistryBuilder:
                 logger.warning("%s overrides script %r", data_file, script.script_id)
             self.scripts[script.script_id] = script
 
+    def add_shaping(self, root: Traversable) -> None:
+        for data_file in _data_files(root, SHAPING_DIRECTORY):
+            try:
+                script_id, table = load_shaping(data_file)
+                if script_id not in self.scripts:
+                    raise PackValidationError(str(data_file), f"unknown script {script_id!r}")
+            except LanguagePackError as error:
+                self.reject(str(data_file), error)
+                continue
+            if self.scripts[script_id].shaping is not None:
+                logger.warning("%s overrides the shaping data of %r", data_file, script_id)
+            self.scripts[script_id] = dataclasses.replace(self.scripts[script_id], shaping=table)
+
     def add_layouts(self, root: Traversable) -> None:
         for data_file in _data_files(root, LAYOUTS_DIRECTORY):
             try:
@@ -194,9 +210,9 @@ class LanguagePackRegistry:
     def load(cls, sources: Sequence[PackSource]) -> "LanguagePackRegistry":
         """Load every pack from ``sources`` without failing on invalid data.
 
-        Scripts and layouts from all sources are loaded before any pack, so a pack may
-        reference a script or layout defined by another source. Invalid files are logged and
-        listed in ``rejected``.
+        Scripts and layouts from all sources are loaded before any shaping data, and shaping
+        data before any pack, so each may reference data defined by another source. Invalid
+        files are logged and listed in ``rejected``.
 
         Args:
             sources: Pack roots in increasing order of precedence.
@@ -209,6 +225,9 @@ class LanguagePackRegistry:
         for root in roots:
             builder.add_scripts(root)
             builder.add_layouts(root)
+        # Shaping data attaches to a script, which any source may define.
+        for root in roots:
+            builder.add_shaping(root)
         for root in roots:
             builder.add_packs(root)
         return cls(list(builder.packs.values()), builder.rejected)

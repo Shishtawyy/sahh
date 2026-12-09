@@ -4,6 +4,7 @@ import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
 
+from sahh.core.shaping import ShapingTable
 from sahh.errors import InvalidCodepointRangeError, InvalidMirroredPairError
 
 MAX_CODEPOINT = 0x10FFFF
@@ -59,6 +60,7 @@ class Script:
         word_ligature_ranges: Presentation forms that stand for whole words and are also typed
             on purpose, so they are no evidence that text was baked.
         mirrored_pairs: Bracket pairs mirrored in right-to-left runs.
+        shaping: Joining types and presentation forms, or None if the script is not shaped.
     """
 
     script_id: str
@@ -67,6 +69,7 @@ class Script:
     presentation_form_ranges: tuple[CodepointRange, ...]
     word_ligature_ranges: tuple[CodepointRange, ...]
     mirrored_pairs: tuple[MirroredPair, ...]
+    shaping: ShapingTable | None = None
 
     def is_presentation_form(self, char: str) -> bool:
         """Return whether ``char`` is one of the script's presentation forms."""
