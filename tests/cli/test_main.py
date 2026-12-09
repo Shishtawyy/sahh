@@ -255,3 +255,30 @@ def test_version_reads_from_package_metadata(
         Console().run("--version")
     assert raised.value.code == EXIT_OK
     assert capsys.readouterr().out == "sahh 1.2.3\n"
+
+
+def test_other_commands_work_when_package_metadata_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing_version(distribution_name: str) -> str:
+        raise metadata.PackageNotFoundError(distribution_name)
+
+    monkeypatch.setattr(metadata, "version", missing_version)
+    console = Console(BAKED)
+    assert console.run("repair") == EXIT_OK
+    assert console.stdout == SENTENCE
+
+
+def test_version_falls_back_when_package_metadata_is_missing(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def missing_version(distribution_name: str) -> str:
+        raise metadata.PackageNotFoundError(distribution_name)
+
+    monkeypatch.setattr(metadata, "version", missing_version)
+    with pytest.raises(SystemExit) as raised:
+        Console().run("--version")
+    assert raised.value.code == EXIT_OK
+    captured = capsys.readouterr()
+    assert captured.out == "sahh (version unknown)\n"
+    assert captured.err == ""
