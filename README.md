@@ -142,6 +142,12 @@ uv run sahh -v --packs-dir path/to/my-packs repair input.txt -o repaired.txt
 Without a file argument the commands read standard input. On Windows, prefer `-o` to shell
 redirection, which can re-encode the output.
 
+Print the installed version:
+
+```bash
+uv run sahh --version
+```
+
 ## Privacy
 
 Sahh works fully offline. The code base contains no network code: an import contract forbids

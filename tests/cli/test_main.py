@@ -1,5 +1,6 @@
 import io
 import sys
+from importlib import metadata
 from pathlib import Path
 
 import arabic_reshaper
@@ -229,3 +230,28 @@ def test_help_names_the_sahh_command(capsys: pytest.CaptureFixture[str]) -> None
     with pytest.raises(SystemExit):
         Console().run("--help")
     assert capsys.readouterr().out.startswith("usage: sahh")
+
+
+def test_version_prints_the_installed_package_version_and_exits_ok(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as raised:
+        Console().run("--version")
+    assert raised.value.code == EXIT_OK
+    captured = capsys.readouterr()
+    assert captured.out == f"sahh {metadata.version('sahh')}\n"
+    assert captured.err == ""
+
+
+def test_version_reads_from_package_metadata(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_version(distribution_name: str) -> str:
+        assert distribution_name == "sahh"
+        return "1.2.3"
+
+    monkeypatch.setattr(metadata, "version", fake_version)
+    with pytest.raises(SystemExit) as raised:
+        Console().run("--version")
+    assert raised.value.code == EXIT_OK
+    assert capsys.readouterr().out == "sahh 1.2.3\n"
