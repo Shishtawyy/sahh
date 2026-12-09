@@ -1,3 +1,4 @@
+import logging
 from importlib import metadata
 
 import pytest
@@ -64,7 +65,7 @@ def test_theme_change_updates_rendered_icon_variant_live() -> None:
     ]
 
 
-def test_request_quit_invokes_quit_callback() -> None:
+def test_request_quit_invokes_quit_callback(caplog: pytest.LogCaptureFixture) -> None:
     quit_calls = 0
 
     def record_quit() -> None:
@@ -77,8 +78,10 @@ def test_request_quit_invokes_quit_callback() -> None:
         on_quit=record_quit,
         version_label="Sahh 0.1.0",
     )
-    presenter.request_quit()
+    with caplog.at_level(logging.INFO, logger="sahh.ui.presenters.tray"):
+        presenter.request_quit()
     assert quit_calls == 1
+    assert any("quit" in record.message.lower() for record in caplog.records)
 
 
 def test_presenter_defaults_version_label_from_package_metadata(
