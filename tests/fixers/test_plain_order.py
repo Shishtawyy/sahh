@@ -1,8 +1,10 @@
 import math
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from sahh.core.language_pack import LanguagePack
 from sahh.core.letter_order import LetterOrderModel, OrderCalibration
 from sahh.core.script import CodepointRange, Script, TextDirection
 from sahh.fixers.baked_repair.plain_order import (
@@ -10,6 +12,7 @@ from sahh.fixers.baked_repair.plain_order import (
     OrderEvidence,
     measure_order_evidence,
 )
+from sahh.fixers.common.bidi import reorder_for_display
 
 if TYPE_CHECKING:
     from sahh.fixers.baked_repair.order import OrderDetector
@@ -87,3 +90,53 @@ def test_score_maps_the_probability_onto_the_order_detector_scale() -> None:
     detector: OrderDetector = NgramOrder(SCRIPT, MODEL)
     assert detector.score("ba ba") == pytest.approx(2 * _sigmoid(7.5) - 1)
     assert detector.score("12") is None
+
+
+DOCUMENTS = Path(__file__).parents[1] / "fixtures" / "documents"
+SHIPPED_THRESHOLD = 0.999
+
+
+@pytest.fixture(scope="module")
+def arabic_order(arabic_pack: LanguagePack) -> NgramOrder:
+    assert arabic_pack.letter_order is not None
+    return NgramOrder(arabic_pack.script, arabic_pack.letter_order)
+
+
+def _sentences() -> list[str]:
+    return (DOCUMENTS / "source.txt").read_text(encoding="utf-8").splitlines()
+
+
+@pytest.mark.parametrize("sentence", _sentences())
+def test_arabic_sentences_in_logical_order_are_judged_logical(
+    arabic_order: NgramOrder, sentence: str
+) -> None:
+    probability = arabic_order.probability(sentence)
+    assert probability is not None
+    assert probability < 1 - SHIPPED_THRESHOLD
+
+
+@pytest.mark.parametrize("sentence", _sentences())
+def test_arabic_sentences_in_visual_order_are_judged_visual(
+    arabic_order: NgramOrder, sentence: str
+) -> None:
+    probability = arabic_order.probability(reorder_for_display(sentence))
+    assert probability is not None
+    assert probability >= SHIPPED_THRESHOLD
+
+
+def test_lines_extracted_in_visual_order_are_judged_visual(arabic_order: NgramOrder) -> None:
+    extraction = (DOCUMENTS / "libreoffice-amiri__pdfminer.txt").read_text(encoding="utf-8")
+    full_lines = extraction.splitlines()[0:6:2]
+    assert all((arabic_order.probability(line) or 0.0) >= SHIPPED_THRESHOLD for line in full_lines)
+
+
+def test_a_single_reversed_word_is_not_enough_evidence(arabic_order: NgramOrder) -> None:
+    invoice = "\u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629"
+    probability = arabic_order.probability(invoice[::-1])
+    assert probability is not None
+    assert probability < SHIPPED_THRESHOLD
+
+
+def test_letters_outside_the_model_make_the_detector_abstain(arabic_order: NgramOrder) -> None:
+    persian = "\u067e\u062f\u0631 \u0645\u0646 \u0627\u0632 \u0627\u06cc\u0646\u062c\u0627"
+    assert arabic_order.probability(persian) is None

@@ -38,7 +38,16 @@ def test_arabic_mirrored_pairs_are_the_bidi_paired_brackets() -> None:
 
 def test_arabic_pack_declares_exactly_the_implemented_capabilities() -> None:
     arabic = LanguagePackRegistry.load(entry_point_pack_sources()).get("ar")
-    assert arabic.capabilities == frozenset({"baked_repair", "layout_swap", "preshape"})
+    assert arabic.capabilities == frozenset(
+        {"baked_repair", "layout_swap", "letter_order", "preshape"}
+    )
+
+
+def test_arabic_pack_carries_its_letter_order_model() -> None:
+    model = LanguagePackRegistry.load(entry_point_pack_sources()).get("ar").letter_order
+    assert model is not None
+    assert model.order == 4
+    assert "\u0629" in model.word_final_letters
 
 
 def test_arabic_word_ligatures_are_the_presentation_forms_of_whole_words() -> None:

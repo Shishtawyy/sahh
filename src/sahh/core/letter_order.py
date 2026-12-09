@@ -9,7 +9,7 @@ the first and last letters are scored in their position.
 import math
 import unicodedata
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from sahh.errors import InvalidLetterOrderDataError
@@ -73,11 +73,14 @@ class LetterOrderModel:
     word_initial_prefix: str
     calibration: OrderCalibration
     word_evidence_limit: float
+    _alphabet: frozenset[str] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self._check_order()
         self._check_values()
-        alphabet = self.alphabet
+        alphabet = frozenset(ngram for ngram in self.ngrams if len(ngram) == 1) - {BOUNDARY}
+        # Derived once: every character of every scored line is looked up in it.
+        object.__setattr__(self, "_alphabet", alphabet)
         if BOUNDARY not in self.ngrams:
             message = "the word boundary needs a unigram probability"
             raise InvalidLetterOrderDataError(message)
@@ -118,17 +121,17 @@ class LetterOrderModel:
     @property
     def alphabet(self) -> frozenset[str]:
         """Letters the model has statistics for, without the word boundary."""
-        return frozenset(ngram for ngram in self.ngrams if len(ngram) == 1) - {BOUNDARY}
+        return self._alphabet
 
     def knows(self, char: str) -> bool:
         """Return whether ``char`` is a letter of the model, a folded letter or ignored."""
-        return char in self.alphabet or char in self.folding or char in self.ignored
+        return char in self._alphabet or char in self.folding or char in self.ignored
 
     def words(self, line: str) -> list[str]:
         """Return the runs of model letters in ``line``, folded, without marks."""
         words: list[str] = []
         current: list[str] = []
-        alphabet = self.alphabet
+        alphabet = self._alphabet
         for char in line:
             if char in self.ignored or unicodedata.category(char) == NONSPACING_MARK:
                 continue
