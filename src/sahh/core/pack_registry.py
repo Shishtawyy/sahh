@@ -231,10 +231,16 @@ class _RegistryBuilder:
 
 
 class LanguagePackRegistry:
-    """Immutable set of loaded language packs."""
+    """Immutable set of loaded language packs and keyboard layouts."""
 
-    def __init__(self, packs: Sequence[LanguagePack], rejected: Sequence[Rejection] = ()) -> None:
+    def __init__(
+        self,
+        packs: Sequence[LanguagePack],
+        rejected: Sequence[Rejection] = (),
+        layouts: Sequence["KeyboardLayout"] = (),
+    ) -> None:
         self._packs = {pack.pack_id: pack for pack in packs}
+        self._layouts = {layout.layout_id: layout for layout in layouts}
         self._rejected = tuple(rejected)
 
     @classmethod
@@ -261,12 +267,21 @@ class LanguagePackRegistry:
             builder.add_shaping(root)
         for root in roots:
             builder.add_packs(root)
-        return cls(list(builder.packs.values()), builder.rejected)
+        return cls(
+            list(builder.packs.values()),
+            builder.rejected,
+            list(builder.layouts.values()),
+        )
 
     @property
     def packs(self) -> tuple[LanguagePack, ...]:
         """Loaded packs ordered by identifier."""
         return tuple(self._packs[pack_id] for pack_id in sorted(self._packs))
+
+    @property
+    def layouts(self) -> tuple["KeyboardLayout", ...]:
+        """Loaded keyboard layouts ordered by identifier."""
+        return tuple(self._layouts[layout_id] for layout_id in sorted(self._layouts))
 
     @property
     def rejected(self) -> tuple[Rejection, ...]:

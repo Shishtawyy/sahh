@@ -175,3 +175,15 @@ def test_unreadable_clipboard_memory_is_an_error() -> None:
     with pytest.raises(ClipboardUnavailableError, match="cannot be read"):
         _clipboard(api).read_text()
     assert not api.is_open
+
+
+def test_clear_empties_clipboard_and_reports_failure() -> None:
+    api = FakeClipboardApi()
+    clipboard = _clipboard(api)
+    clipboard.write_text("temporary")
+    clipboard.clear()
+    assert clipboard.read_text() is None
+
+    api.fail_empty = True
+    with pytest.raises(ClipboardUnavailableError, match="cannot be emptied"):
+        clipboard.clear()

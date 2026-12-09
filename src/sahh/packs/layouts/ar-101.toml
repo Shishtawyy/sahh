@@ -1,5 +1,6 @@
 schema_version = 1
 id = "ar-101"
+windows_klid = "00000401"
 
 [names]
 en = "Arabic (101)"

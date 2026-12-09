@@ -183,6 +183,17 @@ class WindowsClipboard:
             if not self._set_data(self._own_format, OWN_CONTENT_MARKER):
                 logger.warning("the clipboard text was written untagged")
 
+    def clear(self) -> None:
+        """Empty the clipboard.
+
+        Raises:
+            ClipboardUnavailableError: If the clipboard cannot be opened or emptied.
+        """
+        with self._opened():
+            if not self._api.empty_clipboard():
+                message = "the clipboard cannot be emptied"
+                raise ClipboardUnavailableError(message)
+
     def holds_own_text(self) -> bool:
         """Return whether the clipboard content carries the Sahh tag."""
         return self._api.is_clipboard_format_available(self._own_format)

@@ -1,9 +1,11 @@
-"""Interfaces the core expects from platform adapters."""
+"""Interfaces the core expects from platform adapters and the user interface."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Protocol, runtime_checkable
 
 from sahh.core.hotkey import Hotkey
+from sahh.core.layout import KeyboardLayout
+from sahh.core.settings import AppSettings
 
 
 @runtime_checkable
@@ -23,6 +25,14 @@ class ClipboardBackend(Protocol):
 
         Raises:
             ClipboardUnavailableError: If the clipboard cannot be written.
+        """
+        ...
+
+    def clear(self) -> None:
+        """Empty the clipboard so a subsequent copy can detect an empty selection.
+
+        Raises:
+            ClipboardUnavailableError: If the clipboard cannot be emptied.
         """
         ...
 
@@ -69,4 +79,61 @@ class InputInjector(Protocol):
         Raises:
             InputInjectionError: If the input does not reach the window.
         """
+        ...
+
+
+@runtime_checkable
+class LayoutProvider(Protocol):
+    """Keyboard layouts installed and active in the operating system."""
+
+    def installed_layout_ids(self) -> tuple[str, ...]:
+        """Return system layout identifiers installed in the current session, in OS order."""
+        ...
+
+    def active_layout_id(self) -> str | None:
+        """Return the system layout identifier active in the foreground window, if known."""
+        ...
+
+
+@runtime_checkable
+class FocusTracker(Protocol):
+    """Remembers and restores the foreground window around transient Sahh popups."""
+
+    def capture_focus(self) -> int | None:
+        """Return the active foreground window handle, or ``None`` if none is focused."""
+        ...
+
+    def restore_focus(self, window: int) -> bool:
+        """Activate ``window`` and return whether focus was restored."""
+        ...
+
+
+@runtime_checkable
+class TargetLayoutPicker(Protocol):
+    """Interactive selector shown when more than two usable layouts are installed."""
+
+    def choose_target(self, candidates: Sequence[KeyboardLayout]) -> KeyboardLayout | None:
+        """Present ``candidates`` in order and return the chosen layout, or ``None`` on cancel."""
+        ...
+
+
+@runtime_checkable
+class Notifier(Protocol):
+    """Non-intrusive desktop notifications shown from the system tray."""
+
+    def notify(self, title: str, message: str) -> None:
+        """Display ``message`` under ``title``."""
+        ...
+
+
+@runtime_checkable
+class SettingsStore(Protocol):
+    """Persistence for user-configurable desktop settings."""
+
+    def load(self) -> AppSettings:
+        """Return saved settings, falling back to defaults when missing or invalid."""
+        ...
+
+    def save(self, settings: AppSettings) -> None:
+        """Persist ``settings``."""
         ...

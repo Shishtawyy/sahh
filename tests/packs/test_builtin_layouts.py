@@ -92,3 +92,10 @@ def test_arabic_layout_outputs_are_nfc(layouts: tuple[KeyboardLayout, KeyboardLa
     arabic, _ = layouts
     for _, text in arabic.items():
         assert unicodedata.is_normalized("NFC", text), text
+
+
+def test_builtin_layouts_declare_windows_klids_and_registry_lists_them() -> None:
+    registry = LanguagePackRegistry.load(entry_point_pack_sources())
+    by_id = {layout.layout_id: layout for layout in registry.layouts}
+    assert by_id["ar-101"].windows_klid == "00000401"
+    assert by_id["us"].windows_klid == "00000409"

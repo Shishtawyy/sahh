@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from enum import Flag, auto
 from typing import Self
 
+from sahh.core.layout import BASE_LEVEL, KeyboardLayout, KeyStroke
 from sahh.errors import InvalidHotkeyError
 
 SEPARATOR = "+"
@@ -11,7 +12,12 @@ LETTER_KEYS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 DIGIT_KEYS = frozenset("0123456789")
 LAST_FUNCTION_KEY = 24
 FUNCTION_KEYS = frozenset(f"F{number}" for number in range(1, LAST_FUNCTION_KEY + 1))
-VALID_KEYS = LETTER_KEYS | DIGIT_KEYS | FUNCTION_KEYS
+BACKQUOTE_KEY = "Backquote"
+NAMED_KEYS = frozenset({BACKQUOTE_KEY})
+VALID_KEYS = LETTER_KEYS | DIGIT_KEYS | FUNCTION_KEYS | NAMED_KEYS
+_CANONICAL_KEYS = {key.upper(): key for key in VALID_KEYS}
+# Physical ISO/IEC 9995-1 key positions for punctuation keys whose legend varies by layout.
+_KEY_POSITIONS = {BACKQUOTE_KEY: "E00"}
 
 
 class Modifier(Flag):
@@ -35,7 +41,7 @@ class Hotkey:
 
     Attributes:
         modifiers: The modifier keys held down.
-        key: An uppercase letter, a digit, or a function key from ``F1`` to ``F24``.
+        key: An uppercase letter, a digit, ``F1`` to ``F24``, or ``Backquote``.
     """
 
     modifiers: Modifier
@@ -57,9 +63,10 @@ class Hotkey:
             InvalidHotkeyError: If the description names an unknown key or modifier, repeats
                 a modifier, or has no modifier.
         """
-        *modifier_names, key = (part.strip().upper() for part in text.split(SEPARATOR))
-        if key not in VALID_KEYS:
-            message = f"unknown key {key!r}"
+        *modifier_names, raw_key = (part.strip().upper() for part in text.split(SEPARATOR))
+        canonical_key = _CANONICAL_KEYS.get(raw_key)
+        if canonical_key is None:
+            message = f"unknown key {raw_key!r}"
             raise InvalidHotkeyError(message)
         modifiers = Modifier(0)
         for name in modifier_names:
@@ -70,8 +77,21 @@ class Hotkey:
                 message = f"hotkey repeats modifier {name!r}"
                 raise InvalidHotkeyError(message)
             modifiers |= Modifier[name]
-        return cls(modifiers, key)
+        return cls(modifiers, canonical_key)
+
+    def format_for_layout(self, layout: KeyboardLayout | None) -> str:
+        """Format the hotkey, showing layout-dependent keys as ``layout`` types them."""
+        names = [_DISPLAY_NAMES[member] for member in Modifier if member in self.modifiers]
+        position = _KEY_POSITIONS.get(self.key)
+        key_label = self.key
+        if layout is not None and position is not None:
+            mapped = layout.output(KeyStroke(position, BASE_LEVEL))
+            if mapped is not None:
+                key_label = mapped
+        return SEPARATOR.join([*names, key_label])
 
     def __str__(self) -> str:
-        names = [_DISPLAY_NAMES[member] for member in Modifier if member in self.modifiers]
-        return SEPARATOR.join([*names, self.key])
+        return self.format_for_layout(None)
+
+
+DEFAULT_LAYOUT_SWAP_HOTKEY = Hotkey(Modifier.CTRL, BACKQUOTE_KEY)
