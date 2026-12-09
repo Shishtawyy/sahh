@@ -142,7 +142,7 @@ python_version = "3.11"
 strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
-files = ["src", "tests", "tools/brand", "tools/letter_order", "tools/unicode"]
+files = ["src", "tests", "tools/benchmarks", "tools/brand", "tools/letter_order", "tools/unicode"]
 
 [[tool.mypy.overrides]]
 # Neither library ships type information. python-bidi is confined to sahh.fixers.common.bidi;
@@ -255,5 +255,5 @@ forbidden_modules = [
 ]
 
 [tool.codespell]
-skip = "uv.lock,./tests/fixtures/*,./.git,./.venv"
+skip = "uv.lock,./tests/fixtures/*,./tests/benchmarks/data/*,./.git,./.venv"
 check-hidden = true
