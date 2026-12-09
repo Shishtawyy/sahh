@@ -11,9 +11,9 @@ Report vulnerabilities privately through GitHub's
 for this repository, not in a public issue. Include the affected version or commit, the steps or
 input that reproduce the problem, and its impact.
 
-Reports receive an acknowledgement within seven days. A fix, or a decision not to fix with the
-reason, follows once the report is confirmed, and the reporter is credited in the advisory
-unless they ask otherwise.
+Sahh is maintained on a best-effort basis and aims to acknowledge reports within seven days.
+A fix, or a decision not to fix with the reason, follows once the report is confirmed, and the
+reporter is credited in the advisory unless they ask otherwise.
 
 ## Scope
 
