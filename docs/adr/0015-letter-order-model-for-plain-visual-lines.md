@@ -42,15 +42,17 @@ and the repair lays out as the line again.
   before the held-out benchmark was run.
 - **Positional cues.** Transliterated names read reversed as readily as forward, so letter
   statistics alone never mark a line as visual. Clean words can end like the reversed article,
-  such as بلا, فعلا and مثلا, so the article cue cannot stand alone either. A word-final letter
-  must start more words of the line than it ends, which clean Arabic words do not do, and the
+  such as بلا, فعلا and مثلا, so the article cue cannot stand alone either. The word-final letters
+  must start more words of the line than they end, which clean Arabic words do not do, and the
   word-final letters and the article together must point to visual order. A line without such a
   word, such as a list of names, is never reordered.
 - **Round trip.** Base letters carry no evidence of the paragraph direction, so a repair is kept
   only if UAX #9, with the direction taken from the repaired text, lays it out as the line
   again. A layout with mirrored brackets (rule L4), as some producers draw, is accepted when no
   direction gives the line back without mirroring and the brackets of the repair balance;
-  otherwise the two layouts cannot be told apart.
+  otherwise the two layouts cannot be told apart. A clean line with balanced brackets, read
+  reversed with its brackets swapped, also passes this round trip, so for such lines only the
+  detector and the positional cues stand between clean text and a change.
 - **Scope.** Only lines without presentation forms use this model; lines with presentation forms
   keep the joining-form evidence of ADR 0008. The model is a strategy behind the existing
   `OrderDetector` protocol, and its data is the `letter_order` capability of a language pack, so
@@ -79,8 +81,11 @@ and the repair lays out as the line again.
 - A visual line that is also the layout of a different logical line under the other paragraph
   direction, mostly markup or placeholders around Arabic text, can be repaired wrongly; the
   benchmark counts such lines.
-- Lines in which no word starts with a word-final letter are never repaired, about a fifth of
-  visual lines of four words or more.
+- Lines in which no word starts with a word-final letter are never repaired: a fifth of visual
+  lines of four words or more in the held-out and confirmation sets, nearly a third in the
+  development set.
+- Accepting mirrored layouts removes the round trip as a second guard for clean lines with
+  balanced brackets; the benchmark still finds no such line changed.
 - The Arabic pack grows by the model file. Persian and Urdu packs need their own models before
   their plain lines are repaired.
 - Text whose letter statistics differ from the training text, such as transliterated foreign

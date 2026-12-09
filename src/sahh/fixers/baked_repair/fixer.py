@@ -133,7 +133,8 @@ class BakedRepairFixer:
         # kept only if laying it out as a producer does, UAX #9 with the direction taken from
         # the repaired text, gives the line back. Otherwise the direction was guessed wrong
         # and the result would not be the text the producer started from.
-        repaired = self._repair_plain(line, paragraph_direction(line, self._script))
+        guessed = paragraph_direction(line, self._script)
+        repaired = self._repair_plain(line, guessed)
         if reorder_for_display(repaired) == line:
             return repaired
         # Producers that mirror brackets (rule L4) lay out text that no plain layout gives
@@ -148,6 +149,7 @@ class BakedRepairFixer:
             or any(
                 reorder_for_display(self._repair_plain(line, direction)) == line
                 for direction in TextDirection
+                if direction is not guessed
             )
         ):
             return None

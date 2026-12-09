@@ -112,7 +112,7 @@ class NgramOrder:
     def score(self, line: str) -> float | None:
         """Return the probability mapped onto ``[-1, 1]``, positive for visual order.
 
-        Returns None unless a word-final letter starts more words than it ends and the
+        Returns None unless the word-final letters start more words than they end and the
         positional cues together point to visual order. Transliterated names read reversed as
         readily as forward, and clean words can end like the reversed article, so neither
         letter statistics nor the article cue alone marks a line.

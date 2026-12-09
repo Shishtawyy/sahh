@@ -3,9 +3,9 @@
 This page measures the repair of Arabic lines whose base letters, without presentation forms,
 arrive in visual order (ADR 0015). The shipped fixer of the Arabic pack runs on clean lines and
 on their visual versions, so the numbers include every guard that decides whether a line is
-changed: the calibrated probability of at least 0.999, the positional cues, and the round trip
-of the result through a producer's layout, with or without mirrored brackets. The tables are produced by `tests/benchmarks/plain_order.py`, and a test fails if
-this page no longer matches them.
+changed: the calibrated probability of at least 0.999, the positional cues, and the round
+trip of the result through a producer's layout. The tables are produced by
+`tests/benchmarks/plain_order.py`, and a test fails if this page no longer matches them.
 
 ## Method
 
@@ -51,7 +51,6 @@ parameter:
    back; single letters no longer count as words; word-start n-grams keep their occurrence
    counts; repeated Bible verses are kept once. The benchmark then changed from scoring the
    detector to running the fixer, so wrong repairs are counted.
-
 4. After a second review found two gaps. Words that end like the reversed article, such as
    بلا, فعلا and مثلا, supplied the positional cue in place of the article, so a line of them
    with transliterated names was reordered. Visual lines from producers that mirror brackets
@@ -116,6 +115,10 @@ lines of HTML or ICU markup, often opened by a right-to-left mark, such as
 `1.1 TLS` where the repair gives `TLS 1.1`; both lay out to the same visual line. In the
 development set, placeholders such as `{ $amount }` and `%s` do the same.
 
+Clean lines with balanced brackets also pass the round trip through a layout with mirrored
+brackets once read reversed, so for them only the probability and the positional cues guard
+against a change. The tables above count them among the clean lines.
+
 ## Development results
 
 | Clean lines | Count |
@@ -133,6 +136,11 @@ development set, placeholders such as `{ $amount }` and `%s` do the same.
 | 4-7 words | 3,091 | 0 | 0.00 % | 3,090 | 1,378 | 5 | 44.60 % | 99.64 % |
 | 8+ words | 3,343 | 0 | 0.00 % | 3,342 | 2,595 | 19 | 77.65 % | 99.27 % |
 | All lines | 11,012 | 0 | 0.00 % | 10,973 | 4,386 | 24 | 39.97 % | 99.46 % |
+
+The visual lines of these tables are laid out without mirroring. Producers that mirror
+brackets are covered by property tests and, on the development set, by one further count: of the
+2,369 lines with brackets that a mirrored layout changes, 662 are restored and 74 repaired
+wrongly. Every wrong repair holds markup or placeholders, such as `{ -vendor-short-name }`.
 
 ## Lines extracted in visual order
 
@@ -154,7 +162,7 @@ two-word fragment `ةروتافلا يلامجإ` is left as extracted.
 - Single words are never changed: one word cannot carry enough evidence.
 - A line needs at least three distinct Arabic words of two letters or more to reach the
   threshold; fewer cannot, whatever their letters. Every repaired line of the 2-3 word group
-  has three such words.
+  has at least three such words.
 - Lines of four words or more are restored in most cases.
 - A line is changed only if the word-final letters ة and ى start more of its words than they
   end, which clean Arabic words do not do. Lines without such a word, such as lists of names,
