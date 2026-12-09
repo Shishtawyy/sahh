@@ -75,15 +75,16 @@ does not restore is a strict expected failure whose reason names one or more hea
 
 ### Combining mark separated from its letter
 
-A damma or other mark is extracted before its letter, or as a different character at the end
-of the line. Marks are not moved, because the evidence for where one belongs is the glyph
-position, which plain text no longer carries.
+A damma or other mark is extracted before its letter, or, with pypdf on LibreOffice's PDF,
+as a quotation mark that travels with its letter to the end of the line. Marks and the letters
+carrying them are not moved, because the evidence for where they belong is the glyph position,
+which plain text no longer carries.
 
 ### Punctuation or number moved in logical text
 
 pypdf returns a line in logical order but moves the final full stop to the start or into a
-number, or moves a number to the end. The letters are correct, so nothing marks the line as
-damaged.
+number, or moves a number together with the words before it to the end of the line, adding a
+leading space. The words themselves are correct, so nothing marks the line as damaged.
 
 ### Spaces moved around a number
 

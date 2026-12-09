@@ -107,7 +107,7 @@ Write the tests before the data, under `tests/packs/` for a built-in pack:
 
 - The pack loads, its names and script are right, and it declares the expected capabilities.
 - For each layout: a known word typed key by key gives the expected text on both layouts of
-  the pair, as `tests/packs/test_builtin_layouts.py` does with `hgsghl ugd;l` and
+  the pair, as `tests/packs/test_builtin_layouts.py` does with `hgsghl` and `ugd;l` for
   `السلام عليكم`.
 - Every letter of the alphabet is reachable on the layout; no output repeats; outputs are NFC;
   both layouts of the pair map the same keys.
