@@ -46,6 +46,12 @@ def test_lam_alef_is_matched_as_one_key(fixer: LayoutSwapFixer) -> None:
     assert fixer.fix("gh") == "لا"
 
 
+def test_lam_and_alef_typed_as_separate_keys_convert_to_arabic(fixer: LayoutSwapFixer) -> None:
+    # Typists often press lam then alef instead of the lam-alef key; the reverse conversion
+    # prefers the single key, so this direction is checked on its own.
+    assert fixer.fix("hgsghl ugd;l") == "السلام عليكم"
+
+
 def test_unmapped_characters_pass_through(fixer: LayoutSwapFixer) -> None:
     assert fixer.fix("lvpfh\t\U0001f600\n") == "مرحبا\t\U0001f600\n"
 
