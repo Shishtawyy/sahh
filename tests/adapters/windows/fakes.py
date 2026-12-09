@@ -144,7 +144,7 @@ class FakeInputApi:
     error_code: int | None = None
     sent: list[KeyEvent] = field(default_factory=list)
 
-    def send_key_events(self, events: Sequence[KeyEvent]) -> int:
+    def send_key_events(self, events: Sequence[KeyEvent]) -> None:
         limit = 0 if self.blocked else self.max_inserted
         if limit is not None and limit < len(events):
             self.sent.extend(events[:limit])
@@ -152,7 +152,6 @@ class FakeInputApi:
                 requested=len(events), inserted=limit, error_code=self.error_code
             )
         self.sent.extend(events)
-        return len(events)
 
     def is_key_down(self, virtual_key: int) -> bool:
         return virtual_key in self.held
