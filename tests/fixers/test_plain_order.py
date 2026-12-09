@@ -82,6 +82,18 @@ def test_likelihood_alone_never_scores_a_line_as_visual() -> None:
     assert detector.score("baa ba") is None
 
 
+def test_the_reversed_prefix_alone_never_scores_a_line() -> None:
+    # Clean words can end like the reversed article, so only a word-final letter at a word
+    # start, which clean text never shows, lets a line be scored.
+    with_other_letter = replace(MODEL, ngrams={**MODEL.ngrams, "c": -1.0})
+    detector = NgramOrder(SCRIPT, with_other_letter)
+    evidence = measure_order_evidence("caa cca", with_other_letter)
+    assert evidence is not None
+    assert (evidence.word_final_letters, evidence.prefix) == (0, 2)
+    assert detector.probability("caa cca") is not None
+    assert detector.score("caa cca") is None
+
+
 def test_lines_whose_positional_cues_point_to_logical_order_are_not_scored() -> None:
     assert NgramOrder(SCRIPT, MODEL).score("ab aab") is None
 

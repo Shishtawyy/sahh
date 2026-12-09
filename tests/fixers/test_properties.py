@@ -7,6 +7,7 @@ from hypothesis import strategies as st
 from sahh.core.fixer import Fixer
 from sahh.core.language_pack import LanguagePack
 from sahh.fixers.baked_repair import BakedRepairFactory
+from sahh.fixers.common.bidi import reorder_and_mirror
 from tests.fixers.strategies import left_to_right_sentences, sentences
 
 
@@ -63,4 +64,12 @@ def test_plain_lines_in_visual_order_are_restored_or_left_unchanged(
     fixer: Fixer, sentence: str
 ) -> None:
     visual = str(get_display(sentence))
+    assert fixer.fix(visual) in {sentence, visual}
+
+
+@given(sentence=sentences)
+def test_plain_lines_laid_out_with_mirrored_brackets_are_restored_or_left_unchanged(
+    fixer: Fixer, arabic_pack: LanguagePack, sentence: str
+) -> None:
+    visual = reorder_and_mirror(sentence, arabic_pack.script.mirrored_pairs)
     assert fixer.fix(visual) in {sentence, visual}

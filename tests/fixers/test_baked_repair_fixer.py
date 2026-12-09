@@ -15,12 +15,19 @@ from sahh.fixers.baked_repair import BakedRepairFactory
 from sahh.fixers.baked_repair.fixer import BakedRepairFixer
 from sahh.fixers.baked_repair.order import JoiningFormOrder
 from sahh.fixers.baked_repair.plain_order import PLAIN_VISUAL_ORDER_THRESHOLD
-from sahh.fixers.common.bidi import reorder_for_display
+from sahh.fixers.common.bidi import reorder_and_mirror, reorder_for_display
 from sahh.fixers.common.lines import PARAGRAPH_SEPARATORS
 
 RIGHT_TO_LEFT_EMBEDDING = chr(0x202B)
 POP_DIRECTIONAL_FORMATTING = chr(0x202C)
 SENTENCE = "ذهب الطلاب إلى المكتبة لاستعارة الكتب"
+ICU_FRAGMENT = (
+    "للحصول على مزيد من المعلومات حول هذه الشهادة، يُرجى التواصُل مع المشرف."
+    '}zero{يتم تثبيت مرجع تصديق من قِبل "{orgName}" على جهازك.'
+)
+BRACKETED_SENTENCE = (
+    "زار الطلاب المكتبة العامة (في وسط المدينة) لاستعارة الكتب الجديدة قبل الامتحان"
+)
 # Short everyday phrases that a reversed reading could also match; none may change.
 CLEAN_PHRASES = (
     "شكرا لك",
@@ -99,6 +106,32 @@ def test_a_repeated_name_is_not_taken_for_visual_order(fixer: Fixer) -> None:
     line = " ".join(["بيروت"] * 3)
     assert fixer.fix(line) == line
     assert fixer.detect(line).confidence == 0.0
+
+
+def test_words_ending_like_the_reversed_article_do_not_mark_names(fixer: Fixer) -> None:
+    # Each word ends in the reversed article and the names read reversed as readily as
+    # forward, yet no word starts with a word-final letter.
+    line = "بلا فعلا مثلا دي بي إم دبليو"
+    assert fixer.fix(line) == line
+
+
+def test_plain_visual_lines_with_mirrored_brackets_are_restored(
+    fixer: Fixer, arabic_pack: LanguagePack
+) -> None:
+    pairs = arabic_pack.script.mirrored_pairs
+    visual = reorder_and_mirror(BRACKETED_SENTENCE, pairs)
+    assert visual != reorder_for_display(BRACKETED_SENTENCE)
+    assert fixer.fix(visual) == BRACKETED_SENTENCE
+
+
+def test_plain_visual_lines_with_unbalanced_brackets_are_not_read_as_mirrored(
+    fixer: Fixer,
+) -> None:
+    # A fragment of an ICU plural message: its braces only balance across lines, so a
+    # mirrored reading cannot be told from a plain one.
+    sentence = ICU_FRAGMENT
+    visual = reorder_for_display(sentence)
+    assert fixer.fix(visual) in {sentence, visual}
 
 
 def test_plain_lines_extracted_in_visual_order_are_restored(fixer: Fixer) -> None:

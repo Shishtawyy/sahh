@@ -112,11 +112,17 @@ class NgramOrder:
     def score(self, line: str) -> float | None:
         """Return the probability mapped onto ``[-1, 1]``, positive for visual order.
 
-        Returns None unless the positional cues point to visual order: transliterated names
-        read reversed as readily as forward, so letter statistics alone never mark a line.
+        Returns None unless a word-final letter starts more words than it ends and the
+        positional cues together point to visual order. Transliterated names read reversed as
+        readily as forward, and clean words can end like the reversed article, so neither
+        letter statistics nor the article cue alone marks a line.
         """
         evidence = self._evidence(line)
-        if evidence is None or evidence.word_final_letters + evidence.prefix <= 0:
+        if (
+            evidence is None
+            or evidence.word_final_letters <= 0
+            or evidence.word_final_letters + evidence.prefix <= 0
+        ):
             return None
         return SCORE_SCALE * self._calibrated(evidence) - SCORE_OFFSET
 

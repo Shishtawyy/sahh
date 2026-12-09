@@ -21,6 +21,23 @@ def repair_mirrored_pairs(line: str, pairs: Sequence[MirroredPair]) -> str:
     return line
 
 
+def pairs_are_balanced(line: str, pairs: Sequence[MirroredPair]) -> bool:
+    """Return whether every pair in ``line`` opens before it closes and none is left open."""
+    return all(_is_balanced(line, pair) for pair in pairs)
+
+
+def _is_balanced(line: str, pair: MirroredPair) -> bool:
+    depth = 0
+    for char in line:
+        if char == pair.opening:
+            depth += 1
+        elif char == pair.closing:
+            depth -= 1
+        if depth < 0:
+            return False
+    return depth == 0
+
+
 def _is_inverted(line: str, pair: MirroredPair) -> bool:
     if line.count(pair.opening) != line.count(pair.closing):
         return False
