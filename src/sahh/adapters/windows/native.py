@@ -216,7 +216,7 @@ if sys.platform == "win32":
         ) -> None:
             self._send_input = send_input
 
-        def send_key_events(self, events: Sequence[KeyEvent]) -> int:
+        def send_key_events(self, events: Sequence[KeyEvent]) -> None:
             """Insert ``events`` with ``SendInput``.
 
             Raises:
@@ -224,7 +224,7 @@ if sys.platform == "win32":
             """
             requested = len(events)
             if requested == 0:
-                return 0
+                return
             inputs = (_Input * requested)(*(_keyboard_input(event) for event in events))
             # SendInput does not call SetLastError when UIPI blocks input, so any earlier
             # thread error is cleared first to avoid misreporting a stale code.
@@ -237,7 +237,6 @@ if sys.platform == "win32":
                     inserted=inserted,
                     error_code=last_error or None,
                 )
-            return inserted
 
         def is_key_down(self, virtual_key: int) -> bool:
             """GetAsyncKeyState."""

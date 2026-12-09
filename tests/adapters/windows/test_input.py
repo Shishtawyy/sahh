@@ -1,5 +1,3 @@
-from collections.abc import Sequence
-
 import pytest
 
 from sahh.adapters.windows.input import (
@@ -66,9 +64,12 @@ def test_masks_alt_and_win_releases_so_no_menu_opens(held: int) -> None:
 
 
 @pytest.mark.parametrize("method", ["copy", "paste"])
-def test_blocked_input_propagates_counts_to_caller(method: str) -> None:
+def test_blocked_input_propagates_counts_and_elevated_hint_to_caller(method: str) -> None:
     injector = WindowsInputInjector(FakeInputApi(blocked=True))
-    with pytest.raises(InputInjectionError, match="inserted 0 of 4 events") as raised:
+    with pytest.raises(
+        InputInjectionError,
+        match=r"possibly by an elevated window.*inserted 0 of 4 events",
+    ) as raised:
         getattr(injector, method)()
     assert raised.value.requested == 4
     assert raised.value.inserted == 0
@@ -85,18 +86,3 @@ def test_partial_insertion_and_error_code_propagate_to_caller(method: str) -> No
     assert raised.value.inserted == 2
     assert raised.value.error_code == 5
     assert len(api.sent) == 2
-
-
-def test_short_return_count_from_custom_api_raises_input_injection_error() -> None:
-    class ShortCountInputApi:
-        def send_key_events(self, events: Sequence[KeyEvent]) -> int:
-            return len(events) - 1
-
-        def is_key_down(self, _virtual_key: int) -> bool:
-            return False
-
-    with pytest.raises(InputInjectionError, match="inserted 3 of 4 events") as raised:
-        WindowsInputInjector(ShortCountInputApi()).paste()
-    assert raised.value.requested == 4
-    assert raised.value.inserted == 3
-    assert raised.value.error_code is None

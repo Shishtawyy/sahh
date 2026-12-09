@@ -122,7 +122,8 @@ class InputInjectionError(PlatformError):
         error_code: int | None = None,
     ) -> None:
         detail = (
-            f"keyboard input was blocked: inserted {inserted} of {requested} events"
+            f"keyboard input was blocked, possibly by an elevated window "
+            f"(inserted {inserted} of {requested} events)"
             if error_code is None
             else (
                 f"keyboard input was blocked: inserted {inserted} of {requested} events "

@@ -50,9 +50,9 @@ if sys.platform == "win32":
 
     def _send_or_skip_when_session_blocks_input(
         api: Win32InputApi, events: Sequence[KeyEvent]
-    ) -> int:
+    ) -> None:
         try:
-            return api.send_key_events(events)
+            api.send_key_events(events)
         except InputInjectionError as error:
             if error.inserted == 0:
                 pytest.skip(f"synthetic input is blocked in this session: {error}")
@@ -62,10 +62,9 @@ if sys.platform == "win32":
         api = Win32InputApi()
         assert isinstance(api.is_key_down(VK_LSHIFT), bool)
         events = [KeyEvent(UNASSIGNED_KEY, key_up=False), KeyEvent(UNASSIGNED_KEY, key_up=True)]
-        inserted = _send_or_skip_when_session_blocks_input(api, events)
-        assert inserted == len(events)
+        _send_or_skip_when_session_blocks_input(api, events)
 
-    def test_win32_input_api_returns_full_count_when_all_events_are_inserted() -> None:
+    def test_win32_input_api_succeeds_when_all_events_are_inserted() -> None:
         recorded_counts: list[int] = []
 
         def fake_send_input(count: int, _inputs: object, size: int) -> int:
@@ -75,7 +74,7 @@ if sys.platform == "win32":
 
         api = Win32InputApi(send_input=fake_send_input)
         events = [KeyEvent(VK_RCONTROL, key_up=False), KeyEvent(VK_RCONTROL, key_up=True)]
-        assert api.send_key_events(events) == 2
+        api.send_key_events(events)
         assert recorded_counts == [2]
 
     def test_win32_input_api_sends_nothing_for_empty_events() -> None:
@@ -86,7 +85,7 @@ if sys.platform == "win32":
             return count
 
         api = Win32InputApi(send_input=record_call)
-        assert api.send_key_events(()) == 0
+        api.send_key_events(())
         assert calls == []
 
     def test_win32_input_api_raises_on_zero_insertion_without_error_code() -> None:
@@ -98,7 +97,10 @@ if sys.platform == "win32":
         ctypes.set_last_error(ERROR_INVALID_PARAMETER)
         api = Win32InputApi(send_input=fake_uipi_block)
         events = [KeyEvent(UNASSIGNED_KEY, key_up=False), KeyEvent(UNASSIGNED_KEY, key_up=True)]
-        with pytest.raises(InputInjectionError, match="inserted 0 of 2 events") as raised:
+        with pytest.raises(
+            InputInjectionError,
+            match=r"possibly by an elevated window.*inserted 0 of 2 events",
+        ) as raised:
             api.send_key_events(events)
         assert raised.value.requested == 2
         assert raised.value.inserted == 0
@@ -142,4 +144,4 @@ if sys.platform == "win32":
             _send_or_skip_when_session_blocks_input(blocked_api, events)
 
         allowed_api = Win32InputApi(send_input=lambda count, _inputs, _size: count)
-        assert _send_or_skip_when_session_blocks_input(allowed_api, events) == 2
+        _send_or_skip_when_session_blocks_input(allowed_api, events)

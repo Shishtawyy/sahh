@@ -4,8 +4,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from sahh.errors import InputInjectionError
-
 VK_CONTROL = 0x11
 VK_C = 0x43
 VK_V = 0x56
@@ -49,8 +47,8 @@ class KeyEvent:
 class InputApi(Protocol):
     """The Win32 keyboard calls the input adapter needs."""
 
-    def send_key_events(self, events: Sequence[KeyEvent]) -> int:
-        """SendInput; return the number of events inserted.
+    def send_key_events(self, events: Sequence[KeyEvent]) -> None:
+        """SendInput; insert every event in ``events``.
 
         Raises:
             InputInjectionError: If fewer events are inserted than requested.
@@ -101,10 +99,7 @@ class WindowsInputInjector:
             KeyEvent(virtual_key, key_up=True),
             KeyEvent(VK_CONTROL, key_up=True),
         ]
-        # UIPI drops input aimed at a window of higher integrity, such as an elevated one.
-        inserted = self._api.send_key_events(events)
-        if inserted != len(events):
-            raise InputInjectionError(requested=len(events), inserted=inserted)
+        self._api.send_key_events(events)
 
     def _release_held_modifiers(self) -> list[KeyEvent]:
         held = [key for key in HELD_MODIFIERS if self._api.is_key_down(key)]
