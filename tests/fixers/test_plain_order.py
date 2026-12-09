@@ -46,13 +46,13 @@ def _sigmoid(value: float) -> float:
 
 
 def test_logical_words_give_negative_clipped_evidence() -> None:
-    assert measure_order_evidence("ab ab", MODEL) == OrderEvidence(
+    assert measure_order_evidence("ab aab", MODEL) == OrderEvidence(
         likelihood_ratio=-6.0, word_final_letters=-2, prefix=-2, words=2
     )
 
 
 def test_reversed_words_give_positive_clipped_evidence() -> None:
-    assert measure_order_evidence("ba, ba", MODEL) == OrderEvidence(
+    assert measure_order_evidence("baa, ba", MODEL) == OrderEvidence(
         likelihood_ratio=6.0, word_final_letters=2, prefix=2, words=2
     )
 
@@ -69,27 +69,31 @@ def test_a_line_without_model_letters_has_no_evidence() -> None:
 
 
 def test_probability_applies_the_calibration() -> None:
-    probability = NgramOrder(SCRIPT, MODEL).probability("ba ba")
+    probability = NgramOrder(SCRIPT, MODEL).probability("baa ba")
     assert probability == pytest.approx(_sigmoid(6.0 + 0.5 * 2 + 0.25 * 2))
 
 
 def test_logical_lines_are_unlikely_to_be_visual() -> None:
-    probability = NgramOrder(SCRIPT, MODEL).probability("ab ab")
+    probability = NgramOrder(SCRIPT, MODEL).probability("ab aab")
     assert probability == pytest.approx(_sigmoid(-7.5))
 
 
 def test_a_script_letter_unknown_to_the_model_gives_no_evidence() -> None:
-    assert NgramOrder(SCRIPT, MODEL).probability("ba ba c") is None
+    assert NgramOrder(SCRIPT, MODEL).probability("baa ba c") is None
 
 
 def test_letters_of_other_scripts_do_not_block_evidence() -> None:
-    assert NgramOrder(SCRIPT, MODEL).probability("ba ba ZZ 12") is not None
+    assert NgramOrder(SCRIPT, MODEL).probability("baa ba ZZ 12") is not None
 
 
 def test_score_maps_the_probability_onto_the_order_detector_scale() -> None:
     detector: OrderDetector = NgramOrder(SCRIPT, MODEL)
-    assert detector.score("ba ba") == pytest.approx(2 * _sigmoid(7.5) - 1)
+    assert detector.score("baa ba") == pytest.approx(2 * _sigmoid(7.5) - 1)
     assert detector.score("12") is None
+
+
+def test_a_repeated_word_counts_once() -> None:
+    assert measure_order_evidence("ba ba ba", MODEL) == measure_order_evidence("ba", MODEL)
 
 
 DOCUMENTS = Path(__file__).parents[1] / "fixtures" / "documents"

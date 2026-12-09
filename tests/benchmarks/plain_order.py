@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from sahh.core.pack_registry import LanguagePackRegistry, entry_point_pack_sources
-from sahh.fixers.baked_repair.plain_order import VISUAL_ORDER_THRESHOLD, NgramOrder
+from sahh.fixers.baked_repair.plain_order import PLAIN_VISUAL_ORDER_THRESHOLD, NgramOrder
 from sahh.fixers.common.bidi import reorder_for_display
 
 DATA = Path(__file__).parent / "data"
@@ -192,7 +192,9 @@ class Benchmark:
         return f"{render_composition(composition(self.lines))}\n\n{render_table(tallies)}\n"
 
 
-def run_benchmark(paths: Sequence[Path], threshold: float = VISUAL_ORDER_THRESHOLD) -> Benchmark:
+def run_benchmark(
+    paths: Sequence[Path], threshold: float = PLAIN_VISUAL_ORDER_THRESHOLD
+) -> Benchmark:
     """Score the clean lines in ``paths`` and the real visual lines at ``threshold``."""
     detector = arabic_detector()
     lines = read_lines(paths)
@@ -204,7 +206,7 @@ def run_benchmark(paths: Sequence[Path], threshold: float = VISUAL_ORDER_THRESHO
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--development", action="store_true", help="score the development set")
-    parser.add_argument("--threshold", type=float, default=VISUAL_ORDER_THRESHOLD)
+    parser.add_argument("--threshold", type=float, default=PLAIN_VISUAL_ORDER_THRESHOLD)
     arguments = parser.parse_args()
     paths = DEVELOPMENT if arguments.development else HELD_OUT
     sys.stdout.write(run_benchmark(paths, arguments.threshold).render())

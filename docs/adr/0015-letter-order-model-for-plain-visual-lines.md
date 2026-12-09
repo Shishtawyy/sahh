@@ -28,10 +28,11 @@ only when the calibrated probability that it is visual reaches 0.999.
   alef wasla fold to alef, since spelling of hamza varies between sources. Words are maximal runs
   of letters the model knows. A line holding a letter of the script that the model does not know,
   such as Persian keheh or the veh of loanwords, gives no evidence.
-- **Evidence.** For each word of two letters or more, the log-likelihood ratio of the word read
-  reversed against read forward, clipped to three nats so that one rare word cannot decide a
-  line; letters that occur only word-finally (ة, ى) found at the start of a word; the article ال at
-  the start of a word against its reversal لا at the end.
+- **Evidence.** For each distinct word of two letters or more, the log-likelihood ratio of the
+  word read reversed against read forward, clipped to three nats so that one rare word cannot
+  decide a line; letters that occur only word-finally (ة, ى) found at the start of a word; the
+  article ال at the start of a word against its reversal لا at the end. A repeated word counts
+  once, since it is no independent evidence.
 - **Confidence.** A logistic regression on the three sums, fitted on held-out pairs of lines and
   their visual versions, gives the probability that the line is visual. It is reported through
   `Detection` like other evidence. The fixer reorders only at 0.999 and above, a threshold fixed

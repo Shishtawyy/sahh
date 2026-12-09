@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from sahh.fixers.baked_repair.plain_order import VISUAL_ORDER_THRESHOLD
+from sahh.fixers.baked_repair.plain_order import PLAIN_VISUAL_ORDER_THRESHOLD
 from tests.benchmarks.plain_order import (
     DEVELOPMENT,
     HELD_OUT,
@@ -45,7 +45,7 @@ def test_rates_come_from_the_counts() -> None:
 
 
 def test_a_clean_line_and_its_visual_version_are_both_scored() -> None:
-    tallies = evaluate([SALAM], arabic_detector(), VISUAL_ORDER_THRESHOLD)
+    tallies = evaluate([SALAM], arabic_detector(), PLAIN_VISUAL_ORDER_THRESHOLD)
     assert [tally.label for tally in tallies] == ["2-3 words", "All lines"]
     assert (tallies[-1].clean, tallies[-1].visual, tallies[-1].false_positives) == (1, 1, 0)
 

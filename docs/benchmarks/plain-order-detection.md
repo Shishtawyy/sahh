@@ -48,16 +48,21 @@ vocalised words.
 | Lines | Clean | False positives | False-positive rate | Visual | Detected | Recall | Precision |
 |---|--:|--:|--:|--:|--:|--:|--:|
 | 1 word | 513 | 0 | 0.00 % | 513 | 0 | 0.00 % | n/a |
-| 2-3 words | 3,373 | 0 | 0.00 % | 3,373 | 1,028 | 30.48 % | 100.00 % |
-| 4-7 words | 4,295 | 0 | 0.00 % | 4,295 | 3,797 | 88.41 % | 100.00 % |
+| 2-3 words | 3,373 | 0 | 0.00 % | 3,373 | 1,027 | 30.45 % | 100.00 % |
+| 4-7 words | 4,295 | 0 | 0.00 % | 4,295 | 3,795 | 88.36 % | 100.00 % |
 | 8+ words | 3,538 | 0 | 0.00 % | 3,538 | 3,533 | 99.86 % | 100.00 % |
-| All lines | 11,719 | 0 | 0.00 % | 11,719 | 8,358 | 71.32 % | 100.00 % |
+| All lines | 11,719 | 0 | 0.00 % | 11,719 | 8,355 | 71.29 % | 100.00 % |
 | Extracted in visual order | 0 | 0 | n/a | 5 | 4 | 80.00 % | 100.00 % |
 
 No held-out clean line is flagged. With zero false positives in 11,719 lines, the false-positive
 rate is below 0.026 percent at 95 percent confidence (rule of three), within the acceptance limit
 of 0.1 percent. Of the lines extracted in visual order, the one not detected is the two-word
 fragment `ةروتافلا يلامجإ`, at probability 0.998.
+
+The held-out set was scored twice. The first run, with no false positive and 8,358 detections,
+preceded a change found by a property test, not by the benchmark: a name the model misreads, such
+as بيروت, repeated three times reached the threshold, so each distinct word of a line now counts
+once. The table shows the second run, after the calibration was refitted.
 
 ## Development results
 
@@ -73,9 +78,9 @@ fragment `ةروتافلا يلامجإ`, at probability 0.998.
 |---|--:|--:|--:|--:|--:|--:|--:|
 | 1 word | 1,499 | 0 | 0.00 % | 1,463 | 1 | 0.07 % | 100.00 % |
 | 2-3 words | 3,079 | 1 | 0.03 % | 3,078 | 836 | 27.16 % | 99.88 % |
-| 4-7 words | 3,091 | 0 | 0.00 % | 3,090 | 2,262 | 73.20 % | 100.00 % |
-| 8+ words | 3,343 | 0 | 0.00 % | 3,342 | 3,228 | 96.59 % | 100.00 % |
-| All lines | 11,012 | 1 | 0.01 % | 10,973 | 6,327 | 57.66 % | 99.98 % |
+| 4-7 words | 3,091 | 0 | 0.00 % | 3,090 | 2,258 | 73.07 % | 100.00 % |
+| 8+ words | 3,343 | 0 | 0.00 % | 3,342 | 3,225 | 96.50 % | 100.00 % |
+| All lines | 11,012 | 1 | 0.01 % | 10,973 | 6,320 | 57.60 % | 99.98 % |
 | Extracted in visual order | 0 | 0 | n/a | 5 | 4 | 80.00 % | 100.00 % |
 
 The one development false positive is `ريو دي جانيرو`, the transliterated name Rio de Janeiro,
@@ -83,7 +88,8 @@ at probability 0.9996: foreign names have letter statistics unlike Arabic words.
 
 ## Reading the numbers
 
-- Single words are never flagged: one word cannot carry enough evidence.
+- Single words are not flagged: one word cannot carry enough evidence. The one detection among
+  development lines of one space-separated word is `نعم,لا,ربما`, three words joined by commas.
 - Two- and three-word lines are flagged only when their evidence is strong, so most stay as they
   are. Lines of four words or more are detected in most cases.
 - The model file `src/sahh/packs/languages/ar/letter-order.toml` holds 9,467 n-grams and 2,925

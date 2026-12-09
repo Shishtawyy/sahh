@@ -72,8 +72,9 @@ def _reason(*limitations: str) -> str:
     return REASON_SEPARATOR.join(limitations)
 
 
-# Lines (1-based) that the repair does not restore, keyed by case. Each reason is one or more
-# headings of the known limitations section in ADR 0008, which the corpus tests check.
+# Lines (1-based, as extracted) that the repair does not restore, keyed by case. Each reason is
+# one or more headings of the known limitations section in ADR 0008, which the corpus tests
+# check.
 KNOWN_LIMITATIONS: dict[str, dict[int, str]] = {
     "libreoffice-amiri__pypdf": {
         1: _reason(COMBINING_MARK, MOVED_PUNCTUATION),
@@ -95,6 +96,7 @@ KNOWN_LIMITATIONS: dict[str, dict[int, str]] = {
         4: _reason(MOVED_PUNCTUATION),
     },
     "reportlab-amiri__pdfminer": {1: _reason(DIACRITICS_REMOVED)},
+    "libreoffice-amiri__pdfminer": {1: _reason(COMBINING_MARK)},
     "reportlab-amiri__pdftotext": {
         1: _reason(DIACRITICS_REMOVED),
         4: _reason(MOVED_NUMBER_SPACES),
@@ -104,6 +106,12 @@ KNOWN_LIMITATIONS: dict[str, dict[int, str]] = {
 SPLIT_CASES: dict[str, str] = {
     "libreoffice-amiri__pdfminer": _reason(SPLIT_SENTENCES, VISUAL_BASE_LETTERS),
     "chromium-noto-naskh__pdfminer": _reason(SPLIT_SENTENCES, UNMAPPED_GLYPHS),
+}
+# Lines (1-based, as extracted) of split cases that hold one whole sentence, mapped to the
+# sentence (1-based); they are tested on their own.
+WHOLE_LINES: dict[str, dict[int, int]] = {
+    "libreoffice-amiri__pdfminer": {1: 1, 2: 2, 3: 3},
+    "chromium-noto-naskh__pdfminer": {},
 }
 # Poppler wraps right-to-left runs in bidi embedding controls; they are compared away, while
 # spaces still count.
@@ -244,6 +252,8 @@ def manifest_entry(case: str, generator: str, extractor: str) -> str:
     ]
     if case in SPLIT_CASES:
         entry.append(f'split_reason = "{SPLIT_CASES[case]}"')
+        whole = ", ".join(f'"{line}" = {sentence}' for line, sentence in WHOLE_LINES[case].items())
+        entry.append(f"whole_lines = {{ {whole} }}" if whole else "whole_lines = {}")
     limitations = KNOWN_LIMITATIONS.get(case, {})
     pairs = ", ".join(f'"{line}" = "{reason}"' for line, reason in sorted(limitations.items()))
     entry.append(f"limitations = {{ {pairs} }}" if pairs else "limitations = {}")
