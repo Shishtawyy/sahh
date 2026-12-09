@@ -66,3 +66,51 @@ transposition get no lexical evidence.
   lexicon covers Arabic, so only packs whose language it covers declare `lexical_order`.
 - The thresholds are constants in the fixer, validated against the corpus and the property
   tests. Moving them into pack data is deferred until a second script needs different values.
+
+## Known limitations
+
+The document fixtures in `tests/fixtures/documents/` run real sentences through LibreOffice,
+Chromium and reportlab, then through pypdf, pdfminer.six and pdftotext. Every line the repair
+does not restore is a strict expected failure whose reason names one or more headings below.
+
+### Combining mark separated from its letter
+
+A damma or other mark is extracted before its letter, or as a different character at the end
+of the line. Marks are not moved, because the evidence for where one belongs is the glyph
+position, which plain text no longer carries.
+
+### Punctuation or number moved in logical text
+
+pypdf returns a line in logical order but moves the final full stop to the start or into a
+number, or moves a number to the end. The letters are correct, so nothing marks the line as
+damaged.
+
+### Spaces moved around a number
+
+pdftotext wraps a number inside right-to-left text in embedding controls and places the
+neighbouring space on the wrong side of it.
+
+### Spaces inserted inside words
+
+Chromium's PDFs place glyph runs so that pdftotext emits a space inside many words. Removing
+them requires a lexicon to decide which spaces are real.
+
+### Glyphs without a Unicode mapping
+
+Some glyphs in Chromium's PDFs have no Unicode mapping, so pypdf and pdfminer.six emit NUL
+characters or wrong letters in their place. The text is lost and cannot be recovered.
+
+### Diacritics removed before drawing
+
+arabic-reshaper deletes harakat by default, so the PDF itself never contains the damma of
+"تُعد". The repaired line is correct apart from the missing mark.
+
+### Base letters in visual order
+
+pdfminer.six returns LibreOffice's text as base letters in visual order, without presentation
+forms. The repair leaves such lines unchanged, as stated in the consequences above.
+
+### Sentences split across lines
+
+pdfminer.six breaks a sentence into several lines around an embedded number or a run of
+glyphs, so no extracted line corresponds to one sentence.

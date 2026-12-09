@@ -2,3 +2,4 @@
 *.pdf binary
 *.png binary
 *.ico binary
+tests/fixtures/documents/*.txt -text
