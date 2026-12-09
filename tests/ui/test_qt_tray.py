@@ -12,7 +12,7 @@ from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey, Modifier
 from sahh.core.hotkey_manager import LayoutHotkeyController
 from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.core.settings import AppSettings
-from sahh.errors import PackValidationError
+from sahh.errors import HotkeyRegistrationError, PackValidationError
 from sahh.ui import app as tray_app
 from sahh.ui.app import (
     EXIT_ERROR,
@@ -398,6 +398,63 @@ def test_run_tray_installs_native_filter_and_rebinds_hotkey_through_runtime(
     ]
     assert closed == 1
     assert registered == {}
+
+
+def test_run_tray_notifies_startup_hotkey_conflict_after_tray_icon_is_visible(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    _ = qapp
+    state_at_notify: list[tuple[bool, bool]] = []
+
+    class _TakenBackend:
+        def register(self, hotkey: Hotkey, _callback: object) -> None:
+            message = f"{hotkey} is in use by another application"
+            raise HotkeyRegistrationError(message)
+
+        def unregister(self, _hotkey: Hotkey) -> None:
+            return None
+
+    class _MemStore:
+        def load(self) -> AppSettings:
+            return AppSettings()
+
+        def save(self, _settings: AppSettings) -> None:
+            return None
+
+    def fake_runtime_factory(_services: Services, hooks: DesktopHooks) -> DesktopRuntime:
+        class _SpyNotifier:
+            def notify(self, title: str, message: str) -> None:
+                assert isinstance(hooks.notifier, QtTrayView)
+                state_at_notify.append(
+                    (
+                        hooks.notifier.tray_icon.isVisible(),
+                        not hooks.notifier.tray_icon.icon().isNull(),
+                    )
+                )
+                hooks.notifier.notify(title, message)
+
+        controller = LayoutHotkeyController(
+            backend=_TakenBackend(),
+            settings_store=_MemStore(),
+            notifier=_SpyNotifier(),
+            on_triggered=lambda: None,
+        )
+        return DesktopRuntime(
+            hotkey_controller=controller,
+            display_layout=None,
+            dispatch_native_message=None,
+            close=controller.stop,
+        )
+
+    options = TrayOptions(
+        lock_path=tmp_path / "sahh-tray.lock",
+        settings_path=tmp_path / "settings.toml",
+        runtime_factory=fake_runtime_factory,
+        run_loop=lambda _application: EXIT_OK,
+        is_tray_available=lambda: True,
+    )
+    assert run_tray(["sahh-tray"], options) == EXIT_OK
+    assert state_at_notify == [(True, True)]
 
 
 def test_obtain_application_reuses_or_creates_instance(qapp: QApplication) -> None:

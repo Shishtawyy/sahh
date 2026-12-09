@@ -163,6 +163,10 @@ def _run_configured_shell(
         view.set_change_hotkey_handler(presenter.request_change_hotkey)
         presenter.start()
         view.show()
+        # Register the startup hotkey only after the tray icon is visible so any registration
+        # conflict notification can be displayed by the platform tray.
+        if runtime.hotkey_controller is not None:
+            presenter.set_active_hotkey(runtime.hotkey_controller.start())
         logger.info("sahh-tray started")
 
         runner = active.run_loop if active.run_loop is not None else _exec_application
@@ -180,10 +184,9 @@ def _build_hotkey_binding(runtime: DesktopRuntime, prompt: HotkeyPrompt) -> Tray
     controller = runtime.hotkey_controller
     if controller is None:
         return TrayHotkeyBinding(supported=False, display_layout=runtime.display_layout)
-    initial_hotkey = controller.start()
     return TrayHotkeyBinding(
         supported=True,
-        initial_hotkey=initial_hotkey,
+        initial_hotkey=None,
         display_layout=runtime.display_layout,
         on_change_hotkey=lambda: _rebind_hotkey(controller, runtime.display_layout, prompt),
     )
