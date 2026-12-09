@@ -6,6 +6,7 @@ import pytest
 from tools.benchmarks import build_clean_lines as builder
 from tools.benchmarks.build_clean_lines import (
     SourceMismatchError,
+    android_lines,
     chromium_lines,
     clean_lines,
     django_lines,
@@ -71,6 +72,24 @@ def test_chromium_messages_without_placeholders_are_kept_verbatim(tmp_path: Path
     path = tmp_path / "ui_strings_ar.xtb"
     path.write_text(XTB, encoding="utf-8")
     assert chromium_lines([path]) == [f"{SALAM} & {KITAB}", KITAB, SALAM]
+
+
+ANDROID = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">'
+    f'<string name="a" msgid="1">"{SALAM} \\"{KITAB}\\""</string>'
+    f'<string name="b" msgid="2">"<xliff:g id="N">%1$s</xliff:g> {SALAM}"</string>'
+    f'<string name="c" msgid="3">"{KITAB} %d"</string>'
+    f'<string name="d" msgid="4">"{KITAB}\\n{SALAM}\\\'s"</string>'
+    f'<plurals name="e"><item quantity="one">"{SALAM}"</item></plurals>'
+    "</resources>"
+)
+
+
+def test_android_strings_without_placeholders_are_unescaped(tmp_path: Path) -> None:
+    path = tmp_path / "strings.xml"
+    path.write_text(ANDROID, encoding="utf-8")
+    assert android_lines([path]) == [f'{SALAM} "{KITAB}"', KITAB, f"{SALAM}'s"]
 
 
 def test_clean_lines_keep_distinct_arabic_lines_in_order() -> None:

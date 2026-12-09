@@ -14,6 +14,7 @@ from sahh.fixers.baked_repair.plain_order import (
     visual_order_probability,
 )
 from sahh.fixers.baked_repair.reorder import paragraph_direction, reorder_visual_line
+from sahh.fixers.common.bidi import reorder_for_display
 from sahh.fixers.common.brackets import repair_mirrored_pairs
 from sahh.fixers.common.lines import split_line_ending, split_lines
 
@@ -117,7 +118,7 @@ class BakedRepairFixer:
         if assessment is None:
             return line
         if assessment.is_plain_visual:
-            return self._reorder(body) + ending
+            return (self._reorder_plain(body) or body) + ending
         if not assessment.is_shaped:
             return line
         repaired = body
@@ -127,9 +128,14 @@ class BakedRepairFixer:
         repaired = fold_presentation_forms(repaired, self._script)
         return repair_mirrored_pairs(repaired, self._script.mirrored_pairs) + ending
 
-    def _reorder(self, line: str) -> str:
+    def _reorder_plain(self, line: str) -> str | None:
+        # Base letters carry no joining evidence of the paragraph direction, so a repair is
+        # kept only if laying it out as a producer does, UAX #9 without mirroring and with the
+        # direction taken from the repaired text, gives the line back. Otherwise the direction
+        # was guessed wrong and the result would not be the text the producer started from.
         reordered = reorder_visual_line(line, paragraph_direction(line, self._script))
-        return repair_mirrored_pairs(reordered, self._script.mirrored_pairs)
+        repaired = repair_mirrored_pairs(reordered, self._script.mirrored_pairs)
+        return repaired if reorder_for_display(repaired) == line else None
 
     def _assess(self, line: str) -> _LineAssessment | None:
         # python-bidi encodes text as UTF-8, which cannot carry lone surrogates. They only come
@@ -171,7 +177,7 @@ class BakedRepairFixer:
         probability = None if score is None else visual_order_probability(score)
         if probability is None or probability < PLAIN_VISUAL_ORDER_THRESHOLD:
             return None
-        return probability
+        return None if self._reorder_plain(line) is None else probability
 
 
 class BakedRepairFactory:

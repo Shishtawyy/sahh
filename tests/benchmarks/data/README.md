@@ -1,6 +1,6 @@
 # Benchmark data
 
-Clean Arabic lines for the plain-order benchmark (`docs/benchmarks/plain-order-detection.md`),
+Clean Arabic lines for the plain-order benchmark (`docs/benchmarks/plain-order-repair.md`),
 extracted verbatim by `tools/benchmarks/build_clean_lines.py`. Each file keeps the licence of
 its source. None of this text is used to train the letter-order model.
 
@@ -10,6 +10,7 @@ its source. None of this text is used to train the letter-order model.
 | `development/django.txt` | Arabic Django translations, django/django at 772fe0ac781c31cba6827337dcaeb7f08b7473b2 | BSD 3-Clause |
 | `development/pud.txt` | Sentences of UD Arabic-PUD, UniversalDependencies/UD_Arabic-PUD at c606299bc9eb8baa6c61c8dd3efc9a0fbf73aa87 | CC BY-SA 3.0 |
 | `held-out/chromium.txt` | Arabic Chromium translations, chromium/chromium at 40db13ad01637211791b3036dbaaefb10e346f00 | BSD 3-Clause |
+| `confirmation/android.txt` | Arabic Android string resources, aosp-mirror/platform_frameworks_base at 1cdfff555f4a21f71ccc978290e2e212e2f8b168 and aosp-mirror/platform_packages_apps_settings at 7c598253ff60f06f8e6fe046f18fd88e9daa72d3 | Apache 2.0 |
 
 ## development/firefox.txt
 
@@ -92,3 +93,14 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## confirmation/android.txt
+
+Android Code, Copyright 2005-2008 The Android Open Source Project. This product includes
+software developed as part of The Android Open Source Project (http://source.android.com).
+
+The lines are taken from `core/res/res/values-ar/strings.xml` and
+`packages/SystemUI/res/values-ar/strings.xml` of https://github.com/aosp-mirror/platform_frameworks_base
+and `res/values-ar/strings.xml` of https://github.com/aosp-mirror/platform_packages_apps_settings,
+with Android string escapes resolved; strings with placeholders are left out. They are
+distributed under the Apache License, Version 2.0, whose text is in `confirmation/NOTICE`.

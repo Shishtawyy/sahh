@@ -15,6 +15,7 @@ from sahh.fixers.baked_repair import BakedRepairFactory
 from sahh.fixers.baked_repair.fixer import BakedRepairFixer
 from sahh.fixers.baked_repair.order import JoiningFormOrder
 from sahh.fixers.baked_repair.plain_order import PLAIN_VISUAL_ORDER_THRESHOLD
+from sahh.fixers.common.bidi import reorder_for_display
 from sahh.fixers.common.lines import PARAGRAPH_SEPARATORS
 
 RIGHT_TO_LEFT_EMBEDDING = chr(0x202B)
@@ -113,6 +114,19 @@ def test_plain_lines_below_the_threshold_are_left_unchanged(arabic_pack: Languag
     )
     assert fixer.fix(SENTENCE[::-1]) == SENTENCE[::-1]
     assert fixer.detect(SENTENCE[::-1]).confidence == 0.0
+
+
+def test_a_reordering_that_does_not_reproduce_the_line_is_not_applied(
+    arabic_pack: LanguagePack,
+) -> None:
+    # Read right to left, this visual line yields a logical line that UAX #9 lays out
+    # differently, so the reordering would not be the inverse of the producer's.
+    fixer = BakedRepairFixer(
+        arabic_pack.script, JoiningFormOrder(arabic_pack.script), FixedOrder(1.0)
+    )
+    visual = reorder_for_display("{ $count } من أصل { $total } كلمات السر")
+    assert fixer.fix(visual) == visual
+    assert fixer.detect(visual).confidence == 0.0
 
 
 def test_plain_order_is_not_judged_on_lines_with_presentation_forms(
