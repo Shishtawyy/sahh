@@ -18,6 +18,7 @@ from sahh.errors import PackSelectionError, SahhError, TextTransferError
 
 logger = logging.getLogger(__name__)
 
+PROGRAM_NAME = "sahh"
 DISTRIBUTION_NAME = "sahh"
 REPAIR_FIXER_ID = "baked_repair"
 ENCODING = "utf-8"
@@ -193,15 +194,36 @@ def _threshold(value: str) -> float:
     return threshold
 
 
+class _VersionAction(argparse.Action):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        _namespace: argparse.Namespace,
+        _values: object,
+        _option_string: str | None = None,
+    ) -> None:
+        sys.stdout.write(f"{_version_text(parser.prog)}\n")
+        parser.exit(EXIT_OK)
+
+
+def _version_text(program: str) -> str:
+    try:
+        return f"{program} {metadata.version(DISTRIBUTION_NAME)}"
+    except metadata.PackageNotFoundError:
+        return f"{program} (version unknown)"
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog=DISTRIBUTION_NAME,
+        prog=PROGRAM_NAME,
         description="Repair right-to-left text broken by PDF extraction and copy and paste.",
     )
     parser.add_argument(
         "--version",
-        action="version",
-        version=f"%(prog)s {metadata.version(DISTRIBUTION_NAME)}",
+        action=_VersionAction,
+        nargs=0,
+        default=argparse.SUPPRESS,
+        help="show program's version number and exit",
     )
     parser.add_argument(
         "--packs-dir",
