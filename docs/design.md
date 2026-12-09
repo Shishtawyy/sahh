@@ -148,9 +148,9 @@ The fixer registry combines every factory with every pack whose capabilities sat
 
 ### 4.5 Technology
 
-Python 3.11+, managed with uv. Qt 6 through PySide6 for the user interface. Reused libraries:
-python-bidi (UAX #9), arabic-reshaper (shaping). Packaging:
-PyInstaller with Inno Setup on Windows, AppImage and pipx on Linux.
+Python 3.11+, managed with uv. Qt 6 through PySide6 for the user interface. Reused library:
+python-bidi (UAX #9). Shaping data is generated from the Unicode Character Database
+(ADR 0014). Packaging: PyInstaller with Inno Setup on Windows, AppImage and pipx on Linux.
 
 ## 5. Testing strategy
 

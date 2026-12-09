@@ -98,7 +98,16 @@ characters or wrong letters in their place. The text is lost and cannot be recov
 ### Diacritics removed before drawing
 
 arabic-reshaper deletes harakat by default, so the PDF itself never contains the damma of
-"تُعد". The repaired line is correct apart from the missing mark.
+"تُعد". The repaired line is correct apart from the missing mark. Sahh's own pre-shaping keeps
+harakat (ADR 0014); the loss happens in the producer and cannot be repaired.
+
+### Marks after their letter in visual order
+
+Producers that lay text out for engines without bidi, Sahh's own shape-and-reverse mode
+included, place each mark after its letter in the visual stream so that the engine attaches it
+to the right glyph. Reordering such a line puts the mark before its letter. Telling these marks
+apart from marks reversed together with their letters needs the producer's convention, which the
+text does not record.
 
 ### Base letters in visual order
 

@@ -3,25 +3,17 @@
 import textwrap
 from enum import StrEnum
 
-from arabic_reshaper import ArabicReshaper
-
 from sahh.core.detection import Detection
 from sahh.core.language_pack import LanguagePack
 from sahh.core.script import Script
-from sahh.errors import InvalidWrapWidthError
+from sahh.errors import InvalidWrapWidthError, MissingShapingDataError
 from sahh.fixers.common.bidi import reorder_and_mirror
 from sahh.fixers.common.lines import split_line_ending, split_lines
+from sahh.fixers.preshape.shaper import Shaper, move_marks_before_bases
 
 FIXER_ID = "preshape"
 REQUIRED_CAPABILITY = "preshape"
 DEFAULT_LINE_BREAK = "\n"
-# Harakat are kept because they change meaning. The Allah ligature is a single word glyph
-# that some fonts lack and that baked-text repair keeps as one character, so it is not formed.
-_SHAPING_SETTINGS = {"delete_harakat": False, "ARABIC LIGATURE ALLAH": False}
-# arabic-reshaper drops marks that precede every letter of its input when it shifts marks. A
-# private-use character in front gives them a letter to attach to; it joins with nothing, so
-# the forms of the real letters do not change, and it is removed after shaping.
-_ANCHOR_CANDIDATES = range(0xE000, 0xF900)
 
 
 class ShapingMode(StrEnum):
@@ -57,24 +49,21 @@ class PreshapeFixer:
 
         Raises:
             InvalidWrapWidthError: If ``wrap_width`` is not positive.
+            MissingShapingDataError: If ``script`` has no shaping data.
         """
         if wrap_width is not None and wrap_width < 1:
             message = f"wrap width must be positive, got {wrap_width}"
             raise InvalidWrapWidthError(message)
+        if script.shaping is None:
+            message = f"script {script.script_id!r} has no shaping data"
+            raise MissingShapingDataError(message)
         self._script = script
         self._mode = mode
         self._wrap_width = wrap_width
-        # In visual order a combining mark must follow its letter for engines that attach it
-        # to the preceding glyph; shifting before the reversal puts it there (UAX #9, rule L3).
-        self._reshaper = ArabicReshaper(
-            configuration={
-                **_SHAPING_SETTINGS,
-                "shift_harakat_position": mode is ShapingMode.SHAPE_AND_REVERSE,
-            }
-        )
+        self._shaper = Shaper(script.shaping)
         # Letters without presentation forms, such as tatweel, stay as they are after shaping;
         # counting them as unshaped would reverse an already shaped line on every run.
-        self._shapeable = self._shapeable_letters()
+        self._shapeable = frozenset(script.shaping.forms)
 
     @property
     def fixer_id(self) -> str:
@@ -98,26 +87,8 @@ class PreshapeFixer:
         """
         return "".join(self._fix_line(line) for line in split_lines(text))
 
-    def _reshape(self, segment: str) -> str:
-        anchor = next((chr(code) for code in _ANCHOR_CANDIDATES if chr(code) not in segment), None)
-        if anchor is None:
-            return str(self._reshaper.reshape(segment))
-        return str(self._reshaper.reshape(anchor + segment)).replace(anchor, "", 1)
-
     def _is_unshaped(self, char: str) -> bool:
         return char in self._shapeable
-
-    def _shapeable_letters(self) -> frozenset[str]:
-        letters = (
-            chr(codepoint)
-            for block in self._script.letter_ranges
-            for codepoint in range(block.first, block.last + 1)
-        )
-        return frozenset(
-            letter
-            for letter in letters
-            if self._script.is_script_letter(letter) and self._reshape(letter) != letter
-        )
 
     def _fix_line(self, line: str) -> str:
         body, ending = split_line_ending(line)
@@ -136,10 +107,13 @@ class PreshapeFixer:
         ) or [body]
 
     def _shape(self, segment: str) -> str:
-        shaped = self._reshape(segment)
+        shaped = self._shaper.shape(segment)
         if self._mode is ShapingMode.SHAPE_ONLY:
             return shaped
-        return reorder_and_mirror(shaped, self._script.mirrored_pairs)
+        # In visual order a combining mark must follow its letter for engines that attach it
+        # to the preceding glyph; moving it before the reversal puts it there (UAX #9, L3).
+        moved = move_marks_before_bases(shaped, self._shaper.table)
+        return reorder_and_mirror(moved, self._script.mirrored_pairs)
 
 
 class PreshapeFactory:

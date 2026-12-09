@@ -9,6 +9,7 @@ import pytest
 from sahh.core.fixer import Fixer
 from sahh.core.language_pack import LanguagePack
 from sahh.fixers.baked_repair import BakedRepairFactory
+from sahh.fixers.preshape import PreshapeFactory, ShapingMode
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "tests" / "fixtures" / "documents"
@@ -118,3 +119,26 @@ def test_every_situation_names_one_sentence() -> None:
 @pytest.mark.parametrize("reason", _reasons())
 def test_limitation_reasons_name_known_limitations(reason: str) -> None:
     assert set(reason.split(REASON_SEPARATOR)) <= _limitation_headings()
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        ShapingMode.SHAPE_ONLY,
+        pytest.param(
+            ShapingMode.SHAPE_AND_REVERSE,
+            marks=pytest.mark.xfail(
+                reason="ADR 0008 known limitations: Marks after their letter in visual order",
+                strict=True,
+            ),
+        ),
+    ],
+)
+def test_preshaping_keeps_harakat_that_repair_then_restores(
+    arabic_pack: LanguagePack, fixer: Fixer, mode: ShapingMode
+) -> None:
+    # The lecture notes line fails above because its producer deleted the damma; Sahh's own
+    # pre-shaping keeps it, so the sentence survives pre-shaping and repair intact.
+    lecture_notes = SOURCES[0]
+    shaped = PreshapeFactory(mode).create(arabic_pack).fix(lecture_notes)
+    assert fixer.fix(shaped) == lecture_notes

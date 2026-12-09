@@ -315,3 +315,15 @@ def test_pack_data_files_lists_shaping_data_after_scripts(tmp_path: Path) -> Non
     _add_layouts(root, "first")
     folders = [Path(str(data_file)).parent.name for data_file in pack_data_files(root)]
     assert folders == ["scripts", "shaping", "layouts", "tt"]
+
+
+def test_later_shaping_data_overrides_earlier_with_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    first = _make_root(tmp_path / "first", scripts=("Test",))
+    second = _make_root(tmp_path / "second")
+    _add_shaping(first, "Test")
+    _add_shaping(second, "Test")
+    with caplog.at_level(logging.WARNING):
+        LanguagePackRegistry.load([DirectoryPackSource(first), DirectoryPackSource(second)])
+    assert "overrides the shaping data of 'Test'" in caplog.text
