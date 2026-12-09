@@ -28,6 +28,10 @@ Shape with a small shaper in `sahh.fixers.preshape.shaper`, driven by data in th
   form, such as most of Arabic Supplement, join neither neighbour.
 - **Invariant.** The output keeps logical order, every mark and every character without a form,
   so NFKC folds it back to the input when the input is in NFKC. Property tests check this.
+- **Marks in visual order.** Before shape-and-reverse output is reversed, the nonspacing marks
+  of each right-to-left letter are moved before it in reverse order, so that after the reversal
+  the letter is followed by its marks in logical order (UAX #9, L3). Format controls such as
+  isolates, LRM, ALM and ZWJ, and marks on left-to-right letters, keep their places.
 
 Intentional differences from arabic-reshaper, each with a test in
 `tests/fixers/test_shaper_differential.py`; on a generated corpus of 5,000 words the outputs are

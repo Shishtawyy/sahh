@@ -112,7 +112,7 @@ class PreshapeFixer:
             return shaped
         # In visual order a combining mark must follow its letter for engines that attach it
         # to the preceding glyph; moving it before the reversal puts it there (UAX #9, L3).
-        moved = move_marks_before_bases(shaped, self._shaper.table)
+        moved = move_marks_before_bases(shaped)
         return reorder_and_mirror(moved, self._script.mirrored_pairs)
 
 

@@ -6,7 +6,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from sahh.core.script import Script
-from sahh.core.shaping import JoiningType
+from sahh.fixers.common.bidi import reorder_and_mirror
 from sahh.fixers.preshape.shaper import Shaper, move_marks_before_bases
 
 NORMALIZATION: Final = "NFKC"
@@ -47,14 +47,31 @@ def test_shaping_keeps_every_mark_in_order(shaper: Shaper, text: str) -> None:
 
 
 @given(text=ARABIC_LINE)
-def test_moving_marks_keeps_every_character(shaper: Shaper, text: str) -> None:
-    moved = move_marks_before_bases(text, shaper.table)
-    assert sorted(moved) == sorted(text)
+def test_moving_marks_keeps_every_character(text: str) -> None:
+    assert sorted(move_marks_before_bases(text)) == sorted(text)
 
 
 @given(text=ARABIC_LINE)
-def test_moving_marks_leaves_text_without_marks_unchanged(shaper: Shaper, text: str) -> None:
-    unmarked = "".join(
-        char for char in text if shaper.table.joining_type(char) is not JoiningType.TRANSPARENT
-    )
-    assert move_marks_before_bases(unmarked, shaper.table) == unmarked
+def test_moving_marks_leaves_text_without_marks_unchanged(text: str) -> None:
+    unmarked = "".join(char for char in text if unicodedata.bidirectional(char) != "NSM")
+    assert move_marks_before_bases(unmarked) == unmarked
+
+
+# Letters and harakat only, so each line is one right-to-left run that the reversal flips.
+VOCALISED_CLUSTERS = st.lists(
+    st.tuples(
+        st.characters(min_codepoint=0x0628, max_codepoint=0x063A),
+        st.text(alphabet=st.characters(min_codepoint=0x064B, max_codepoint=0x0652), max_size=3),
+    ),
+    min_size=1,
+    max_size=8,
+)
+
+
+@given(clusters=VOCALISED_CLUSTERS)
+def test_marks_follow_their_letter_in_logical_order_after_reversal(
+    clusters: list[tuple[str, str]],
+) -> None:
+    logical = "".join(letter + marks for letter, marks in clusters)
+    visual = "".join(letter + marks for letter, marks in reversed(clusters))
+    assert reorder_and_mirror(move_marks_before_bases(logical), ()) == visual
