@@ -33,6 +33,7 @@ def test_satisfies_the_hotkey_port() -> None:
         ("Shift+Win+1", MOD_SHIFT | MOD_WIN, 0x31),
         ("Ctrl+F12", MOD_CONTROL, 0x7B),
         ("Alt+F24", MOD_ALT, 0x87),
+        ("Ctrl+Backquote", MOD_CONTROL, 0xC0),
     ],
 )
 def test_registers_with_win32_codes_and_without_auto_repeat(

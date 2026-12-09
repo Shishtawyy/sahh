@@ -1,0 +1,74 @@
+"""Installed and foreground keyboard layouts via Win32 HKL handles."""
+
+from collections.abc import Mapping
+from typing import Protocol
+
+WORD_MASK = 0xFFFF
+DWORD_MASK = 0xFFFFFFFF
+WORD_SHIFT = 16
+VARIANT_FLAG_MASK = 0xF000
+VARIANT_FLAG_VALUE = 0xF000
+VARIANT_ID_MASK = 0x0FFF
+
+
+class LayoutApi(Protocol):
+    """Win32 and registry queries needed to resolve installed keyboard layouts."""
+
+    def keyboard_layout_handles(self) -> tuple[int, ...]:
+        """GetKeyboardLayoutList; return installed HKL handles."""
+        ...
+
+    def foreground_layout_handle(self) -> int:
+        """GetKeyboardLayout for the foreground window's thread."""
+        ...
+
+    def variant_klids_by_layout_id(self) -> Mapping[int, str]:
+        """Map 12-bit ``Layout Id`` values from the registry to 8-hex-digit KLIDs."""
+        ...
+
+
+def hkl_to_klid(handle: int, variant_klids: Mapping[int, str]) -> str | None:
+    """Convert a Win32 ``HKL`` handle to an 8-hex-digit lowercase KLID, or ``None`` if zero."""
+    unsigned = handle & DWORD_MASK
+    if unsigned == 0:
+        return None
+    high_word = (unsigned >> WORD_SHIFT) & WORD_MASK
+    low_word = unsigned & WORD_MASK
+    # Variant layouts (such as Arabic 102 or Dvorak) store 0xF000 | LayoutId in the high word;
+    # standard layouts store the physical layout LANGID directly in the high word.
+    if (high_word & VARIANT_FLAG_MASK) == VARIANT_FLAG_VALUE:
+        layout_number = high_word & VARIANT_ID_MASK
+        mapped = variant_klids.get(layout_number)
+        if mapped is not None:
+            return mapped.lower()
+        return f"f{layout_number:03x}{low_word:04x}"
+    device = high_word if high_word != 0 else low_word
+    return f"{device:08x}"
+
+
+class WindowsLayoutProvider:
+    """``LayoutProvider`` over Win32 ``GetKeyboardLayoutList`` and ``GetKeyboardLayout``."""
+
+    def __init__(self, api: LayoutApi) -> None:
+        """Create a provider backed by ``api``."""
+        self._api = api
+        self._variants: Mapping[int, str] | None = None
+
+    def installed_layout_ids(self) -> tuple[str, ...]:
+        """Return unique installed KLIDs in the order reported by Windows."""
+        variants = self._variant_map()
+        seen: list[str] = []
+        for handle in self._api.keyboard_layout_handles():
+            klid = hkl_to_klid(handle, variants)
+            if klid is not None and klid not in seen:
+                seen.append(klid)
+        return tuple(seen)
+
+    def active_layout_id(self) -> str | None:
+        """Return the KLID active in the foreground window, or ``None`` if unknown."""
+        return hkl_to_klid(self._api.foreground_layout_handle(), self._variant_map())
+
+    def _variant_map(self) -> Mapping[int, str]:
+        if self._variants is None:
+            self._variants = self._api.variant_klids_by_layout_id()
+        return self._variants
