@@ -38,11 +38,12 @@ HELD_MODIFIERS = (
 )
 MENU_KEYS = frozenset({VK_LWIN, VK_RWIN, VK_LMENU, VK_RMENU})
 ARROW_KEYS = {CaretDirection.LEFT: VK_LEFT, CaretDirection.RIGHT: VK_RIGHT}
-# The generic Shift, Ctrl and Alt codes report either side; Win has no generic code.
+# Both the generic and left/right virtual-key codes are checked so callers and doubles using
+# either representation report the modifier consistently.
 MODIFIER_KEYS = {
-    Modifier.CTRL: (VK_CONTROL,),
-    Modifier.ALT: (VK_MENU,),
-    Modifier.SHIFT: (VK_SHIFT,),
+    Modifier.CTRL: (VK_CONTROL, VK_LCONTROL, VK_RCONTROL),
+    Modifier.ALT: (VK_MENU, VK_LMENU, VK_RMENU),
+    Modifier.SHIFT: (VK_SHIFT, VK_LSHIFT, VK_RSHIFT),
     Modifier.WIN: (VK_LWIN, VK_RWIN),
 }
 

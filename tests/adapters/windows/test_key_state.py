@@ -1,8 +1,11 @@
 from sahh.adapters.windows.hotkey import VK_OEM_3
 from sahh.adapters.windows.input import (
     VK_CONTROL,
+    VK_LMENU,
     VK_LWIN,
     VK_MENU,
+    VK_RCONTROL,
+    VK_RSHIFT,
     VK_RWIN,
     VK_SHIFT,
     WindowsKeyStateReader,
@@ -38,3 +41,9 @@ def test_win_counts_as_held_on_either_side() -> None:
         "Win",
         "A",
     )
+
+
+def test_sided_ctrl_alt_and_shift_virtual_keys_count_as_held() -> None:
+    hotkey = Hotkey.parse("Ctrl+Alt+Shift+Backquote")
+    reader = WindowsKeyStateReader(FakeInputApi(held={VK_RCONTROL, VK_LMENU, VK_RSHIFT}))
+    assert reader.held_keys(hotkey) == ("Ctrl", "Alt", "Shift")
