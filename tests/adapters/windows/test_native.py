@@ -7,6 +7,8 @@ import sys
 
 if sys.platform == "win32":
     import ctypes
+    import threading
+    import time
     from collections.abc import Iterator, Sequence
 
     import pytest
@@ -28,10 +30,12 @@ if sys.platform == "win32":
         Win32HotkeyApi,
         Win32InputApi,
         Win32LayoutApi,
+        Win32MessageWaitApi,
         build_native_msg_buffer,
         extract_wm_hotkey_id,
         resolve_focused_window,
     )
+    from sahh.adapters.windows.waiting import SentMessagePumpingSleeper
     from sahh.errors import InputInjectionError
 
     VK_F24 = 0x87
@@ -199,3 +203,30 @@ if sys.platform == "win32":
         other_buf, other_addr = build_native_msg_buffer(0x0010, 7)
         assert other_buf is not None
         assert extract_wm_hotkey_id(other_addr) is None
+
+    def test_the_clipboard_owner_answers_another_thread_while_sleeping(
+        clipboard: WindowsClipboard,
+    ) -> None:
+        # EmptyClipboard sends WM_DESTROYCLIPBOARD to the owner and waits for the reply, which
+        # is the copy that stalled after a conversion left Sahh owning the clipboard.
+        sleep_seconds = 1.0
+        clipboard.write_text("owned by this thread")
+        emptied_after: list[float] = []
+
+        def empty_from_another_thread() -> None:
+            api = Win32ClipboardApi()
+            started = time.monotonic()
+            if api.open_clipboard(0):
+                try:
+                    api.empty_clipboard()
+                finally:
+                    api.close_clipboard()
+            emptied_after.append(time.monotonic() - started)
+
+        worker = threading.Thread(target=empty_from_another_thread)
+        worker.start()
+        SentMessagePumpingSleeper(Win32MessageWaitApi()).sleep(sleep_seconds)
+        worker.join(timeout=sleep_seconds)
+
+        assert emptied_after
+        assert emptied_after[0] < sleep_seconds / 2

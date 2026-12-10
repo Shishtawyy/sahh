@@ -33,7 +33,8 @@ class TomlSettingsStore:
     def load(self) -> AppSettings:
         """Load settings from disk, falling back to defaults on missing or invalid files."""
         if not self._path.is_file():
-            logger.warning("settings file %s not found; using defaults", self._path)
+            # A missing file is the normal state until the user first changes a setting.
+            logger.debug("settings file %s not found; using defaults", self._path)
             return AppSettings()
         try:
             raw = self._path.read_text(encoding="utf-8")
