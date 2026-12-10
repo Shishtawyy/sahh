@@ -30,7 +30,9 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
 - **Caret stops.** `sahh.core.caret.caret_steps` approximates extended grapheme clusters
   (UAX #29): CRLF is one stop (rule GB3), a surrogate pair is one code point and so one stop,
   combining and spacing marks, variation selectors and emoji modifiers add none (GB9, GB9a), ZWJ
-  adds none and joins a following pictographic character (GB9, GB11), regional indicators pair
+  adds none and joins a following pictographic character (GB9, and GB11 simplified: the
+  character before the ZWJ is not checked, and every symbol of category So or at U+1F000 and
+  above counts as pictographic), regional indicators pair
   into one flag (GB12, GB13), and conjoining Hangul jamo join into syllables (GB6 to GB8). A ZWJ
   between letters, as in Persian, does not join them. Arabic harakat are nonspacing marks and so
   join the letter before them; whether every application keeps the caret from stopping between
@@ -59,8 +61,11 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
   mean the application did not answer the copy in time, and then the extension stays in place
   and Shift+Right extends from it. When neither direction selects the pasted text, Sahh logs it
   and design section 2.2 behaviour applies: the user selects the text to revert it. A failure
-  to send the keys is logged as a warning; the conversion stands and the clipboard is still
-  restored.
+  to send the keys or to read the clipboard while selecting is logged as a warning; the
+  conversion stands and the clipboard is still restored. When the failure comes from the check
+  copy, the extension is not undone, since how far it reached is unknown, so text next to the
+  pasted text can stay selected. If restoring the clipboard then fails as well, the press
+  reports the error and the layout is not switched.
 - **Alternatives rejected.** `EM_SETSEL` reaches only Win32 edit and RichEdit controls, not Word
   or browsers. UI Automation text ranges select in logical units in most applications, but need a
   COM binding and per-application character units, a larger dependency than the problem.
