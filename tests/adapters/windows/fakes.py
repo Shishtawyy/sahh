@@ -24,6 +24,7 @@ class FakeClipboardApi:
     fail_lock: bool = False
     fail_set_formats: set[int] = field(default_factory=set)
     fail_register: bool = False
+    fail_register_names: set[str] = field(default_factory=set)
     fail_window: bool = False
     contents: dict[int, int] = field(default_factory=dict)
     heap: dict[int, bytearray] = field(default_factory=dict)
@@ -80,7 +81,7 @@ class FakeClipboardApi:
         return handle
 
     def register_clipboard_format(self, name: str) -> int:
-        if self.fail_register:
+        if self.fail_register or name in self.fail_register_names:
             return 0
         return self.formats.setdefault(name, FIRST_REGISTERED_FORMAT + len(self.formats))
 
