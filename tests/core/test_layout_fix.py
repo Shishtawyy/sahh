@@ -218,14 +218,14 @@ class FakeEditorInputInjector:
         if self.ignores_selection_keys:
             return
         backward = (direction is CaretDirection.LEFT) != self.rtl_paragraph
+        stops = self._stops()
         for _ in range(steps):
-            self.active = self._previous_stop() if backward else self._next_stop()
-
-    def _previous_stop(self) -> int:
-        return max((stop for stop in self._stops() if stop < self.active), default=0)
-
-    def _next_stop(self) -> int:
-        return min((stop for stop in self._stops() if stop > self.active), default=self.active)
+            if backward:
+                self.active = max((stop for stop in stops if stop < self.active), default=0)
+            else:
+                self.active = min(
+                    (stop for stop in stops if stop > self.active), default=self.active
+                )
 
     def _stops(self) -> list[int]:
         # Real fields stop the caret only between grapheme clusters; a split inside a cluster
@@ -865,3 +865,46 @@ def test_a_revert_whose_text_has_no_source_layout_switches_nothing() -> None:
 
     assert injector.selection == "..."
     assert layouts.activated == []
+
+
+def test_a_failure_while_selecting_again_still_restores_the_clipboard_and_switches() -> None:
+    layouts = FakeLayoutProvider()
+    service, clipboard, injector, *_ = _build_harness(
+        selection="qwas", previous_clipboard="keep", layouts=layouts
+    )
+
+    def refuse(direction: CaretDirection, steps: int) -> None:
+        raise InputInjectionError(requested=steps if direction else 0, inserted=0)
+
+    injector.extend_selection = refuse  # type: ignore[method-assign]
+
+    assert service.trigger()
+
+    assert injector.document == "ضصشس"
+    assert clipboard.read_text() == "keep"
+    assert layouts.activated == ["00000401"]
+
+
+def test_the_undo_never_presses_more_steps_than_the_extension() -> None:
+    service, _clipboard, injector, *_ = _build_harness(selection="qwas")
+    injector.rtl_paragraph = True
+    injector.document += " a much longer tail"
+    copies = 0
+    original_copy = injector.copy
+
+    def copy_a_whole_line() -> None:
+        nonlocal copies
+        copies += 1
+        original_copy()
+        if copies == 2:
+            # Editors such as VS Code copy the whole line along with the selection's text.
+            injector.clipboard.copy_from_another_application(injector.document)
+
+    injector.copy = copy_a_whole_line  # type: ignore[method-assign]
+
+    service.trigger()
+
+    assert "extend:right:4" in injector.events
+    assert not any(
+        event.startswith("extend:right:") and event != "extend:right:4" for event in injector.events
+    )

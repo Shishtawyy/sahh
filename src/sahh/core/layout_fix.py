@@ -352,8 +352,14 @@ class LayoutFixService:
         )
         self._deps.input_injector.paste()
         self._deps.sleep(self._deps.timing.paste_settle_seconds)
-        self._select_pasted_text(replacement)
-        self._restore_clipboard(previous_clipboard)
+        try:
+            self._select_pasted_text(replacement)
+        except PlatformError as error:
+            # The replacement is already pasted and recorded; only the revert by a second
+            # press is lost, so the fix still counts as done.
+            logger.warning("could not select the pasted text again: %s", error)
+        finally:
+            self._restore_clipboard(previous_clipboard)
 
     def _select_pasted_text(self, pasted: str) -> None:
         # Shift+Left moves back over the text in a left-to-right paragraph but forward in a
@@ -370,8 +376,10 @@ class LayoutFixService:
             if selected is not None and _same_text(selected, pasted):
                 return
             if selected:
+                # The keys moved at most ``steps`` stops; fewer when they reached the end of the
+                # text. Editors that copy a whole line with the selection report more.
                 self._deps.input_injector.extend_selection(
-                    _OPPOSITE[direction], caret_steps(selected)
+                    _OPPOSITE[direction], min(steps, caret_steps(selected))
                 )
         logger.info("could not select the pasted text again; select it to revert with the hotkey")
 
