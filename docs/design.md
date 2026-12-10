@@ -41,8 +41,10 @@ Arabic-script languages follow as language packs.
 - Every detector returns a confidence in `[0, 1]` with a reason. Below the threshold nothing
   happens. Defaults: 0.60 for Ask first, 0.85 for Auto-fix; both configurable.
 - Every change is reversible in all modes: *Undo* in the notification, the same hotkey pressed
-  again while the output is still present, and a history of the last 20 fixes
-  (*Restore original*, *Copy original*, *Copy fixed*).
+  again on the selected output, and a history of the last 20 fixes (*Restore original*,
+  *Copy original*, *Copy fixed*). A fix pasted in place, such as the wrong-layout fix, leaves
+  the caret after the output with nothing selected, so typing continues normally; *Ctrl+Z* in
+  the application undoes the paste (ADR 0018).
 - History is held in memory only and cleared on exit. Excluded applications, such as password
   managers, are never inspected.
 - Clipboard writes made by Sahh are tagged so they never trigger detection again, and are
