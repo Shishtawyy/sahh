@@ -1,10 +1,15 @@
-"""Synthesized copy and paste shortcuts through SendInput."""
+"""Synthesized copy and paste shortcuts through SendInput, and physical key state."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from sahh.adapters.windows.hotkey import hotkey_virtual_key
+from sahh.core.hotkey import Hotkey, Modifier
+
+VK_SHIFT = 0x10
 VK_CONTROL = 0x11
+VK_MENU = 0x12
 VK_C = 0x43
 VK_V = 0x56
 VK_LSHIFT = 0xA0
@@ -29,6 +34,13 @@ HELD_MODIFIERS = (
     VK_RCONTROL,
 )
 MENU_KEYS = frozenset({VK_LWIN, VK_RWIN, VK_LMENU, VK_RMENU})
+# The generic Shift, Ctrl and Alt codes report either side; Win has no generic code.
+MODIFIER_KEYS = {
+    Modifier.CTRL: (VK_CONTROL,),
+    Modifier.ALT: (VK_MENU,),
+    Modifier.SHIFT: (VK_SHIFT,),
+    Modifier.WIN: (VK_LWIN, VK_RWIN),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,3 +121,30 @@ class WindowsInputInjector:
 
 def _tap(virtual_key: int) -> list[KeyEvent]:
     return [KeyEvent(virtual_key, key_up=False), KeyEvent(virtual_key, key_up=True)]
+
+
+class WindowsKeyStateReader:
+    """``KeyStateReader`` over ``GetAsyncKeyState``."""
+
+    def __init__(self, api: InputApi) -> None:
+        """Create a reader.
+
+        Args:
+            api: Win32 keyboard functions.
+        """
+        self._api = api
+
+    def held_keys(self, hotkey: Hotkey) -> tuple[str, ...]:
+        """Return the names of the modifiers and key of ``hotkey`` held down now."""
+        held = [
+            _modifier_name(modifier)
+            for modifier, virtual_keys in MODIFIER_KEYS.items()
+            if modifier in hotkey.modifiers and any(map(self._api.is_key_down, virtual_keys))
+        ]
+        if self._api.is_key_down(hotkey_virtual_key(hotkey)):
+            held.append(hotkey.key)
+        return tuple(held)
+
+
+def _modifier_name(modifier: Modifier) -> str:
+    return (modifier.name or "").title()

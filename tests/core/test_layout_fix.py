@@ -7,11 +7,13 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from sahh.core.history import FixHistory
+from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey
 from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.core.layout_fix import (
     DEFAULT_CLIPBOARD_ACCESS_TIMEOUT_SECONDS,
     DEFAULT_CLIPBOARD_POLL_SECONDS,
     DEFAULT_COPY_TIMEOUT_SECONDS,
+    KEY_RELEASE_TIMEOUT_SECONDS,
     LayoutFixDependencies,
     LayoutFixService,
     LayoutFixTiming,
@@ -232,6 +234,25 @@ class FakeTargetPicker:
 
 
 @dataclass
+class FakeKeyState:
+    """Reports the hotkey's keys as held for ``held_polls`` polls, or forever when ``None``."""
+
+    held_polls: int | None = 0
+    events: list[str] = field(default_factory=list)
+    queried: list[Hotkey] = field(default_factory=list)
+
+    def held_keys(self, hotkey: Hotkey) -> tuple[str, ...]:
+        self.queried.append(hotkey)
+        if self.held_polls is None or self.held_polls > 0:
+            if self.held_polls is not None:
+                self.held_polls -= 1
+            self.events.append("held")
+            return ("Ctrl", "Backquote")
+        self.events.append("released")
+        return ()
+
+
+@dataclass
 class FakeNotifier:
     messages: list[tuple[str, str]] = field(default_factory=list)
 
@@ -243,9 +264,9 @@ def _build_harness(
     *,
     selection: str = "",
     previous_clipboard: str | None = "saved clipboard",
-    installed: tuple[str, ...] = ("00000409", "00000401"),
-    active: str | None = "00000409",
+    layouts: FakeLayoutProvider | None = None,
     choices: list[str | None] | None = None,
+    key_state: FakeKeyState | None = None,
 ) -> tuple[
     LayoutFixService,
     SimulatedClipboard,
@@ -271,9 +292,11 @@ def _build_harness(
     notifier = FakeNotifier()
     history = FixHistory()
     undo = UndoService(history, clipboard)
+    keys = key_state if key_state is not None else FakeKeyState()
+    keys.events = shared_timeline
     deps = LayoutFixDependencies(
         pack_layouts=(LATIN_LAYOUT, FIRST_ALT_LAYOUT, SECOND_ALT_LAYOUT),
-        layout_provider=FakeLayoutProvider(installed=installed, active=active),
+        layout_provider=layouts if layouts is not None else FakeLayoutProvider(),
         clipboard=clipboard,
         input_injector=injector,
         focus_tracker=focus,
@@ -282,6 +305,7 @@ def _build_harness(
         history=history,
         undo_service=undo,
         converter=_convert,
+        key_state=keys,
         timing=LayoutFixTiming(
             copy_timeout_seconds=DEFAULT_COPY_TIMEOUT_SECONDS,
             clipboard_access_timeout_seconds=DEFAULT_CLIPBOARD_ACCESS_TIMEOUT_SECONDS,
@@ -329,7 +353,7 @@ def test_pressing_hotkey_again_on_converted_selection_restores_original() -> Non
 def test_three_layouts_order_recent_target_first_and_restore_focus_before_paste() -> None:
     service, clipboard, injector, focus, picker, *_ = _build_harness(
         selection="qw",
-        installed=("00000409", "00000401", "00000408"),
+        layouts=FakeLayoutProvider(installed=("00000409", "00000401", "00000408")),
         choices=["alt-two", "alt-one"],
     )
 
@@ -350,7 +374,7 @@ def test_three_layouts_order_recent_target_first_and_restore_focus_before_paste(
 def test_cancelling_three_layout_popup_restores_clipboard_and_focus_without_pasting() -> None:
     service, clipboard, injector, focus, _picker, _notifier, history = _build_harness(
         selection="qw",
-        installed=("00000409", "00000401", "00000408"),
+        layouts=FakeLayoutProvider(installed=("00000409", "00000401", "00000408")),
         choices=[None],
     )
 
@@ -367,8 +391,7 @@ def test_foreground_active_layout_breaks_ties_between_layouts() -> None:
     # wins the tie and converts "\u0636" to "q".
     service, _clipboard, injector, *_ = _build_harness(
         selection="q\u0636",
-        installed=("00000409", "00000401"),
-        active="00000401",
+        layouts=FakeLayoutProvider(installed=("00000409", "00000401"), active="00000401"),
     )
     assert service.trigger()
     assert injector.selection == "qq"
@@ -391,7 +414,7 @@ def test_fewer_than_two_usable_layouts_logs_unbacked_layouts_and_notifies_user(
 ) -> None:
     service, _clipboard, injector, _focus, _picker, notifier, _history = _build_harness(
         selection="qw",
-        installed=("00000409", "0000040c"),
+        layouts=FakeLayoutProvider(installed=("00000409", "0000040c")),
     )
     with caplog.at_level(logging.INFO, logger="sahh.core.layout_fix"):
         assert not service.trigger()
@@ -408,7 +431,7 @@ def test_empty_unchanged_or_unresolved_tie_selection_does_nothing_and_logs_info(
     service, clipboard, injector, _focus, _picker, notifier, history = _build_harness(
         selection=selection,
         previous_clipboard="untouched",
-        active=None,
+        layouts=FakeLayoutProvider(active=None),
     )
     with caplog.at_level(logging.INFO, logger="sahh.core.layout_fix"):
         assert not service.trigger()
@@ -551,10 +574,55 @@ def test_converting_and_undoing_restores_exact_original_text(
     original = f"{prefix}{typed}{suffix}"
     service, _clipboard, injector, *_ = _build_harness(
         selection=original,
-        installed=("00000409", "00000401"),
-        active="00000409",
+        layouts=FakeLayoutProvider(installed=("00000409", "00000401"), active="00000409"),
     )
     if service.trigger():
         assert injector.selection != original
         assert service.trigger()
         assert injector.selection == original
+
+
+def test_copy_waits_until_the_hotkey_keys_are_released(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    keys = FakeKeyState(held_polls=3)
+    service, _clipboard, injector, *_ = _build_harness(selection="qwas", key_state=keys)
+    caplog.set_level(logging.DEBUG, logger="sahh.core.layout_fix")
+
+    assert service.trigger(DEFAULT_LAYOUT_SWAP_HOTKEY)
+
+    timeline = _without_focus(injector.events)
+    assert timeline[:5] == ["held", "held", "held", "released", "copy"]
+    assert keys.queried == [DEFAULT_LAYOUT_SWAP_HOTKEY] * 4
+    assert "still down" not in caplog.text
+
+
+def test_copy_is_sent_after_the_release_timeout_when_keys_stay_down(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    keys = FakeKeyState(held_polls=None)
+    service, _clipboard, injector, *_ = _build_harness(selection="qwas", key_state=keys)
+    caplog.set_level(logging.DEBUG, logger="sahh.core.layout_fix")
+
+    assert service.trigger(DEFAULT_LAYOUT_SWAP_HOTKEY)
+
+    timeline = _without_focus(injector.events)
+    polls = timeline[: timeline.index("copy")]
+    assert set(polls) == {"held"}
+    expected_polls = round(KEY_RELEASE_TIMEOUT_SECONDS / DEFAULT_CLIPBOARD_POLL_SECONDS) + 1
+    assert len(polls) == expected_polls
+    assert "copy sent while keys were still down: Ctrl, Backquote" in caplog.text
+
+
+def test_trigger_without_a_hotkey_does_not_wait_for_keys() -> None:
+    keys = FakeKeyState(held_polls=None)
+    service, _clipboard, injector, *_ = _build_harness(selection="qwas", key_state=keys)
+
+    assert service.trigger()
+
+    assert keys.queried == []
+    assert _without_focus(injector.events)[0] == "copy"
+
+
+def _without_focus(events: list[str]) -> list[str]:
+    return [event for event in events if not event.startswith("capture:")]

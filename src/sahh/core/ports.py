@@ -87,6 +87,15 @@ class InputInjector(Protocol):
 
 
 @runtime_checkable
+class KeyStateReader(Protocol):
+    """Physical state of the keys that make up a hotkey."""
+
+    def held_keys(self, hotkey: Hotkey) -> tuple[str, ...]:
+        """Return the names of the keys of ``hotkey`` that are physically held down now."""
+        ...
+
+
+@runtime_checkable
 class LayoutProvider(Protocol):
     """Keyboard layouts installed and active in the operating system."""
 

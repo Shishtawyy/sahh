@@ -141,7 +141,7 @@ if sys.platform == "win32":
     from sahh.adapters.windows.clipboard import WindowsClipboard
     from sahh.adapters.windows.focus import WindowsFocusTracker
     from sahh.adapters.windows.hotkey import WindowsHotkeyBackend
-    from sahh.adapters.windows.input import WindowsInputInjector
+    from sahh.adapters.windows.input import WindowsInputInjector, WindowsKeyStateReader
     from sahh.adapters.windows.layout import WindowsLayoutProvider
     from sahh.adapters.windows.native import (
         Win32ClipboardApi,
@@ -159,7 +159,8 @@ if sys.platform == "win32":
     ) -> DesktopRuntime:
         clipboard = WindowsClipboard(Win32ClipboardApi())
         hotkey_backend = WindowsHotkeyBackend(Win32HotkeyApi())
-        input_injector = WindowsInputInjector(Win32InputApi())
+        input_api = Win32InputApi()
+        input_injector = WindowsInputInjector(input_api)
         layout_provider = WindowsLayoutProvider(Win32LayoutApi())
         focus_tracker = WindowsFocusTracker(Win32FocusApi())
         settings_store = TomlSettingsStore(hooks.settings_path)
@@ -178,11 +179,12 @@ if sys.platform == "win32":
                 history=history,
                 undo_service=undo_service,
                 converter=_convert_between_layouts,
+                key_state=WindowsKeyStateReader(input_api),
             )
         )
 
         def run_trigger() -> None:
-            fix_service.trigger()
+            fix_service.trigger(controller.active_hotkey)
 
         controller = LayoutHotkeyController(
             backend=hotkey_backend,

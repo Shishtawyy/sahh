@@ -66,7 +66,9 @@ class WindowsHotkeyBackend:
             raise HotkeyRegistrationError(message)
         hotkey_id = self._next_id
         self._next_id += 1
-        if not self._api.register_hot_key(hotkey_id, _modifier_flags(hotkey), _virtual_key(hotkey)):
+        if not self._api.register_hot_key(
+            hotkey_id, _modifier_flags(hotkey), hotkey_virtual_key(hotkey)
+        ):
             message = f"{hotkey} is in use by another application"
             raise HotkeyRegistrationError(message)
         self._ids[hotkey] = hotkey_id
@@ -101,7 +103,8 @@ def _modifier_flags(hotkey: Hotkey) -> int:
     return flags
 
 
-def _virtual_key(hotkey: Hotkey) -> int:
+def hotkey_virtual_key(hotkey: Hotkey) -> int:
+    """Return the Win32 virtual-key code of the non-modifier key of ``hotkey``."""
     # Virtual-key codes of letters and digits equal their ASCII codes; F1 to F24 are
     # consecutive from VK_F1; OEM punctuation keys map by physical key name.
     named = _NAMED_VIRTUAL_KEYS.get(hotkey.key)
