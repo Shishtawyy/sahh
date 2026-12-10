@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from sahh.adapters.windows.hotkey import hotkey_virtual_key
-from sahh.core.caret import CaretDirection
 from sahh.core.hotkey import Hotkey, Modifier
 
 VK_SHIFT = 0x10
@@ -13,8 +12,6 @@ VK_CONTROL = 0x11
 VK_MENU = 0x12
 VK_C = 0x43
 VK_V = 0x56
-VK_LEFT = 0x25
-VK_RIGHT = 0x27
 VK_LSHIFT = 0xA0
 VK_RSHIFT = 0xA1
 VK_LCONTROL = 0xA2
@@ -37,7 +34,6 @@ HELD_MODIFIERS = (
     VK_RCONTROL,
 )
 MENU_KEYS = frozenset({VK_LWIN, VK_RWIN, VK_LMENU, VK_RMENU})
-ARROW_KEYS = {CaretDirection.LEFT: VK_LEFT, CaretDirection.RIGHT: VK_RIGHT}
 # Both the generic and left/right virtual-key codes are checked so callers and doubles using
 # either representation report the modifier consistently.
 MODIFIER_KEYS = {
@@ -107,22 +103,6 @@ class WindowsInputInjector:
             InputInjectionError: If the system blocks the input.
         """
         self._send_shortcut(VK_V)
-
-    def extend_selection(self, direction: CaretDirection, steps: int) -> None:
-        """Press Shift with the arrow key of ``direction`` ``steps`` times.
-
-        Raises:
-            InputInjectionError: If the system blocks the input.
-        """
-        if steps <= 0:
-            return
-        events = [
-            *self._release_held_modifiers(),
-            KeyEvent(VK_SHIFT, key_up=False),
-            *(_tap(ARROW_KEYS[direction]) * steps),
-            KeyEvent(VK_SHIFT, key_up=True),
-        ]
-        self._api.send_key_events(events)
 
     def _send_shortcut(self, virtual_key: int) -> None:
         events = [
