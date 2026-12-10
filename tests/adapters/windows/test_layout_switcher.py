@@ -1,6 +1,8 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+import pytest
+
 from sahh.adapters.windows.layout import WindowsLayoutSwitcher
 from sahh.core.ports import LayoutSwitcher
 
@@ -68,3 +70,10 @@ def test_a_layout_installed_under_two_languages_prefers_its_own_language() -> No
     api = FakeLayoutSwitchApi(handles=(0x04090409, 0x04010C01, 0x04010401))
     assert WindowsLayoutSwitcher(api).activate("00000401")
     assert api.posted == [(FOREGROUND_WINDOW, 0x04010401)]
+
+
+@pytest.mark.parametrize("invalid_id", ["", "us", "not-hex!"])
+def test_malformed_or_short_layout_id_returns_false_without_raising(invalid_id: str) -> None:
+    api = FakeLayoutSwitchApi()
+    assert not WindowsLayoutSwitcher(api).activate(invalid_id)
+    assert api.posted == []
