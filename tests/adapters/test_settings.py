@@ -78,7 +78,7 @@ def test_a_file_without_the_layout_switch_setting_keeps_its_default(tmp_path: Pa
     assert loaded.switch_layout_after_conversion
 
 
-def test_a_non_boolean_layout_switch_setting_falls_back_to_defaults(
+def test_a_non_boolean_layout_switch_setting_keeps_the_hotkey_and_the_default_switch(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     path = tmp_path / "settings.toml"
@@ -89,5 +89,5 @@ def test_a_non_boolean_layout_switch_setting_falls_back_to_defaults(
     )
     with caplog.at_level(logging.WARNING):
         loaded = TomlSettingsStore(path).load()
-    assert loaded == AppSettings()
+    assert loaded == AppSettings(layout_swap_hotkey=Hotkey.parse("Ctrl+L"))
     assert "switch_layout_after_conversion" in caplog.text
