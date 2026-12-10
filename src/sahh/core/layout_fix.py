@@ -415,11 +415,32 @@ class LayoutFixService:
                 if selected is not None and _same_text(selected, pasted):
                     return
             if selected:
-                self._deps.input_injector.extend_selection(
-                    _OPPOSITE[direction],
-                    _undo_steps(pressed, selected, code_point_mode=code_point_mode),
-                )
+                self._undo_extension(direction, pressed, selected, code_point_mode=code_point_mode)
         logger.info("could not select the pasted text again; select it to revert with the hotkey")
+
+    def _undo_extension(
+        self,
+        direction: CaretDirection,
+        pressed: int,
+        selected: str,
+        *,
+        code_point_mode: bool,
+    ) -> None:
+        opposite = _OPPOSITE[direction]
+        steps = _undo_steps(pressed, selected, code_point_mode=code_point_mode)
+        self._deps.input_injector.extend_selection(opposite, steps)
+        if not code_point_mode:
+            clusters = caret_steps(selected)
+            points = code_point_caret_steps(selected)
+            if 0 < clusters < points < pressed:
+                # Forward movement clamped at end-of-text across combining marks: a grapheme
+                # editor is now collapsed, while a code-point editor still holds the remaining
+                # code points selected.
+                remaining, _ = self._copy_selection(self._deps.timing.reselect_copy_timeout_seconds)
+                if remaining:
+                    self._deps.input_injector.extend_selection(
+                        opposite, min(points - clusters, code_point_caret_steps(remaining))
+                    )
 
     def _restore_clipboard(self, previous_clipboard: str | None) -> None:
         access_timeout = self._deps.timing.clipboard_access_timeout_seconds
