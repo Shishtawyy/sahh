@@ -45,7 +45,8 @@ Arabic-script languages follow as language packs.
   (*Restore original*, *Copy original*, *Copy fixed*).
 - History is held in memory only and cleared on exit. Excluded applications, such as password
   managers, are never inspected.
-- Clipboard writes made by Sahh are tagged so they never trigger detection again.
+- Clipboard writes made by Sahh are tagged so they never trigger detection again, and are
+  kept out of the operating system's clipboard history and cloud clipboard.
 
 ### 2.3 Wrong-layout fix
 
@@ -53,6 +54,10 @@ Text is converted through physical key positions: character to `(key, level)` in
 then `(key, level)` to character in layout B. Multi-code-point keys (the Arabic lam-alef key)
 are matched longest first. Unmapped characters pass through unchanged. The layout pair is
 detected from the layouts installed in the operating system.
+
+After pasting a conversion or a revert, Sahh selects the pasted text again so that the next
+press of the hotkey reverts it, and, unless the user turns it off, switches the window's
+keyboard layout to the layout the text is now in (ADR 0018).
 
 ### 2.4 Pre-shaping
 
