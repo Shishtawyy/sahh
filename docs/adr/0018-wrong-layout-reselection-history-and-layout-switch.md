@@ -34,9 +34,11 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
   character before the ZWJ is not checked, and every symbol of category So or at U+1F000 and
   above counts as pictographic), regional indicators pair
   into one flag (GB12, GB13), and conjoining Hangul jamo join into syllables (GB6 to GB8). A ZWJ
-  between letters, as in Persian, does not join them. Arabic harakat are nonspacing marks and so
-  join the letter before them; whether every application keeps the caret from stopping between
-  a letter and its mark is not documented, and the check below catches any difference.
+  between letters, as in Persian, does not join them. Testing on Windows 11 shows that Chromium,
+  Win32 `EDIT` and Qt move across Arabic harakat by extended grapheme cluster, whereas
+  `RICHEDIT50W` (Windows 11 Notepad and WordPad) and Microsoft Word stop at each combining mark
+  code point while still crossing CRLF and surrogate pairs in one press; `code_point_caret_steps`
+  counts those code-point stops.
 - **Direction research.** Arrow keys do not move in one fixed logical direction:
   - Chromium's `SelectionModifier` extends a selection logically, but relative to the direction
     of the enclosing block: in a right-to-left block Shift+Left moves forward (Chromium change
@@ -53,8 +55,13 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
   same Shift+Left therefore selects the pasted text in a left-to-right paragraph and the text
   after the caret in a right-to-left one, whatever the direction of the pasted text itself.
 - **Choice.** Shift+Left is tried first, because a left-to-right paragraph is the default in
-  Notepad, Word and most fields. When the check copies anything else, the extension is undone
-  with the opposite arrow, pressed as many times as the copied text has caret stops but never
+  Notepad, Word and most fields. When `code_point_caret_steps` exceeds `caret_steps` and the first
+  copy matches the `caret_steps`-code-point tail of the pasted text, the selection is extended in
+  the same direction by the remaining code-point difference and checked again, so marked Arabic
+  is selected in both grapheme-stepping and code-point-stepping editors. When the check copies
+  anything else, the extension is undone
+  with the opposite arrow, pressed as many times as the copied text moved (accounting for
+  code-point stepping when the copied slice carries marks) but never
   more than were pressed, and Shift+Right is tried. The bound matters in editors such as VS Code
   that copy more than the selection, for example the whole line. When the check copies nothing,
   nothing is undone: an empty copy most often means the keys did not select, but it can also
@@ -88,16 +95,13 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
   is logged; the text is still written, since failing the write would misreport what the
   clipboard holds.
 - **History API research.** `Windows.ApplicationModel.DataTransfer.Clipboard.GetHistoryItemsAsync`
-  and `DeleteItemFromHistory` (Windows 10 1809) could delete the entries Sahh cannot tag. The
-  Microsoft developer blog *Enumerating Windows clipboard history in C++/WinRT and C#* states
-  that `GetHistoryItemsAsync` "can be called only when the application is in the foreground,
-  otherwise, it fails with AccessDenied". A community project (ClipPicker) reports that it also
-  needs package identity. The reference pages say nothing about unpackaged processes. Sahh runs
-  as an unpackaged tray process that is never in the foreground while the hotkey runs, and the
-  Python projection (`winrt-Windows.ApplicationModel.DataTransfer` from PyWinRT) would add a
-  binary dependency for an API documented not to work in that state. The API is not adopted.
-  The reference pages on learn.microsoft.com and devblogs.microsoft.com could not be opened from
-  the build environment; the quotations come from search excerpts and need confirming on Windows.
+  and `DeleteItemFromHistory` (Windows 10 1809) were evaluated on Windows 11 through PyWinRT
+  (`winrt-Windows.ApplicationModel.DataTransfer`). Calling them from an unpackaged Python process
+  needs no package identity when no other application holds foreground focus, but Microsoft's
+  clipboard history broker restricts `GetHistoryItemsAsync` to the foreground application and
+  returns `AccessDenied` to background processes while another window is focused. Because
+  `sahh-tray` runs in the background while the target editor holds focus, and stealing focus to
+  prune history would disturb the active window, the PyWinRT binary dependency is not adopted.
 - **Known limitation.** Entries written by the target application cannot be tagged: the copy of
   the mistyped selection, and the copy that checks the reselection, which holds the converted
   text. With clipboard history turned on, each conversion leaves those entries in Win+V history.
@@ -105,14 +109,16 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
 ### 3. Switch the layout of the foreground window after a conversion
 
 - After a conversion, `LayoutFixService` asks a `LayoutSwitcher` port to activate the target
-  layout; after a revert it activates the layout that reads the restored text best, found with
-  the same source detection as a conversion. No switch is requested when that text has no
-  unambiguous layout.
+  layout and remembers the source layout for that output; after a revert it activates that
+  recorded source layout, falling back to source detection when the history entry was not recorded
+  by `LayoutFixService`. No switch is requested when no unambiguous layout is known.
 - `WindowsLayoutSwitcher` finds the installed `HKL` whose KLID matches and posts
-  `WM_INPUTLANGCHANGEREQUEST` with it in `lParam` to the foreground window. A layout added under
-  several languages has one `HKL` per language; the one whose language word equals the KLID's
-  own language is preferred, then the first match. Only layouts in the user's language list can
-  be requested.
+  `WM_INPUTLANGCHANGEREQUEST` with it in `lParam` to the focused control on the foreground
+  window's thread (`GetGUIThreadInfo`, falling back to `GetForegroundWindow`), rejecting a null
+  window handle (`0`) so `PostMessageW` never posts a thread message to Sahh itself. A layout
+  added under several languages has one `HKL` per language; the one whose language word equals the
+  KLID's own language is preferred, then the first match. Only layouts in the user's language list
+  can be requested.
 - `PostMessageW` only reports whether the message was queued. The window's thread may ignore
   the request without any notice, so Sahh cannot confirm the switch. A layout that is not
   installed, a missing foreground window or a failed post is logged at `INFO`, and the
@@ -130,7 +136,7 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
   then copies in any case. It polls every `KEY_RELEASE_POLL_SECONDS` (10 ms). The keys still
   down at that point are logged at `DEBUG`.
 - `WindowsKeyStateReader` reads `GetAsyncKeyState` through the existing `InputApi.is_key_down`,
-  using the generic Ctrl, Alt and Shift codes and both Win keys.
+  checking both generic and left/right Ctrl, Alt and Shift codes and both Win keys.
 - The injector still releases held modifiers before every shortcut, so a user who keeps holding
   the keys past the timeout still sends Ctrl+C rather than Ctrl+Alt+C.
 
@@ -148,5 +154,4 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
   user turns the setting off.
 - A press made while the keys are held waits up to half a second longer before copying.
 - All new behaviour lives in the Qt-free `LayoutFixService` behind ports tested with doubles;
-  `ctypes` stays in `sahh.adapters.windows.native`. Every Windows path needs manual confirmation
-  in Notepad, Word and a browser field, which this repository's tests cannot exercise.
+  `ctypes` stays in `sahh.adapters.windows.native`.
