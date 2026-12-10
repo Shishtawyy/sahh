@@ -135,6 +135,31 @@ if sys.platform == "win32":
     class _Point(ctypes.Structure):
         _fields_ = (("x", wintypes.LONG), ("y", wintypes.LONG))
 
+    class _Rect(ctypes.Structure):
+        _fields_ = (
+            ("left", wintypes.LONG),
+            ("top", wintypes.LONG),
+            ("right", wintypes.LONG),
+            ("bottom", wintypes.LONG),
+        )
+
+    class _GuiThreadInfo(ctypes.Structure):
+        _fields_ = (
+            ("cbSize", wintypes.DWORD),
+            ("flags", wintypes.DWORD),
+            ("hwndActive", wintypes.HWND),
+            ("hwndFocus", wintypes.HWND),
+            ("hwndCapture", wintypes.HWND),
+            ("hwndMenuOwner", wintypes.HWND),
+            ("hwndMoveSize", wintypes.HWND),
+            ("hwndCaret", wintypes.HWND),
+            ("rcCaret", _Rect),
+        )
+
+    _get_gui_thread_info = _bind(
+        _user32, "GetGUIThreadInfo", wintypes.BOOL, wintypes.DWORD, ctypes.POINTER(_GuiThreadInfo)
+    )
+
     class _Msg(ctypes.Structure):
         _fields_ = (
             ("hwnd", wintypes.HWND),
@@ -324,17 +349,21 @@ if sys.platform == "win32":
             return tuple(_handle(buffer[index]) for index in range(max(0, written)))
 
         def foreground_layout_handle(self) -> int:
-            """GetKeyboardLayout for the foreground window's thread."""
-            window = _get_foreground_window()
+            """GetKeyboardLayout for the focused or foreground window's thread."""
+            window = resolve_focused_window(_handle(_get_foreground_window()))
             thread_id = int(_get_window_thread_process_id(window, None)) if window else 0
             return _handle(_get_keyboard_layout(thread_id))
 
         def foreground_window(self) -> int:
-            """GetForegroundWindow."""
-            return _handle(_get_foreground_window())
+            """Return the focused child window on the foreground thread, or GetForegroundWindow."""
+            return resolve_focused_window(_handle(_get_foreground_window()))
 
         def post_input_language_change_request(self, window: int, layout_handle: int) -> bool:
             """PostMessageW with ``WM_INPUTLANGCHANGEREQUEST``, the HKL in ``lParam``."""
+            # PostMessageW treats a NULL window handle as PostThreadMessageW to the calling
+            # thread rather than failing, so an absent window must be rejected first.
+            if window == 0:
+                return False
             return bool(_post_message(window, WM_INPUTLANGCHANGEREQUEST, 0, layout_handle))
 
         def variant_klids_by_layout_id(self) -> Mapping[int, str]:
@@ -377,6 +406,18 @@ if sys.platform == "win32":
         def set_foreground_window(self, window: int) -> bool:
             """SetForegroundWindow."""
             return bool(_set_foreground_window(window))
+
+    def resolve_focused_window(foreground: int) -> int:
+        """Return the focused control on ``foreground``'s thread, or ``foreground`` itself."""
+        if foreground == 0:
+            return 0
+        thread_id = int(_get_window_thread_process_id(foreground, None))
+        if thread_id == 0:
+            return foreground
+        info = _GuiThreadInfo(cbSize=ctypes.sizeof(_GuiThreadInfo))
+        if _get_gui_thread_info(thread_id, ctypes.byref(info)):
+            return _handle(info.hwndFocus) or _handle(info.hwndActive) or foreground
+        return foreground
 
     def extract_wm_hotkey_id(message_address: int) -> int | None:
         """Return ``wParam`` if ``message_address`` points to a Win32 ``WM_HOTKEY`` ``MSG``."""
