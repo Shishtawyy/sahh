@@ -46,6 +46,18 @@ def hkl_to_klid(handle: int, variant_klids: Mapping[int, str]) -> str | None:
     return f"{device:08x}"
 
 
+class LayoutSwitchApi(LayoutApi, Protocol):
+    """Win32 calls needed to change the keyboard layout of the foreground window."""
+
+    def foreground_window(self) -> int:
+        """GetForegroundWindow; return 0 when no window holds foreground focus."""
+        ...
+
+    def post_input_language_change_request(self, window: int, layout_handle: int) -> bool:
+        """PostMessage ``WM_INPUTLANGCHANGEREQUEST`` with ``layout_handle`` to ``window``."""
+        ...
+
+
 class WindowsLayoutProvider:
     """``LayoutProvider`` over Win32 ``GetKeyboardLayoutList`` and ``GetKeyboardLayout``."""
 
@@ -72,3 +84,30 @@ class WindowsLayoutProvider:
         if self._variants is None:
             self._variants = self._api.variant_klids_by_layout_id()
         return self._variants
+
+
+class WindowsLayoutSwitcher:
+    """``LayoutSwitcher`` posting ``WM_INPUTLANGCHANGEREQUEST`` to the foreground window.
+
+    The request names an installed ``HKL``, so only layouts in the user's language list can be
+    activated; the window's thread may still refuse it.
+    """
+
+    def __init__(self, api: LayoutSwitchApi) -> None:
+        """Create a switcher backed by ``api``."""
+        self._api = api
+
+    def activate(self, system_layout_id: str) -> bool:
+        """Request the installed layout ``system_layout_id`` in the foreground window."""
+        handle = self._installed_handle(system_layout_id.lower())
+        window = self._api.foreground_window()
+        if handle is None or window == 0:
+            return False
+        return self._api.post_input_language_change_request(window, handle)
+
+    def _installed_handle(self, klid: str) -> int | None:
+        variants = self._api.variant_klids_by_layout_id()
+        for handle in self._api.keyboard_layout_handles():
+            if hkl_to_klid(handle, variants) == klid:
+                return handle
+        return None

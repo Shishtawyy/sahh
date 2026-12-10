@@ -190,6 +190,9 @@ if sys.platform == "win32":
         assert isinstance(layout_api.foreground_layout_handle(), int)
         variants = layout_api.variant_klids_by_layout_id()
         assert isinstance(variants, dict)
+        assert isinstance(layout_api.foreground_window(), int)
+        # A request to no window is rejected without changing any layout.
+        assert not layout_api.post_input_language_change_request(0, handles[0])
 
         focus_api = Win32FocusApi()
         foreground = focus_api.get_foreground_window()

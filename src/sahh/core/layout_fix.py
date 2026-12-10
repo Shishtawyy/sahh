@@ -16,7 +16,9 @@ from sahh.core.ports import (
     InputInjector,
     KeyStateReader,
     LayoutProvider,
+    LayoutSwitcher,
     Notifier,
+    SettingsStore,
     TargetLayoutPicker,
 )
 from sahh.core.undo import UndoService
@@ -76,6 +78,8 @@ class LayoutFixDependencies:
     undo_service: UndoService
     converter: LayoutTextConverter
     key_state: KeyStateReader
+    layout_switcher: LayoutSwitcher
+    settings_store: SettingsStore
     timing: LayoutFixTiming = LayoutFixTiming()
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
@@ -206,6 +210,8 @@ class LayoutFixService:
         if reverted is not None:
             self._paste_and_restore(reverted, previous_clipboard)
             logger.info("reverted %s fix of %d characters", LAYOUT_SWAP_FIXER_ID, len(reverted))
+            # The restored text was typed in the layout that reads it best.
+            self._switch_layout(detect_source_layout(reverted, usable, active_id))
             return True
 
         source = detect_source_layout(selected, usable, active_id)
@@ -242,7 +248,16 @@ class LayoutFixService:
             source.layout_id,
             target.layout_id,
         )
+        self._switch_layout(target)
         return True
+
+    def _switch_layout(self, layout: KeyboardLayout | None) -> None:
+        if layout is None or layout.windows_klid is None:
+            return
+        if not self._deps.settings_store.load().switch_layout_after_conversion:
+            return
+        if not self._deps.layout_switcher.activate(layout.windows_klid):
+            logger.info("could not switch the keyboard layout to %s", layout.layout_id)
 
     def _copy_selection(self, copy_timeout: float | None = None) -> tuple[str | None, bool]:
         access_timeout = self._deps.timing.clipboard_access_timeout_seconds

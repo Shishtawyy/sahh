@@ -127,3 +127,20 @@ def test_startup_conflict_leaves_no_active_hotkey_and_notifies_user() -> None:
     assert controller.start() is None
     assert controller.active_hotkey is None
     assert len(notifier.messages) == 1
+
+
+def test_changing_the_hotkey_keeps_the_other_settings() -> None:
+    store = FakeSettingsStore(AppSettings(switch_layout_after_conversion=False))
+    controller = LayoutHotkeyController(
+        backend=FakeHotkeyBackend(),
+        settings_store=store,
+        notifier=FakeNotifier(),
+        on_triggered=lambda: None,
+    )
+    controller.start()
+
+    assert controller.change_hotkey(Hotkey.parse("Ctrl+Shift+L"))
+
+    assert store.saved[-1] == AppSettings(
+        layout_swap_hotkey=Hotkey.parse("Ctrl+Shift+L"), switch_layout_after_conversion=False
+    )

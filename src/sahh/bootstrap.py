@@ -142,7 +142,7 @@ if sys.platform == "win32":
     from sahh.adapters.windows.focus import WindowsFocusTracker
     from sahh.adapters.windows.hotkey import WindowsHotkeyBackend
     from sahh.adapters.windows.input import WindowsInputInjector, WindowsKeyStateReader
-    from sahh.adapters.windows.layout import WindowsLayoutProvider
+    from sahh.adapters.windows.layout import WindowsLayoutProvider, WindowsLayoutSwitcher
     from sahh.adapters.windows.native import (
         Win32ClipboardApi,
         Win32FocusApi,
@@ -161,7 +161,8 @@ if sys.platform == "win32":
         hotkey_backend = WindowsHotkeyBackend(Win32HotkeyApi())
         input_api = Win32InputApi()
         input_injector = WindowsInputInjector(input_api)
-        layout_provider = WindowsLayoutProvider(Win32LayoutApi())
+        layout_api = Win32LayoutApi()
+        layout_provider = WindowsLayoutProvider(layout_api)
         focus_tracker = WindowsFocusTracker(Win32FocusApi())
         settings_store = TomlSettingsStore(hooks.settings_path)
         history = FixHistory()
@@ -180,6 +181,8 @@ if sys.platform == "win32":
                 undo_service=undo_service,
                 converter=_convert_between_layouts,
                 key_state=WindowsKeyStateReader(input_api),
+                layout_switcher=WindowsLayoutSwitcher(layout_api),
+                settings_store=settings_store,
             )
         )
 
