@@ -39,6 +39,7 @@ if sys.platform == "win32":
         Win32LayoutApi,
         build_native_msg_buffer,
         extract_wm_hotkey_id,
+        resolve_focused_window,
     )
     from sahh.errors import InputInjectionError
 
@@ -191,8 +192,19 @@ if sys.platform == "win32":
         variants = layout_api.variant_klids_by_layout_id()
         assert isinstance(variants, dict)
         assert isinstance(layout_api.foreground_window(), int)
-        # A request to no window is rejected without changing any layout.
+        # A request to no window is rejected without posting a thread message to Sahh itself.
         assert not layout_api.post_input_language_change_request(0, handles[0])
+
+        clipboard_api = Win32ClipboardApi()
+        owner_window = clipboard_api.create_owner_window()
+        assert owner_window != 0
+        try:
+            assert resolve_focused_window(0) == 0
+            assert resolve_focused_window(owner_window) != 0
+            assert layout_api.post_input_language_change_request(owner_window, handles[0])
+            assert layout_api.post_input_language_change_request(owner_window, 0xFFFFFFFFF0280C01)
+        finally:
+            clipboard_api.destroy_window(owner_window)
 
         focus_api = Win32FocusApi()
         foreground = focus_api.get_foreground_window()
