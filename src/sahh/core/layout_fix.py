@@ -7,7 +7,6 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TypeVar
 
-from sahh.core.caret import CaretDirection, caret_steps, code_point_caret_steps
 from sahh.core.history import DEFAULT_HISTORY_CAPACITY, FixHistory, FixRecord
 from sahh.core.hotkey import Hotkey
 from sahh.core.layout import KeyboardLayout
@@ -39,15 +38,6 @@ DEFAULT_FOCUS_SETTLE_SECONDS = 0.03
 # can merge with them in the target window and be lost. Half a second covers a normal release.
 KEY_RELEASE_TIMEOUT_SECONDS = 0.5
 KEY_RELEASE_POLL_SECONDS = 0.01
-# Pasting collapses the selection in most editors, so the pasted text is selected again with
-# Shift and an arrow key and checked with a copy (ADR 0018). The check waits less than the
-# first copy: an empty selection never changes the clipboard and only costs this wait.
-DEFAULT_RESELECT_COPY_TIMEOUT_SECONDS = 0.5
-# Beyond this many caret stops the key presses take noticeably long, and a text that long is
-# rarely converted twice in a row.
-MAX_RESELECT_STEPS = 1000
-_OPPOSITE = {CaretDirection.LEFT: CaretDirection.RIGHT, CaretDirection.RIGHT: CaretDirection.LEFT}
-
 LayoutTextConverter = Callable[[KeyboardLayout, KeyboardLayout, str], str]
 _T = TypeVar("_T")
 
@@ -63,7 +53,6 @@ class LayoutFixTiming:
     focus_settle_seconds: float = DEFAULT_FOCUS_SETTLE_SECONDS
     key_release_timeout_seconds: float = KEY_RELEASE_TIMEOUT_SECONDS
     key_release_poll_seconds: float = KEY_RELEASE_POLL_SECONDS
-    reselect_copy_timeout_seconds: float = DEFAULT_RESELECT_COPY_TIMEOUT_SECONDS
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,10 +270,9 @@ class LayoutFixService:
         if not self._deps.layout_switcher.activate(layout.windows_klid):
             logger.info("could not switch the keyboard layout to %s", layout.layout_id)
 
-    def _copy_selection(self, copy_timeout: float | None = None) -> tuple[str | None, bool]:
+    def _copy_selection(self) -> tuple[str | None, bool]:
         access_timeout = self._deps.timing.clipboard_access_timeout_seconds
-        if copy_timeout is None:
-            copy_timeout = self._deps.timing.copy_timeout_seconds
+        copy_timeout = self._deps.timing.copy_timeout_seconds
         before_sequence = self._with_clipboard_retry(
             self._deps.clipboard.sequence_number,
             access_timeout,
@@ -374,73 +362,7 @@ class LayoutFixService:
         )
         self._deps.input_injector.paste()
         self._deps.sleep(self._deps.timing.paste_settle_seconds)
-        try:
-            self._select_pasted_text(replacement)
-        except PlatformError as error:
-            # The replacement is already pasted and recorded; only the revert by a second
-            # press is lost, so the fix still counts as done.
-            logger.warning("could not select the pasted text again: %s", error)
-        finally:
-            self._restore_clipboard(previous_clipboard)
-
-    def _select_pasted_text(self, pasted: str) -> None:
-        # Shift+Left moves back over the text in a left-to-right paragraph but forward in a
-        # right-to-left one, whose direction is not visible from outside the control. Chromium
-        # and Win32 EDIT step by extended grapheme clusters while RichEdit (Notepad) and Word
-        # step across combining marks by code point. Each attempt is checked with a copy,
-        # extended to the full code-point length when a code-point suffix matches, and undone
-        # when it selected anything else.
-        cluster_steps = caret_steps(pasted)
-        point_steps = code_point_caret_steps(pasted)
-        if not 0 < point_steps <= MAX_RESELECT_STEPS:
-            logger.info("pasted text of %d caret steps is not selected again", point_steps)
-            return
-        timeout = self._deps.timing.reselect_copy_timeout_seconds
-        for direction in (CaretDirection.LEFT, CaretDirection.RIGHT):
-            pressed = cluster_steps
-            code_point_mode = False
-            self._deps.input_injector.extend_selection(direction, cluster_steps)
-            selected, _ = self._copy_selection(timeout)
-            if selected is not None and _same_text(selected, pasted):
-                return
-            if (
-                selected
-                and point_steps > cluster_steps
-                and _is_code_point_suffix(selected, pasted, cluster_steps)
-            ):
-                self._deps.input_injector.extend_selection(direction, point_steps - cluster_steps)
-                pressed = point_steps
-                code_point_mode = True
-                selected, _ = self._copy_selection(timeout)
-                if selected is not None and _same_text(selected, pasted):
-                    return
-            if selected:
-                self._undo_extension(direction, pressed, selected, code_point_mode=code_point_mode)
-        logger.info("could not select the pasted text again; select it to revert with the hotkey")
-
-    def _undo_extension(
-        self,
-        direction: CaretDirection,
-        pressed: int,
-        selected: str,
-        *,
-        code_point_mode: bool,
-    ) -> None:
-        opposite = _OPPOSITE[direction]
-        steps = _undo_steps(pressed, selected, code_point_mode=code_point_mode)
-        self._deps.input_injector.extend_selection(opposite, steps)
-        if not code_point_mode:
-            clusters = caret_steps(selected)
-            points = code_point_caret_steps(selected)
-            if 0 < clusters < points < pressed:
-                # Forward movement clamped at end-of-text across combining marks: a grapheme
-                # editor is now collapsed, while a code-point editor still holds the remaining
-                # code points selected.
-                remaining, _ = self._copy_selection(self._deps.timing.reselect_copy_timeout_seconds)
-                if remaining:
-                    self._deps.input_injector.extend_selection(
-                        opposite, min(points - clusters, code_point_caret_steps(remaining))
-                    )
+        self._restore_clipboard(previous_clipboard)
 
     def _restore_clipboard(self, previous_clipboard: str | None) -> None:
         access_timeout = self._deps.timing.clipboard_access_timeout_seconds
@@ -451,34 +373,6 @@ class LayoutFixService:
             )
         else:
             self._with_clipboard_retry(self._deps.clipboard.clear, access_timeout)
-
-
-def _is_code_point_suffix(selected: str, pasted: str, expected_points: int) -> bool:
-    unified_selected = _unify_line_breaks(selected)
-    unified_pasted = _unify_line_breaks(pasted)
-    return len(unified_selected) == expected_points and unified_pasted.endswith(unified_selected)
-
-
-def _undo_steps(pressed: int, selected: str, *, code_point_mode: bool) -> int:
-    # The keys moved at most ``pressed`` stops; fewer when they reached the end of the text.
-    # Editors that copy a whole line with the selection report more. When fewer grapheme
-    # clusters were copied than pressed while the code-point count equals ``pressed``, the
-    # editor stepped by code points across combining marks.
-    if code_point_mode:
-        return min(pressed, code_point_caret_steps(selected))
-    clusters = caret_steps(selected)
-    if clusters < pressed and code_point_caret_steps(selected) == pressed:
-        return pressed
-    return min(pressed, clusters)
-
-
-def _same_text(copied: str, pasted: str) -> bool:
-    # Editors store line breaks in their own convention and copy them back that way.
-    return _unify_line_breaks(copied) == _unify_line_breaks(pasted)
-
-
-def _unify_line_breaks(text: str) -> str:
-    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _layout_characters(layout: KeyboardLayout) -> frozenset[str]:

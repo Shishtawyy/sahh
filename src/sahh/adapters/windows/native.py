@@ -19,15 +19,7 @@ if sys.platform == "win32":
     import winreg
     from ctypes import wintypes
 
-    from sahh.adapters.windows.input import (
-        VK_LEFT,
-        VK_LWIN,
-        VK_RCONTROL,
-        VK_RIGHT,
-        VK_RMENU,
-        VK_RWIN,
-        KeyEvent,
-    )
+    from sahh.adapters.windows.input import VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RWIN, KeyEvent
     from sahh.errors import InputInjectionError
 
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -46,9 +38,8 @@ if sys.platform == "win32":
     KEYBOARD_LAYOUTS_REG_PATH = r"SYSTEM\CurrentControlSet\Control\Keyboard Layouts"
     LAYOUT_ID_VALUE_NAME = "Layout Id"
     # These virtual keys sit on the extended part of the keyboard; without the flag the
-    # system reads them as their left-hand or numeric-keypad twins, and a keypad arrow with
-    # Num Lock on and Shift held moves the caret without selecting.
-    EXTENDED_KEYS = frozenset({VK_LWIN, VK_RWIN, VK_RCONTROL, VK_RMENU, VK_LEFT, VK_RIGHT})
+    # system reads them as their left-hand or numeric-keypad twins.
+    EXTENDED_KEYS = frozenset({VK_LWIN, VK_RWIN, VK_RCONTROL, VK_RMENU})
 
     def _bind(
         library: ctypes.WinDLL, name: str, restype: type, *argtypes: type
