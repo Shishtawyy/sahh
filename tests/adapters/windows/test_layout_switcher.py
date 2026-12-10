@@ -62,3 +62,9 @@ def test_without_a_foreground_window_nothing_is_requested() -> None:
 
 def test_a_rejected_request_is_reported() -> None:
     assert not WindowsLayoutSwitcher(FakeLayoutSwitchApi(accepts=False)).activate("00000409")
+
+
+def test_a_layout_installed_under_two_languages_prefers_its_own_language() -> None:
+    api = FakeLayoutSwitchApi(handles=(0x04090409, 0x04010C01, 0x04010401))
+    assert WindowsLayoutSwitcher(api).activate("00000401")
+    assert api.posted == [(FOREGROUND_WINDOW, 0x04010401)]
