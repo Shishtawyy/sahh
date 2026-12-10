@@ -14,6 +14,7 @@ from sahh.core.layout_fix import (
     DEFAULT_CLIPBOARD_ACCESS_TIMEOUT_SECONDS,
     DEFAULT_CLIPBOARD_POLL_SECONDS,
     DEFAULT_COPY_TIMEOUT_SECONDS,
+    KEY_RELEASE_POLL_SECONDS,
     KEY_RELEASE_TIMEOUT_SECONDS,
     MAX_RESELECT_STEPS,
     LayoutFixDependencies,
@@ -702,7 +703,7 @@ def test_copy_is_sent_after_the_release_timeout_when_keys_stay_down(
     timeline = _without_focus(injector.events)
     polls = timeline[: timeline.index("copy")]
     assert set(polls) == {"held"}
-    expected_polls = round(KEY_RELEASE_TIMEOUT_SECONDS / DEFAULT_CLIPBOARD_POLL_SECONDS) + 1
+    expected_polls = round(KEY_RELEASE_TIMEOUT_SECONDS / KEY_RELEASE_POLL_SECONDS) + 1
     assert len(polls) == expected_polls
     assert "copy sent while keys were still down: Ctrl, Backquote" in caplog.text
 

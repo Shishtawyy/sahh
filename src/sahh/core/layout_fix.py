@@ -37,6 +37,7 @@ DEFAULT_FOCUS_SETTLE_SECONDS = 0.03
 # The hotkey fires on key-down; a copy shortcut sent while the user still holds the hotkey's keys
 # can merge with them in the target window and be lost. Half a second covers a normal release.
 KEY_RELEASE_TIMEOUT_SECONDS = 0.5
+KEY_RELEASE_POLL_SECONDS = 0.01
 # Pasting collapses the selection in most editors, so the pasted text is selected again with
 # Shift and an arrow key and checked with a copy (ADR 0018). The check waits less than the
 # first copy: an empty selection never changes the clipboard and only costs this wait.
@@ -60,6 +61,7 @@ class LayoutFixTiming:
     paste_settle_seconds: float = DEFAULT_PASTE_SETTLE_SECONDS
     focus_settle_seconds: float = DEFAULT_FOCUS_SETTLE_SECONDS
     key_release_timeout_seconds: float = KEY_RELEASE_TIMEOUT_SECONDS
+    key_release_poll_seconds: float = KEY_RELEASE_POLL_SECONDS
     reselect_copy_timeout_seconds: float = DEFAULT_RESELECT_COPY_TIMEOUT_SECONDS
 
 
@@ -182,7 +184,7 @@ class LayoutFixService:
 
     def _wait_for_key_release(self, hotkey: Hotkey) -> None:
         deadline = self._deps.clock() + max(0.0, self._deps.timing.key_release_timeout_seconds)
-        poll_interval = self._deps.timing.clipboard_poll_seconds
+        poll_interval = self._deps.timing.key_release_poll_seconds
         held = self._deps.key_state.held_keys(hotkey)
         while held and self._deps.clock() < deadline and poll_interval > 0:
             self._deps.sleep(min(poll_interval, deadline - self._deps.clock()))
