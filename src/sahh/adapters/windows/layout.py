@@ -9,8 +9,10 @@ WORD_SHIFT = 16
 VARIANT_FLAG_MASK = 0xF000
 VARIANT_FLAG_VALUE = 0xF000
 VARIANT_ID_MASK = 0x0FFF
+KLID_LENGTH = 8
 KLID_LANGUAGE_DIGITS = 4
 HEXADECIMAL = 16
+HEX_DIGITS = frozenset("0123456789abcdef")
 
 
 class LayoutApi(Protocol):
@@ -108,12 +110,16 @@ class WindowsLayoutSwitcher:
         return self._api.post_input_language_change_request(window, handle)
 
     def _installed_handle(self, klid: str) -> int | None:
+        if len(klid) != KLID_LENGTH or any(char not in HEX_DIGITS for char in klid):
+            return None
         variants = self._api.variant_klids_by_layout_id()
         matches = [
             handle
             for handle in self._api.keyboard_layout_handles()
             if hkl_to_klid(handle, variants) == klid
         ]
+        if not matches:
+            return None
         # A layout added under several languages has one handle per language; the one whose
         # language word matches the KLID's own language is the user's usual choice.
         language = int(klid[-KLID_LANGUAGE_DIGITS:], HEXADECIMAL)
