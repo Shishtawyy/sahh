@@ -957,6 +957,22 @@ def test_code_point_suffix_coincidence_in_trailing_text_is_undone_cleanly() -> N
     assert injector.selection == "\u0636\u064e\u0635\u0650\u0634\u0633"
 
 
+@pytest.mark.parametrize("code_point_caret", [False, True])
+def test_rtl_forward_clamping_into_marked_eof_tail_undoes_cleanly_in_both_editor_models(
+    code_point_caret: bool,
+) -> None:
+    service, _clipboard, injector, *_ = _build_harness()
+    injector.code_point_caret = code_point_caret
+    injector.rtl_paragraph = True
+    injector.document = "pre qwas\u0636\u064e\u0635"
+    injector.anchor = 4
+    injector.active = 8
+
+    assert service.trigger()
+    assert injector.selection == "\u0636\u0635\u0634\u0633"
+    assert injector.document == "pre \u0636\u0635\u0634\u0633\u0636\u064e\u0635"
+
+
 def test_reverting_a_tie_broken_conversion_switches_back_to_the_original_source_layout() -> None:
     layouts = FakeLayoutProvider(installed=("00000409", "00000401"), active="00000401")
     service, _clipboard, injector, *_ = _build_harness(selection="q\u0636", layouts=layouts)
