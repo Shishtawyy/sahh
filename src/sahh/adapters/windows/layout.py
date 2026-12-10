@@ -9,6 +9,8 @@ WORD_SHIFT = 16
 VARIANT_FLAG_MASK = 0xF000
 VARIANT_FLAG_VALUE = 0xF000
 VARIANT_ID_MASK = 0x0FFF
+KLID_LANGUAGE_DIGITS = 4
+HEXADECIMAL = 16
 
 
 class LayoutApi(Protocol):
@@ -107,7 +109,13 @@ class WindowsLayoutSwitcher:
 
     def _installed_handle(self, klid: str) -> int | None:
         variants = self._api.variant_klids_by_layout_id()
-        for handle in self._api.keyboard_layout_handles():
-            if hkl_to_klid(handle, variants) == klid:
-                return handle
-        return None
+        matches = [
+            handle
+            for handle in self._api.keyboard_layout_handles()
+            if hkl_to_klid(handle, variants) == klid
+        ]
+        # A layout added under several languages has one handle per language; the one whose
+        # language word matches the KLID's own language is the user's usual choice.
+        language = int(klid[-KLID_LANGUAGE_DIGITS:], HEXADECIMAL)
+        own_language = [handle for handle in matches if handle & WORD_MASK == language]
+        return next(iter(own_language or matches), None)
