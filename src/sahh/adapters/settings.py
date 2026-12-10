@@ -83,12 +83,15 @@ class TomlSettingsStore:
                 error,
             )
             return AppSettings()
-        switch_layout = data.get(SWITCH_LAYOUT_KEY, AppSettings().switch_layout_after_conversion)
+        default_switch = AppSettings().switch_layout_after_conversion
+        switch_layout = data.get(SWITCH_LAYOUT_KEY, default_switch)
         if not isinstance(switch_layout, bool):
+            # Only this optional key is wrong; resetting the hotkey as well would lose a valid
+            # choice the user made.
             logger.warning(
-                "settings file %s has a non-boolean %s; using defaults",
+                "settings file %s has a non-boolean %s; using its default",
                 self._path,
                 SWITCH_LAYOUT_KEY,
             )
-            return AppSettings()
+            switch_layout = default_switch
         return AppSettings(layout_swap_hotkey=hotkey, switch_layout_after_conversion=switch_layout)
