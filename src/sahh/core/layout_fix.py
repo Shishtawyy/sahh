@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TypeVar
 
+from sahh.core.caret import CaretDirection, caret_steps
 from sahh.core.history import FixHistory, FixRecord
 from sahh.core.hotkey import Hotkey
 from sahh.core.layout import KeyboardLayout
@@ -34,6 +35,14 @@ DEFAULT_FOCUS_SETTLE_SECONDS = 0.03
 # The hotkey fires on key-down; a copy shortcut sent while the user still holds the hotkey's keys
 # can merge with them in the target window and be lost. Half a second covers a normal release.
 KEY_RELEASE_TIMEOUT_SECONDS = 0.5
+# Pasting collapses the selection in most editors, so the pasted text is selected again with
+# Shift and an arrow key and checked with a copy (ADR 0018). The check waits less than the
+# first copy: an empty selection never changes the clipboard and only costs this wait.
+DEFAULT_RESELECT_COPY_TIMEOUT_SECONDS = 0.5
+# Beyond this many caret stops the key presses take noticeably long, and a text that long is
+# rarely converted twice in a row.
+MAX_RESELECT_STEPS = 1000
+_OPPOSITE = {CaretDirection.LEFT: CaretDirection.RIGHT, CaretDirection.RIGHT: CaretDirection.LEFT}
 
 LayoutTextConverter = Callable[[KeyboardLayout, KeyboardLayout, str], str]
 _T = TypeVar("_T")
@@ -49,6 +58,7 @@ class LayoutFixTiming:
     paste_settle_seconds: float = DEFAULT_PASTE_SETTLE_SECONDS
     focus_settle_seconds: float = DEFAULT_FOCUS_SETTLE_SECONDS
     key_release_timeout_seconds: float = KEY_RELEASE_TIMEOUT_SECONDS
+    reselect_copy_timeout_seconds: float = DEFAULT_RESELECT_COPY_TIMEOUT_SECONDS
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,9 +244,10 @@ class LayoutFixService:
         )
         return True
 
-    def _copy_selection(self) -> tuple[str | None, bool]:
+    def _copy_selection(self, copy_timeout: float | None = None) -> tuple[str | None, bool]:
         access_timeout = self._deps.timing.clipboard_access_timeout_seconds
-        copy_timeout = self._deps.timing.copy_timeout_seconds
+        if copy_timeout is None:
+            copy_timeout = self._deps.timing.copy_timeout_seconds
         before_sequence = self._with_clipboard_retry(
             self._deps.clipboard.sequence_number,
             access_timeout,
@@ -326,7 +337,28 @@ class LayoutFixService:
         )
         self._deps.input_injector.paste()
         self._deps.sleep(self._deps.timing.paste_settle_seconds)
+        self._select_pasted_text(replacement)
         self._restore_clipboard(previous_clipboard)
+
+    def _select_pasted_text(self, pasted: str) -> None:
+        # Shift+Left moves back over the text in a left-to-right paragraph but forward in a
+        # right-to-left one, whose direction is not visible from outside the control. Each
+        # attempt is checked with a copy and undone when it selected anything else, so the
+        # next press never finds text the user did not select.
+        steps = caret_steps(pasted)
+        if not 0 < steps <= MAX_RESELECT_STEPS:
+            logger.info("pasted text of %d caret steps is not selected again", steps)
+            return
+        for direction in (CaretDirection.LEFT, CaretDirection.RIGHT):
+            self._deps.input_injector.extend_selection(direction, steps)
+            selected, _ = self._copy_selection(self._deps.timing.reselect_copy_timeout_seconds)
+            if selected is not None and _same_text(selected, pasted):
+                return
+            if selected:
+                self._deps.input_injector.extend_selection(
+                    _OPPOSITE[direction], caret_steps(selected)
+                )
+        logger.info("could not select the pasted text again; select it to revert with the hotkey")
 
     def _restore_clipboard(self, previous_clipboard: str | None) -> None:
         access_timeout = self._deps.timing.clipboard_access_timeout_seconds
@@ -337,6 +369,15 @@ class LayoutFixService:
             )
         else:
             self._with_clipboard_retry(self._deps.clipboard.clear, access_timeout)
+
+
+def _same_text(copied: str, pasted: str) -> bool:
+    # Editors store line breaks in their own convention and copy them back that way.
+    return _unify_line_breaks(copied) == _unify_line_breaks(pasted)
+
+
+def _unify_line_breaks(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _layout_characters(layout: KeyboardLayout) -> frozenset[str]:
