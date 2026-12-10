@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from sahh.core.caret import CaretDirection
+from sahh.core.caret import CaretDirection, caret_steps
 from sahh.core.history import FixHistory, FixRecord
 from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey
 from sahh.core.layout import KeyboardLayout, KeyStroke
@@ -151,7 +151,7 @@ class FakeEditorInputInjector:
 
     The field holds ``document`` with a selection from ``anchor`` to the caret at ``active``.
     Pasting leaves the caret after the pasted text with nothing selected, as Notepad does.
-    Shift with an arrow key moves the caret one stop at a time, where CRLF is a single stop;
+    Shift with an arrow key moves the caret one grapheme cluster at a time, CRLF included;
     in a right-to-left paragraph Shift+Left moves forward, as in Word and Chromium.
     """
 
@@ -222,14 +222,20 @@ class FakeEditorInputInjector:
             self.active = self._previous_stop() if backward else self._next_stop()
 
     def _previous_stop(self) -> int:
-        if self.document[max(0, self.active - 2) : self.active] == "\r\n":
-            return self.active - 2
-        return max(0, self.active - 1)
+        return max((stop for stop in self._stops() if stop < self.active), default=0)
 
     def _next_stop(self) -> int:
-        if self.document[self.active : self.active + 2] == "\r\n":
-            return self.active + 2
-        return min(len(self.document), self.active + 1)
+        return min((stop for stop in self._stops() if stop > self.active), default=self.active)
+
+    def _stops(self) -> list[int]:
+        # Real fields stop the caret only between grapheme clusters; a split inside a cluster
+        # makes the two halves count more steps than the whole.
+        whole = caret_steps(self.document)
+        return [
+            index
+            for index in range(len(self.document) + 1)
+            if caret_steps(self.document[:index]) + caret_steps(self.document[index:]) == whole
+        ]
 
 
 @dataclass
