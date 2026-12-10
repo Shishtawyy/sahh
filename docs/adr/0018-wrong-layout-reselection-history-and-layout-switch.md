@@ -9,7 +9,8 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
 1. **Undo by a second press failed.** Notepad, like most editors, collapses the selection to a
    caret after a paste. The second press therefore copied nothing, waited out the copy timeout
    and logged "no text selected"; the revert worked only after the user selected the text again.
-   Design section 2.2 requires the hotkey to revert while the output is still present.
+   Design section 2.2 makes every change reversible by pressing the same hotkey again while the
+   output is still present.
 2. **Clipboard history collected every intermediate value.** Win+V history held the mistyped
    selection, the converted text and the restored previous content.
 3. **The keyboard layout stayed wrong.** After a conversion the user kept typing in the layout
@@ -28,11 +29,12 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
   them in their own convention.
 - **Caret stops.** `sahh.core.caret.caret_steps` approximates extended grapheme clusters
   (UAX #29): CRLF is one stop (rule GB3), a surrogate pair is one code point and so one stop,
-  combining and spacing marks, variation selectors and emoji modifiers add none (GB9, GB9a), a
-  character joined by ZWJ adds none (GB11), and regional indicators pair into one flag (GB12,
-  GB13). Arrow keys stop the caret at these boundaries in Notepad, Word and browser fields, and
-  Arabic harakat never take a caret stop of their own. Conjoining Hangul jamo are counted per
-  code point; the check below catches the difference.
+  combining and spacing marks, variation selectors and emoji modifiers add none (GB9, GB9a), ZWJ
+  adds none and joins a following pictographic character (GB9, GB11), regional indicators pair
+  into one flag (GB12, GB13), and conjoining Hangul jamo join into syllables (GB6 to GB8). A ZWJ
+  between letters, as in Persian, does not join them. Arabic harakat are nonspacing marks and so
+  join the letter before them; whether every application keeps the caret from stopping between
+  a letter and its mark is not documented, and the check below catches any difference.
 - **Direction research.** Arrow keys do not move in one fixed logical direction:
   - Chromium's `SelectionModifier` extends a selection logically, but relative to the direction
     of the enclosing block: in a right-to-left block Shift+Left moves forward (Chromium change
@@ -49,12 +51,16 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
   same Shift+Left therefore selects the pasted text in a left-to-right paragraph and the text
   after the caret in a right-to-left one, whatever the direction of the pasted text itself.
 - **Choice.** Shift+Left is tried first, because a left-to-right paragraph is the default in
-  Notepad, Word and most fields. When the check copies anything else, the same number of steps
-  as the copied text has is pressed with the opposite arrow to undo the extension, and Shift+Right
-  is tried. When the check copies nothing, the caret did not move and nothing is undone. When
-  neither direction selects the pasted text, the caret stays after it and design section 2.2
-  behaviour applies: the user selects the text to revert it. Text the user did not select is
-  never left selected for the next press to convert.
+  Notepad, Word and most fields. When the check copies anything else, the extension is undone
+  with the opposite arrow, pressed as many times as the copied text has caret stops but never
+  more than were pressed, and Shift+Right is tried. The bound matters in editors such as VS Code
+  that copy more than the selection, for example the whole line. When the check copies nothing,
+  nothing is undone: an empty copy most often means the keys did not select, but it can also
+  mean the application did not answer the copy in time, and then the extension stays in place
+  and Shift+Right extends from it. When neither direction selects the pasted text, Sahh logs it
+  and design section 2.2 behaviour applies: the user selects the text to revert it. A failure
+  to send the keys is logged as a warning; the conversion stands and the clipboard is still
+  restored.
 - **Alternatives rejected.** `EM_SETSEL` reaches only Win32 edit and RichEdit controls, not Word
   or browsers. UI Automation text ranges select in logical units in most applications, but need a
   COM binding and per-application character units, a larger dependency than the problem.
@@ -64,7 +70,8 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
   caret stops is not selected again. Arrow keys are sent with `KEYEVENTF_EXTENDEDKEY`; without it
   Windows reads them as numeric-keypad keys, and with Num Lock on Shift with a keypad arrow moves
   without selecting. If the text after the caret happens to equal the pasted text in a
-  right-to-left paragraph, the check cannot tell the two apart.
+  right-to-left paragraph, the check cannot tell the two apart. An editor that copies more than
+  the selection never matches, so the text is not selected again there.
 
 ### 2. Keep Sahh's own writes out of clipboard history and the cloud clipboard
 
@@ -97,19 +104,26 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
   the same source detection as a conversion. No switch is requested when that text has no
   unambiguous layout.
 - `WindowsLayoutSwitcher` finds the installed `HKL` whose KLID matches and posts
-  `WM_INPUTLANGCHANGEREQUEST` with it in `lParam` to the foreground window. Only layouts in the
-  user's language list can be requested, and the window's thread may refuse; a refused or
-  impossible request is logged at `INFO` and the conversion stands.
+  `WM_INPUTLANGCHANGEREQUEST` with it in `lParam` to the foreground window. A layout added under
+  several languages has one `HKL` per language; the one whose language word equals the KLID's
+  own language is preferred, then the first match. Only layouts in the user's language list can
+  be requested.
+- `PostMessageW` only reports whether the message was queued. The window's thread may ignore
+  the request without any notice, so Sahh cannot confirm the switch. A layout that is not
+  installed, a missing foreground window or a failed post is logged at `INFO`, and the
+  conversion stands.
 - The setting `switch_layout_after_conversion` in `AppSettings`, on by default, is stored in
   `settings.toml`. It is optional within schema version 1, so files written before it load
-  with the default. There is no tray control yet; the file can be edited. Saving a new hotkey
-  keeps the other settings.
+  with the default; a value that is not a boolean falls back to the default for this key alone
+  and keeps the stored hotkey. There is no tray control yet; the file can be edited. Saving a new
+  hotkey keeps the other settings.
 
 ### 4. Wait for the hotkey's keys to be released before copying
 
 - Before sending Ctrl+C, `LayoutFixService` polls a `KeyStateReader` port until none of the
   hotkey's modifiers or its key is held, for at most `KEY_RELEASE_TIMEOUT_SECONDS` (0.5 s), and
-  then copies in any case. The keys still down at that point are logged at `DEBUG`.
+  then copies in any case. It polls every `KEY_RELEASE_POLL_SECONDS` (10 ms). The keys still
+  down at that point are logged at `DEBUG`.
 - `WindowsKeyStateReader` reads `GetAsyncKeyState` through the existing `InputApi.is_key_down`,
   using the generic Ctrl, Alt and Shift codes and both Win keys.
 - The injector still releases held modifiers before every shortcut, so a user who keeps holding
@@ -119,6 +133,10 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
 
 - The hotkey reverts its own output on the next press in left-to-right and right-to-left
   paragraphs, at the cost of one extra copy per conversion and up to two arrow-key passes.
+- The converted text stays selected, as in most applications after a programmatic replace, so
+  the next character typed replaces it. This was accepted because the task is to revert with
+  the same hotkey; pressing an arrow key or clicking first keeps the text. Manual testing decides
+  whether this cost is acceptable in practice.
 - Win+V history no longer shows the converted text pasted by Sahh or the restored clipboard; the
   target application's copies remain (section 2).
 - The keyboard layout follows the text, so typing continues in the intended layout unless the

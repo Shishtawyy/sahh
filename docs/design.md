@@ -57,7 +57,8 @@ detected from the layouts installed in the operating system.
 
 After pasting a conversion or a revert, Sahh selects the pasted text again so that the next
 press of the hotkey reverts it, and, unless the user turns it off, switches the window's
-keyboard layout to the layout the text is now in (ADR 0018).
+keyboard layout to the layout the text is now in (ADR 0018). While the text stays selected, the
+next character typed replaces it.
 
 ### 2.4 Pre-shaping
 
