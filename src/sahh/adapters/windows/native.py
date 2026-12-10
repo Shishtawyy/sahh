@@ -40,6 +40,7 @@ if sys.platform == "win32":
     KEYEVENTF_KEYUP = 0x0002
     KEY_DOWN_BIT = 0x8000
     WM_HOTKEY = 0x0312
+    WM_INPUTLANGCHANGEREQUEST = 0x0050
     HEXADECIMAL = 16
     KLID_LENGTH = 8
     KEYBOARD_LAYOUTS_REG_PATH = r"SYSTEM\CurrentControlSet\Control\Keyboard Layouts"
@@ -116,6 +117,15 @@ if sys.platform == "win32":
         wintypes.DWORD,
         wintypes.HWND,
         ctypes.POINTER(wintypes.DWORD),
+    )
+    _post_message = _bind(
+        _user32,
+        "PostMessageW",
+        wintypes.BOOL,
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
     )
     _get_keyboard_layout = _bind(_user32, "GetKeyboardLayout", wintypes.HKL, wintypes.DWORD)
     _get_keyboard_layout_list = _bind(
@@ -302,7 +312,7 @@ if sys.platform == "win32":
             return bool(_get_async_key_state(virtual_key) & KEY_DOWN_BIT)
 
     class Win32LayoutApi:
-        """``LayoutApi`` over user32 and the Windows keyboard-layouts registry."""
+        """``LayoutSwitchApi`` over user32 and the Windows keyboard-layouts registry."""
 
         def keyboard_layout_handles(self) -> tuple[int, ...]:
             """GetKeyboardLayoutList."""
@@ -318,6 +328,14 @@ if sys.platform == "win32":
             window = _get_foreground_window()
             thread_id = int(_get_window_thread_process_id(window, None)) if window else 0
             return _handle(_get_keyboard_layout(thread_id))
+
+        def foreground_window(self) -> int:
+            """GetForegroundWindow."""
+            return _handle(_get_foreground_window())
+
+        def post_input_language_change_request(self, window: int, layout_handle: int) -> bool:
+            """PostMessageW with ``WM_INPUTLANGCHANGEREQUEST``, the HKL in ``lParam``."""
+            return bool(_post_message(window, WM_INPUTLANGCHANGEREQUEST, 0, layout_handle))
 
         def variant_klids_by_layout_id(self) -> Mapping[int, str]:
             r"""Read ``Layout Id`` entries from ``HKLM\...\Keyboard Layouts``."""

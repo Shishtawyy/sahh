@@ -2,10 +2,10 @@
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 
 from sahh.core.hotkey import Hotkey
 from sahh.core.ports import HotkeyBackend, Notifier, SettingsStore
-from sahh.core.settings import AppSettings
 from sahh.errors import HotkeyRegistrationError
 
 logger = logging.getLogger(__name__)
@@ -55,7 +55,7 @@ class LayoutHotkeyController:
     def change_hotkey(self, new_hotkey: Hotkey) -> bool:
         """Switch to ``new_hotkey`` and persist it, keeping any working hotkey on failure."""
         if self._active_hotkey == new_hotkey:
-            self._settings.save(AppSettings(layout_swap_hotkey=new_hotkey))
+            self._save_hotkey(new_hotkey)
             return True
         try:
             self._backend.register(new_hotkey, self._on_triggered)
@@ -69,9 +69,12 @@ class LayoutHotkeyController:
         if self._active_hotkey is not None:
             self._backend.unregister(self._active_hotkey)
         self._active_hotkey = new_hotkey
-        self._settings.save(AppSettings(layout_swap_hotkey=new_hotkey))
+        self._save_hotkey(new_hotkey)
         logger.info("updated wrong-layout hotkey to %s", new_hotkey)
         return True
+
+    def _save_hotkey(self, hotkey: Hotkey) -> None:
+        self._settings.save(replace(self._settings.load(), layout_swap_hotkey=hotkey))
 
     def stop(self) -> None:
         """Unregister the active hotkey if one is held."""

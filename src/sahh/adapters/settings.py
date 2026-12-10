@@ -12,7 +12,10 @@ logger = logging.getLogger(__name__)
 
 SETTINGS_FILENAME = "settings.toml"
 SCHEMA_VERSION = 1
-_ALLOWED_KEYS = frozenset({"schema_version", "layout_swap_hotkey"})
+SWITCH_LAYOUT_KEY = "switch_layout_after_conversion"
+# The layout switch setting was added within schema 1; files written before it omit the key and
+# keep its default.
+_ALLOWED_KEYS = frozenset({"schema_version", "layout_swap_hotkey", SWITCH_LAYOUT_KEY})
 
 
 class TomlSettingsStore:
@@ -46,6 +49,7 @@ class TomlSettingsStore:
         content = (
             f"schema_version = {SCHEMA_VERSION}\n"
             f'layout_swap_hotkey = "{settings.layout_swap_hotkey}"\n'
+            f"{SWITCH_LAYOUT_KEY} = {str(settings.switch_layout_after_conversion).lower()}\n"
         )
         temporary = self._path.with_name(f"{self._path.name}.tmp")
         temporary.write_text(content, encoding="utf-8")
@@ -79,4 +83,12 @@ class TomlSettingsStore:
                 error,
             )
             return AppSettings()
-        return AppSettings(layout_swap_hotkey=hotkey)
+        switch_layout = data.get(SWITCH_LAYOUT_KEY, AppSettings().switch_layout_after_conversion)
+        if not isinstance(switch_layout, bool):
+            logger.warning(
+                "settings file %s has a non-boolean %s; using defaults",
+                self._path,
+                SWITCH_LAYOUT_KEY,
+            )
+            return AppSettings()
+        return AppSettings(layout_swap_hotkey=hotkey, switch_layout_after_conversion=switch_layout)

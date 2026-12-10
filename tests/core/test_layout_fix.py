@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from sahh.core.caret import CaretDirection
-from sahh.core.history import FixHistory
+from sahh.core.history import FixHistory, FixRecord
 from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey
 from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.core.layout_fix import (
@@ -21,6 +21,7 @@ from sahh.core.layout_fix import (
     LayoutFixTiming,
     detect_source_layout,
 )
+from sahh.core.settings import AppSettings
 from sahh.core.undo import UndoService
 from sahh.errors import ClipboardHeldError, InputInjectionError
 from sahh.fixers.layout_swap import LayoutConversion
@@ -233,8 +234,18 @@ class FakeEditorInputInjector:
 
 @dataclass
 class FakeLayoutProvider:
+    """Installed and active layouts; ``activate`` switches the active one like the OS does."""
+
     installed: tuple[str, ...] = ("00000409", "00000401")
     active: str | None = "00000409"
+    accepts_switch: bool = True
+    activated: list[str] = field(default_factory=list)
+
+    def activate(self, system_layout_id: str) -> bool:
+        self.activated.append(system_layout_id)
+        if self.accepts_switch:
+            self.active = system_layout_id
+        return self.accepts_switch
 
     def installed_layout_ids(self) -> tuple[str, ...]:
         return self.installed
@@ -294,6 +305,25 @@ class FakeKeyState:
 
 
 @dataclass
+class FakeSettingsStore:
+    settings: AppSettings = field(default_factory=AppSettings)
+
+    def load(self) -> AppSettings:
+        return self.settings
+
+    def save(self, settings: AppSettings) -> None:
+        self.settings = settings
+
+
+@dataclass
+class HarnessExtras:
+    """Doubles that only some tests configure."""
+
+    key_state: FakeKeyState = field(default_factory=FakeKeyState)
+    settings: FakeSettingsStore = field(default_factory=FakeSettingsStore)
+
+
+@dataclass
 class FakeNotifier:
     messages: list[tuple[str, str]] = field(default_factory=list)
 
@@ -307,7 +337,7 @@ def _build_harness(
     previous_clipboard: str | None = "saved clipboard",
     layouts: FakeLayoutProvider | None = None,
     choices: list[str | None] | None = None,
-    key_state: FakeKeyState | None = None,
+    extras: HarnessExtras | None = None,
 ) -> tuple[
     LayoutFixService,
     SimulatedClipboard,
@@ -333,11 +363,12 @@ def _build_harness(
     notifier = FakeNotifier()
     history = FixHistory()
     undo = UndoService(history, clipboard)
-    keys = key_state if key_state is not None else FakeKeyState()
-    keys.events = shared_timeline
+    configured = extras if extras is not None else HarnessExtras()
+    configured.key_state.events = shared_timeline
+    layout_provider = layouts if layouts is not None else FakeLayoutProvider()
     deps = LayoutFixDependencies(
         pack_layouts=(LATIN_LAYOUT, FIRST_ALT_LAYOUT, SECOND_ALT_LAYOUT),
-        layout_provider=layouts if layouts is not None else FakeLayoutProvider(),
+        layout_provider=layout_provider,
         clipboard=clipboard,
         input_injector=injector,
         focus_tracker=focus,
@@ -346,7 +377,9 @@ def _build_harness(
         history=history,
         undo_service=undo,
         converter=_convert,
-        key_state=keys,
+        key_state=configured.key_state,
+        layout_switcher=layout_provider,
+        settings_store=configured.settings,
         timing=LayoutFixTiming(
             copy_timeout_seconds=DEFAULT_COPY_TIMEOUT_SECONDS,
             clipboard_access_timeout_seconds=DEFAULT_CLIPBOARD_ACCESS_TIMEOUT_SECONDS,
@@ -636,7 +669,9 @@ def test_copy_waits_until_the_hotkey_keys_are_released(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     keys = FakeKeyState(held_polls=3)
-    service, _clipboard, injector, *_ = _build_harness(selection="qwas", key_state=keys)
+    service, _clipboard, injector, *_ = _build_harness(
+        selection="qwas", extras=HarnessExtras(key_state=keys)
+    )
     caplog.set_level(logging.DEBUG, logger="sahh.core.layout_fix")
 
     assert service.trigger(DEFAULT_LAYOUT_SWAP_HOTKEY)
@@ -651,7 +686,9 @@ def test_copy_is_sent_after_the_release_timeout_when_keys_stay_down(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     keys = FakeKeyState(held_polls=None)
-    service, _clipboard, injector, *_ = _build_harness(selection="qwas", key_state=keys)
+    service, _clipboard, injector, *_ = _build_harness(
+        selection="qwas", extras=HarnessExtras(key_state=keys)
+    )
     caplog.set_level(logging.DEBUG, logger="sahh.core.layout_fix")
 
     assert service.trigger(DEFAULT_LAYOUT_SWAP_HOTKEY)
@@ -666,7 +703,9 @@ def test_copy_is_sent_after_the_release_timeout_when_keys_stay_down(
 
 def test_trigger_without_a_hotkey_does_not_wait_for_keys() -> None:
     keys = FakeKeyState(held_polls=None)
-    service, _clipboard, injector, *_ = _build_harness(selection="qwas", key_state=keys)
+    service, _clipboard, injector, *_ = _build_harness(
+        selection="qwas", extras=HarnessExtras(key_state=keys)
+    )
 
     assert service.trigger()
 
@@ -764,3 +803,59 @@ def test_text_longer_than_the_selection_limit_is_not_selected_again() -> None:
 
     assert injector.selection == ""
     assert not any(event.startswith("extend:") for event in injector.events)
+
+
+def test_conversion_switches_the_window_to_the_target_layout_and_revert_back() -> None:
+    layouts = FakeLayoutProvider(active="00000409")
+    service, _clipboard, injector, *_ = _build_harness(selection="qwas", layouts=layouts)
+
+    assert service.trigger()
+    assert layouts.activated == ["00000401"]
+
+    assert service.trigger()
+    assert injector.selection == "qwas"
+    assert layouts.activated == ["00000401", "00000409"]
+
+
+def test_the_layout_is_not_switched_when_the_setting_is_off() -> None:
+    layouts = FakeLayoutProvider()
+    extras = HarnessExtras(
+        settings=FakeSettingsStore(AppSettings(switch_layout_after_conversion=False))
+    )
+    service, *_ = _build_harness(selection="qwas", layouts=layouts, extras=extras)
+
+    assert service.trigger()
+    assert service.trigger()
+    assert layouts.activated == []
+
+
+def test_a_refused_layout_switch_is_logged_and_keeps_the_conversion(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    layouts = FakeLayoutProvider(accepts_switch=False)
+    service, _clipboard, injector, *_ = _build_harness(selection="qwas", layouts=layouts)
+    caplog.set_level(logging.INFO, logger="sahh.core.layout_fix")
+
+    assert service.trigger()
+
+    assert injector.selection == "\u0636\u0635\u0634\u0633"
+    assert "could not switch the keyboard layout to alt-one" in caplog.text
+
+
+def test_nothing_is_switched_when_no_text_is_replaced() -> None:
+    layouts = FakeLayoutProvider()
+    service, *_ = _build_harness(selection="", layouts=layouts)
+
+    assert not service.trigger()
+    assert layouts.activated == []
+
+
+def test_a_revert_whose_text_has_no_source_layout_switches_nothing() -> None:
+    layouts = FakeLayoutProvider()
+    service, _clipboard, injector, *_, history = _build_harness(selection="ضص", layouts=layouts)
+    history.record(FixRecord(fixer_id="layout_swap", original="...", fixed="ضص", confidence=1.0))
+
+    assert service.trigger()
+
+    assert injector.selection == "..."
+    assert layouts.activated == []

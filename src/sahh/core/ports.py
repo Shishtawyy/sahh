@@ -118,6 +118,15 @@ class LayoutProvider(Protocol):
 
 
 @runtime_checkable
+class LayoutSwitcher(Protocol):
+    """Changes the keyboard layout of the foreground window."""
+
+    def activate(self, system_layout_id: str) -> bool:
+        """Request ``system_layout_id`` in the foreground window; return whether it was sent."""
+        ...
+
+
+@runtime_checkable
 class FocusTracker(Protocol):
     """Remembers and restores the foreground window around transient Sahh popups."""
 
