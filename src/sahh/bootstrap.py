@@ -149,8 +149,10 @@ if sys.platform == "win32":
         Win32HotkeyApi,
         Win32InputApi,
         Win32LayoutApi,
+        Win32MessageWaitApi,
         extract_wm_hotkey_id,
     )
+    from sahh.adapters.windows.waiting import SentMessagePumpingSleeper
 
     def _build_platform_desktop_runtime(
         services: Services,
@@ -183,6 +185,7 @@ if sys.platform == "win32":
                 key_state=WindowsKeyStateReader(input_api),
                 layout_switcher=WindowsLayoutSwitcher(layout_api),
                 settings_store=settings_store,
+                sleep=SentMessagePumpingSleeper(Win32MessageWaitApi()).sleep,
             )
         )
 

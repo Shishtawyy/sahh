@@ -161,6 +161,31 @@ if sys.platform == "win32":
             ("pt", _Point),
         )
 
+    QS_SENDMESSAGE = 0x0040
+    PM_NOREMOVE = 0x0000
+    # PeekMessage takes queue-status flags shifted into its high word.
+    PM_QS_SENDMESSAGE = QS_SENDMESSAGE << 16
+    _msg_wait_for_multiple_objects_ex = _bind(
+        _user32,
+        "MsgWaitForMultipleObjectsEx",
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.DWORD,
+    )
+    _peek_message = _bind(
+        _user32,
+        "PeekMessageW",
+        wintypes.BOOL,
+        ctypes.POINTER(_Msg),
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.UINT,
+        wintypes.UINT,
+    )
+
     class _KeyboardInput(ctypes.Structure):
         _fields_ = (
             ("wVk", wintypes.WORD),
@@ -397,6 +422,18 @@ if sys.platform == "win32":
         def set_foreground_window(self, window: int) -> bool:
             """SetForegroundWindow."""
             return bool(_set_foreground_window(window))
+
+    class Win32MessageWaitApi:
+        """``MessageWaitApi`` over user32."""
+
+        def wait_for_sent_message(self, timeout_milliseconds: int) -> None:
+            """MsgWaitForMultipleObjectsEx with no handles, waking on ``QS_SENDMESSAGE``."""
+            _msg_wait_for_multiple_objects_ex(0, None, timeout_milliseconds, QS_SENDMESSAGE, 0)
+
+        def dispatch_sent_messages(self) -> None:
+            """PeekMessageW delivers pending sent messages; ``PM_NOREMOVE`` keeps posted ones."""
+            message = _Msg()
+            _peek_message(ctypes.byref(message), None, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE)
 
     def resolve_focused_window(foreground: int) -> int:
         """Return the focused control on ``foreground``'s thread, or ``foreground`` itself."""

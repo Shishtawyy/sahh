@@ -19,14 +19,15 @@ def test_saves_and_reloads_configured_hotkey(tmp_path: Path) -> None:
     assert store.load() == AppSettings(layout_swap_hotkey=custom)
 
 
-def test_missing_settings_file_falls_back_to_default_and_logs_warning(
+def test_missing_settings_file_falls_back_to_default_without_a_warning(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     store = TomlSettingsStore(tmp_path / "missing.toml")
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.DEBUG):
         loaded = store.load()
     assert loaded == AppSettings(layout_swap_hotkey=DEFAULT_LAYOUT_SWAP_HOTKEY)
-    assert any(record.levelno == logging.WARNING for record in caplog.records)
+    assert caplog.records
+    assert all(record.levelno < logging.WARNING for record in caplog.records)
 
 
 @pytest.mark.parametrize(
