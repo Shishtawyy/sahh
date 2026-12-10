@@ -2,12 +2,13 @@
 
 import logging
 import time
+from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TypeVar
 
-from sahh.core.caret import CaretDirection, caret_steps
-from sahh.core.history import FixHistory, FixRecord
+from sahh.core.caret import CaretDirection, caret_steps, code_point_caret_steps
+from sahh.core.history import DEFAULT_HISTORY_CAPACITY, FixHistory, FixRecord
 from sahh.core.hotkey import Hotkey
 from sahh.core.layout import KeyboardLayout
 from sahh.core.ports import (
@@ -137,6 +138,9 @@ class LayoutFixService:
         """Create a wrong-layout fix service."""
         self._deps = dependencies
         self._last_target_id: str | None = None
+        self._recorded_sources: deque[tuple[str, KeyboardLayout]] = deque(
+            maxlen=DEFAULT_HISTORY_CAPACITY
+        )
 
     def trigger(self, hotkey: Hotkey | None = None) -> bool:
         """Convert or revert the active selection; return whether text was replaced.
@@ -212,8 +216,13 @@ class LayoutFixService:
         if reverted is not None:
             self._paste_and_restore(reverted, previous_clipboard)
             logger.info("reverted %s fix of %d characters", LAYOUT_SWAP_FIXER_ID, len(reverted))
-            # The restored text was typed in the layout that reads it best.
-            self._switch_layout(detect_source_layout(reverted, usable, active_id))
+            recorded_source = self._recorded_source_for(selected)
+            restored_layout = (
+                recorded_source
+                if recorded_source is not None
+                else detect_source_layout(reverted, usable, active_id)
+            )
+            self._switch_layout(restored_layout)
             return True
 
         source = detect_source_layout(selected, usable, active_id)
@@ -243,6 +252,7 @@ class LayoutFixService:
                 confidence=confidence,
             )
         )
+        self._recorded_sources.appendleft((converted, source))
         self._paste_and_restore(converted, previous_clipboard)
         logger.info(
             "converted %d characters from %s to %s",
@@ -252,6 +262,16 @@ class LayoutFixService:
         )
         self._switch_layout(target)
         return True
+
+    def _recorded_source_for(self, fixed_text: str) -> KeyboardLayout | None:
+        return next(
+            (
+                source
+                for recorded_fixed, source in self._recorded_sources
+                if recorded_fixed == fixed_text
+            ),
+            None,
+        )
 
     def _switch_layout(self, layout: KeyboardLayout | None) -> None:
         if layout is None or layout.windows_klid is None:
@@ -365,23 +385,39 @@ class LayoutFixService:
 
     def _select_pasted_text(self, pasted: str) -> None:
         # Shift+Left moves back over the text in a left-to-right paragraph but forward in a
-        # right-to-left one, whose direction is not visible from outside the control. Each
-        # attempt is checked with a copy and undone when it selected anything else, so the
-        # next press never finds text the user did not select.
-        steps = caret_steps(pasted)
-        if not 0 < steps <= MAX_RESELECT_STEPS:
-            logger.info("pasted text of %d caret steps is not selected again", steps)
+        # right-to-left one, whose direction is not visible from outside the control. Chromium
+        # and Win32 EDIT step by extended grapheme clusters while RichEdit (Notepad) and Word
+        # step across combining marks by code point. Each attempt is checked with a copy,
+        # extended to the full code-point length when a code-point suffix matches, and undone
+        # when it selected anything else.
+        cluster_steps = caret_steps(pasted)
+        point_steps = code_point_caret_steps(pasted)
+        if not 0 < point_steps <= MAX_RESELECT_STEPS:
+            logger.info("pasted text of %d caret steps is not selected again", point_steps)
             return
+        timeout = self._deps.timing.reselect_copy_timeout_seconds
         for direction in (CaretDirection.LEFT, CaretDirection.RIGHT):
-            self._deps.input_injector.extend_selection(direction, steps)
-            selected, _ = self._copy_selection(self._deps.timing.reselect_copy_timeout_seconds)
+            pressed = cluster_steps
+            code_point_mode = False
+            self._deps.input_injector.extend_selection(direction, cluster_steps)
+            selected, _ = self._copy_selection(timeout)
             if selected is not None and _same_text(selected, pasted):
                 return
+            if (
+                selected
+                and point_steps > cluster_steps
+                and _is_code_point_suffix(selected, pasted, cluster_steps)
+            ):
+                self._deps.input_injector.extend_selection(direction, point_steps - cluster_steps)
+                pressed = point_steps
+                code_point_mode = True
+                selected, _ = self._copy_selection(timeout)
+                if selected is not None and _same_text(selected, pasted):
+                    return
             if selected:
-                # The keys moved at most ``steps`` stops; fewer when they reached the end of the
-                # text. Editors that copy a whole line with the selection report more.
                 self._deps.input_injector.extend_selection(
-                    _OPPOSITE[direction], min(steps, caret_steps(selected))
+                    _OPPOSITE[direction],
+                    _undo_steps(pressed, selected, code_point_mode=code_point_mode),
                 )
         logger.info("could not select the pasted text again; select it to revert with the hotkey")
 
@@ -394,6 +430,25 @@ class LayoutFixService:
             )
         else:
             self._with_clipboard_retry(self._deps.clipboard.clear, access_timeout)
+
+
+def _is_code_point_suffix(selected: str, pasted: str, expected_points: int) -> bool:
+    unified_selected = _unify_line_breaks(selected)
+    unified_pasted = _unify_line_breaks(pasted)
+    return len(unified_selected) == expected_points and unified_pasted.endswith(unified_selected)
+
+
+def _undo_steps(pressed: int, selected: str, *, code_point_mode: bool) -> int:
+    # The keys moved at most ``pressed`` stops; fewer when they reached the end of the text.
+    # Editors that copy a whole line with the selection report more. When fewer grapheme
+    # clusters were copied than pressed while the code-point count equals ``pressed``, the
+    # editor stepped by code points across combining marks.
+    if code_point_mode:
+        return min(pressed, code_point_caret_steps(selected))
+    clusters = caret_steps(selected)
+    if clusters < pressed and code_point_caret_steps(selected) == pressed:
+        return pressed
+    return min(pressed, clusters)
 
 
 def _same_text(copied: str, pasted: str) -> bool:

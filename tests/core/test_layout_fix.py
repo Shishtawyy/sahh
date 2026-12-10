@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from sahh.core.caret import CaretDirection, caret_steps
+from sahh.core.caret import CaretDirection, caret_steps, code_point_caret_steps
 from sahh.core.history import FixHistory, FixRecord
 from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey
 from sahh.core.layout import KeyboardLayout, KeyStroke
@@ -35,7 +35,9 @@ LATIN_LAYOUT = KeyboardLayout(
         KeyStroke("E00", 1): "`",
         KeyStroke("E01", 1): "1",
         KeyStroke("D01", 1): "q",
+        KeyStroke("D01", 2): "Q",
         KeyStroke("D02", 1): "w",
+        KeyStroke("D02", 2): "W",
         KeyStroke("C01", 1): "a",
         KeyStroke("C02", 1): "s",
     },
@@ -48,7 +50,9 @@ FIRST_ALT_LAYOUT = KeyboardLayout(
         KeyStroke("E00", 1): "\u0630",
         KeyStroke("E01", 1): "1",
         KeyStroke("D01", 1): "\u0636",
+        KeyStroke("D01", 2): "\u064e",
         KeyStroke("D02", 1): "\u0635",
+        KeyStroke("D02", 2): "\u0650",
         KeyStroke("C01", 1): "\u0634",
         KeyStroke("C02", 1): "\u0633",
     },
@@ -162,6 +166,7 @@ class FakeEditorInputInjector:
     anchor: int = 0
     active: int = 0
     rtl_paragraph: bool = False
+    code_point_caret: bool = False
     ignores_selection_keys: bool = False
     copy_delay: float = 0.0
     copy_never_arrives: bool = False
@@ -229,13 +234,14 @@ class FakeEditorInputInjector:
                 )
 
     def _stops(self) -> list[int]:
-        # Real fields stop the caret only between grapheme clusters; a split inside a cluster
-        # makes the two halves count more steps than the whole.
-        whole = caret_steps(self.document)
+        # Chromium and Win32 EDIT stop between grapheme clusters; RichEdit (Windows 11 Notepad)
+        # and Word stop at every code point except inside CRLF.
+        measure = code_point_caret_steps if self.code_point_caret else caret_steps
+        whole = measure(self.document)
         return [
             index
             for index in range(len(self.document) + 1)
-            if caret_steps(self.document[:index]) + caret_steps(self.document[index:]) == whole
+            if measure(self.document[:index]) + measure(self.document[index:]) == whole
         ]
 
 
@@ -909,3 +915,58 @@ def test_the_undo_never_presses_more_steps_than_the_extension() -> None:
     assert not any(
         event.startswith("extend:right:") and event != "extend:right:4" for event in injector.events
     )
+
+
+@pytest.mark.parametrize("code_point_caret", [False, True])
+@pytest.mark.parametrize("rtl_paragraph", [False, True])
+def test_pasted_arabic_with_harakat_reselects_in_grapheme_and_code_point_editors(
+    code_point_caret: bool, rtl_paragraph: bool
+) -> None:
+    service, _clipboard, injector, *_ = _build_harness()
+    injector.code_point_caret = code_point_caret
+    injector.rtl_paragraph = rtl_paragraph
+    injector.document = "pre qQwWas \u0636\u064e\u0635\u0650 post"
+    injector.anchor = 4
+    injector.active = 10
+
+    assert service.trigger()
+    assert injector.selection == "\u0636\u064e\u0635\u0650\u0634\u0633"
+    assert (
+        injector.document
+        == "pre \u0636\u064e\u0635\u0650\u0634\u0633 \u0636\u064e\u0635\u0650 post"
+    )
+
+    assert service.trigger()
+    assert injector.selection == "qQwWas"
+    assert injector.document == "pre qQwWas \u0636\u064e\u0635\u0650 post"
+
+
+def test_code_point_suffix_coincidence_in_trailing_text_is_undone_cleanly() -> None:
+    # Trailing text starts with the 4-code-point tail of "\u0636\u064e\u0635\u0650\u0634\u0633"
+    # ("\u0635\u0650\u0634\u0633", without leading space) followed by "zz", so in an RTL
+    # code-point editor LEFT matches the tail first, extends to 6 code points, sees a mismatch,
+    # undoes all 6 code-point steps, and RIGHT then selects the pasted text.
+    service, _clipboard, injector, *_ = _build_harness()
+    injector.code_point_caret = True
+    injector.rtl_paragraph = True
+    injector.document = "pre qQwWas\u0635\u0650\u0634\u0633zz"
+    injector.anchor = 4
+    injector.active = 10
+
+    assert service.trigger()
+    assert injector.selection == "\u0636\u064e\u0635\u0650\u0634\u0633"
+
+
+def test_reverting_a_tie_broken_conversion_switches_back_to_the_original_source_layout() -> None:
+    layouts = FakeLayoutProvider(installed=("00000409", "00000401"), active="00000401")
+    service, _clipboard, injector, *_ = _build_harness(selection="q\u0636", layouts=layouts)
+
+    assert service.trigger()
+    assert injector.selection == "qq"
+    assert layouts.activated == ["00000409"]
+    assert layouts.active == "00000409"
+
+    assert service.trigger()
+    assert injector.selection == "q\u0636"
+    assert layouts.activated == ["00000409", "00000401"]
+    assert layouts.active == "00000401"

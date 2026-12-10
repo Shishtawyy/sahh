@@ -2,7 +2,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from sahh.core.caret import caret_steps
+from sahh.core.caret import caret_steps, code_point_caret_steps
 
 
 @pytest.mark.parametrize(
@@ -25,6 +25,20 @@ from sahh.core.caret import caret_steps
 )
 def test_counts_one_step_per_caret_stop(text: str, steps: int) -> None:
     assert caret_steps(text) == steps
+
+
+@pytest.mark.parametrize(
+    ("text", "steps"),
+    [
+        ("", 0),
+        ("a\r\nb", 3),
+        ("a\nb\rc", 5),
+        ("\U0001f600x", 2),
+        ("\u0628\u0650\u0633\u0652\u0645\u0650", 6),
+    ],
+)
+def test_counts_code_point_caret_stops_with_crlf_as_one(text: str, steps: int) -> None:
+    assert code_point_caret_steps(text) == steps
 
 
 @given(st.text(alphabet=st.characters(categories=("L", "N", "P", "Zs"))))

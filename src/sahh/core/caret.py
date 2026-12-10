@@ -51,6 +51,15 @@ def caret_steps(text: str) -> int:
     return steps
 
 
+def code_point_caret_steps(text: str) -> int:
+    """Return code-point caret stops in ``text``, treating CRLF as one stop.
+
+    RichEdit (Windows 11 Notepad and WordPad) and Microsoft Word step across combining marks
+    one code point at a time while still crossing CRLF and surrogate pairs in a single press.
+    """
+    return len(text.replace("\r\n", "\n"))
+
+
 def _continues_cluster(char: str, previous: str, regional_run: int) -> bool:
     if not previous or previous in LINE_BREAKS:
         return previous == CARRIAGE_RETURN and char == LINE_FEED
