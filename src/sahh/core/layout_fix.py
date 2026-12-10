@@ -7,11 +7,13 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 from sahh.core.history import FixHistory, FixRecord
+from sahh.core.hotkey import Hotkey
 from sahh.core.layout import KeyboardLayout
 from sahh.core.ports import (
     ClipboardBackend,
     FocusTracker,
     InputInjector,
+    KeyStateReader,
     LayoutProvider,
     Notifier,
     TargetLayoutPicker,
@@ -29,6 +31,9 @@ DEFAULT_CLIPBOARD_ACCESS_TIMEOUT_SECONDS = 1.0
 DEFAULT_CLIPBOARD_POLL_SECONDS = 0.01
 DEFAULT_PASTE_SETTLE_SECONDS = 0.15
 DEFAULT_FOCUS_SETTLE_SECONDS = 0.03
+# The hotkey fires on key-down; a copy shortcut sent while the user still holds the hotkey's keys
+# can merge with them in the target window and be lost. Half a second covers a normal release.
+KEY_RELEASE_TIMEOUT_SECONDS = 0.5
 
 LayoutTextConverter = Callable[[KeyboardLayout, KeyboardLayout, str], str]
 _T = TypeVar("_T")
@@ -43,6 +48,7 @@ class LayoutFixTiming:
     clipboard_poll_seconds: float = DEFAULT_CLIPBOARD_POLL_SECONDS
     paste_settle_seconds: float = DEFAULT_PASTE_SETTLE_SECONDS
     focus_settle_seconds: float = DEFAULT_FOCUS_SETTLE_SECONDS
+    key_release_timeout_seconds: float = KEY_RELEASE_TIMEOUT_SECONDS
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +65,7 @@ class LayoutFixDependencies:
     history: FixHistory
     undo_service: UndoService
     converter: LayoutTextConverter
+    key_state: KeyStateReader
     timing: LayoutFixTiming = LayoutFixTiming()
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
@@ -115,8 +122,13 @@ class LayoutFixService:
         self._deps = dependencies
         self._last_target_id: str | None = None
 
-    def trigger(self) -> bool:
-        """Convert or revert the active selection; return whether text was replaced."""
+    def trigger(self, hotkey: Hotkey | None = None) -> bool:
+        """Convert or revert the active selection; return whether text was replaced.
+
+        Args:
+            hotkey: The hotkey that started the action, whose keys are released before the
+                copy shortcut is sent; ``None`` when no key is held.
+        """
         usable = resolve_usable_layouts(
             self._deps.layout_provider.installed_layout_ids(),
             self._deps.pack_layouts,
@@ -133,6 +145,8 @@ class LayoutFixService:
             )
             return False
 
+        if hotkey is not None:
+            self._wait_for_key_release(hotkey)
         try:
             return self._convert_selection(usable)
         except ClipboardHeldError as error:
@@ -151,6 +165,16 @@ class LayoutFixService:
             logger.warning("wrong-layout fix could not access clipboard or input: %s", error)
             self._deps.notifier.notify(NOTIFICATION_TITLE, str(error))
             return False
+
+    def _wait_for_key_release(self, hotkey: Hotkey) -> None:
+        deadline = self._deps.clock() + max(0.0, self._deps.timing.key_release_timeout_seconds)
+        poll_interval = self._deps.timing.clipboard_poll_seconds
+        held = self._deps.key_state.held_keys(hotkey)
+        while held and self._deps.clock() < deadline and poll_interval > 0:
+            self._deps.sleep(min(poll_interval, deadline - self._deps.clock()))
+            held = self._deps.key_state.held_keys(hotkey)
+        if held:
+            logger.debug("copy sent while keys were still down: %s", ", ".join(held))
 
     def _convert_selection(self, usable: Sequence[KeyboardLayout]) -> bool:
         origin_window = self._deps.focus_tracker.capture_focus()
