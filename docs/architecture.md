@@ -114,6 +114,7 @@ are imported only on that platform (ADR 0010).
 | `windows.input` | `WindowsInputInjector`: sends Ctrl+C and Ctrl+V after releasing held modifiers; `WindowsKeyStateReader`: reports which keys of a hotkey are still held (`GetAsyncKeyState`) |
 | `windows.layout` | `WindowsLayoutProvider`: resolves installed and foreground `HKL` handles from `GetKeyboardLayoutList` and `GetKeyboardLayout` to 8-hex-digit KLIDs; `WindowsLayoutSwitcher`: posts `WM_INPUTLANGCHANGEREQUEST` with an installed `HKL` to the foreground window |
 | `windows.focus` | `WindowsFocusTracker`: captures and restores the foreground window handle around transient popups |
+| `windows.waiting` | `SentMessagePumpingSleeper`: waits on the Qt thread while still answering messages sent by other threads, such as `WM_DESTROYCLIPBOARD` to Sahh's clipboard window (ADR 0019) |
 | `windows.native` | ctypes and `winreg` bindings of user32, kernel32 and keyboard-layout registry entries, plus `WM_HOTKEY` `MSG` decoding, imported only on Windows |
 
 `Win32InputApi.send_key_events` compares the event count returned by `SendInput` against the
