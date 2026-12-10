@@ -5,14 +5,18 @@ from sahh.adapters.windows.input import (
     VK_C,
     VK_CONTROL,
     VK_LCONTROL,
+    VK_LEFT,
     VK_LMENU,
     VK_LSHIFT,
     VK_LWIN,
+    VK_RIGHT,
     VK_RMENU,
+    VK_SHIFT,
     VK_V,
     KeyEvent,
     WindowsInputInjector,
 )
+from sahh.core.caret import CaretDirection
 from sahh.core.ports import InputInjector
 from sahh.errors import InputInjectionError
 from tests.adapters.windows.fakes import FakeInputApi
@@ -86,3 +90,35 @@ def test_partial_insertion_and_error_code_propagate_to_caller(method: str) -> No
     assert raised.value.inserted == 2
     assert raised.value.error_code == 5
     assert len(api.sent) == 2
+
+
+@pytest.mark.parametrize(
+    ("direction", "arrow"), [(CaretDirection.LEFT, VK_LEFT), (CaretDirection.RIGHT, VK_RIGHT)]
+)
+def test_extending_the_selection_holds_shift_over_each_arrow_press(
+    direction: CaretDirection, arrow: int
+) -> None:
+    api = FakeInputApi()
+    WindowsInputInjector(api).extend_selection(direction, 3)
+    assert api.sent == [
+        KeyEvent(VK_SHIFT, key_up=False),
+        *_press(arrow) * 3,
+        KeyEvent(VK_SHIFT, key_up=True),
+    ]
+
+
+def test_extending_the_selection_releases_held_modifiers_first() -> None:
+    api = FakeInputApi(held={VK_LCONTROL})
+    WindowsInputInjector(api).extend_selection(CaretDirection.LEFT, 1)
+    assert api.sent[0] == KeyEvent(VK_LCONTROL, key_up=True)
+    assert api.sent[1:] == [
+        KeyEvent(VK_SHIFT, key_up=False),
+        *_press(VK_LEFT),
+        KeyEvent(VK_SHIFT, key_up=True),
+    ]
+
+
+def test_extending_by_no_steps_sends_nothing() -> None:
+    api = FakeInputApi(held={VK_LCONTROL})
+    WindowsInputInjector(api).extend_selection(CaretDirection.RIGHT, 0)
+    assert api.sent == []

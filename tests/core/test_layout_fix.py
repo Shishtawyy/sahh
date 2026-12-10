@@ -6,6 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from sahh.core.caret import CaretDirection
 from sahh.core.history import FixHistory
 from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey
 from sahh.core.layout import KeyboardLayout, KeyStroke
@@ -14,6 +15,7 @@ from sahh.core.layout_fix import (
     DEFAULT_CLIPBOARD_POLL_SECONDS,
     DEFAULT_COPY_TIMEOUT_SECONDS,
     KEY_RELEASE_TIMEOUT_SECONDS,
+    MAX_RESELECT_STEPS,
     LayoutFixDependencies,
     LayoutFixService,
     LayoutFixTiming,
@@ -144,11 +146,21 @@ class SimulatedClipboard(FakeClipboard):
 
 @dataclass
 class FakeEditorInputInjector:
-    """Simulates a focused editor with a current selection against ``SimulatedClipboard``."""
+    """Simulates a focused text field against ``SimulatedClipboard``.
+
+    The field holds ``document`` with a selection from ``anchor`` to the caret at ``active``.
+    Pasting leaves the caret after the pasted text with nothing selected, as Notepad does.
+    Shift with an arrow key moves the caret one stop at a time, where CRLF is a single stop;
+    in a right-to-left paragraph Shift+Left moves forward, as in Word and Chromium.
+    """
 
     clipboard: SimulatedClipboard
     clock: FakeClock
-    selection: str = ""
+    document: str = ""
+    anchor: int = 0
+    active: int = 0
+    rtl_paragraph: bool = False
+    ignores_selection_keys: bool = False
     copy_delay: float = 0.0
     copy_never_arrives: bool = False
     copy_clears_clipboard: bool = False
@@ -158,6 +170,15 @@ class FakeEditorInputInjector:
     fail_copy: bool = False
     fail_paste: bool = False
     events: list[str] = field(default_factory=list)
+
+    @property
+    def selection(self) -> str:
+        start, end = sorted((self.anchor, self.active))
+        return self.document[start:end]
+
+    @selection.setter
+    def selection(self, text: str) -> None:
+        self.document, self.anchor, self.active = text, 0, len(text)
 
     def copy(self) -> None:
         self.events.append("copy")
@@ -186,8 +207,28 @@ class FakeEditorInputInjector:
             raise InputInjectionError(requested=4, inserted=0)
         pasted = self.clipboard.peek_text()
         if pasted is not None:
-            self.selection = pasted
+            start, end = sorted((self.anchor, self.active))
+            self.document = self.document[:start] + pasted + self.document[end:]
+            self.anchor = self.active = start + len(pasted)
         self.clipboard.held_writes += self.hold_writes_after_paste
+
+    def extend_selection(self, direction: CaretDirection, steps: int) -> None:
+        self.events.append(f"extend:{direction.value}:{steps}")
+        if self.ignores_selection_keys:
+            return
+        backward = (direction is CaretDirection.LEFT) != self.rtl_paragraph
+        for _ in range(steps):
+            self.active = self._previous_stop() if backward else self._next_stop()
+
+    def _previous_stop(self) -> int:
+        if self.document[max(0, self.active - 2) : self.active] == "\r\n":
+            return self.active - 2
+        return max(0, self.active - 1)
+
+    def _next_stop(self) -> int:
+        if self.document[self.active : self.active + 2] == "\r\n":
+            return self.active + 2
+        return min(len(self.document), self.active + 1)
 
 
 @dataclass
@@ -284,9 +325,9 @@ def _build_harness(
     injector = FakeEditorInputInjector(
         clipboard=clipboard,
         clock=clock,
-        selection=selection,
         events=shared_timeline,
     )
+    injector.selection = selection
     focus = FakeFocusTracker(events=shared_timeline)
     picker = FakeTargetPicker(choices=list(choices or []), events=shared_timeline)
     notifier = FakeNotifier()
@@ -361,7 +402,15 @@ def test_three_layouts_order_recent_target_first_and_restore_focus_before_paste(
     assert injector.selection == "\u03b1\u03b2"
     assert picker.seen_candidates[0] == ["alt-one", "alt-two"]
     # Copy runs before showing the popup, focus is restored after picking and before pasting.
-    assert focus.events == ["capture:101", "copy", "pick:alt-one,alt-two", "restore:101", "paste"]
+    assert focus.events == [
+        "capture:101",
+        "copy",
+        "pick:alt-one,alt-two",
+        "restore:101",
+        "paste",
+        "extend:left:2",
+        "copy",
+    ]
     assert clipboard.read_text() == "saved clipboard"
 
     # Second conversion starts with the most recently chosen target ("alt-two") first.
@@ -463,9 +512,10 @@ def test_waits_for_delayed_sequence_change_before_reading_clipboard() -> None:
 
     assert service.trigger()
     assert injector.selection == "\u0636\u0635\u0634\u0633"
-    assert injector.clock.now() == pytest.approx(0.35)
-    # Only two reads occur: initial previous-clipboard snapshot and one read after sequence change.
-    assert clipboard.read_calls == 2
+    # The copy of the selection and the copy that checks its selection again each wait 0.35 s.
+    assert injector.clock.now() == pytest.approx(0.7)
+    # Reads: the previous-clipboard snapshot and one read after each sequence change.
+    assert clipboard.read_calls == 3
     assert clipboard.read_text() == "qwas"
     assert clipboard.holds_own_text()
     assert notifier.messages == []
@@ -626,3 +676,91 @@ def test_trigger_without_a_hotkey_does_not_wait_for_keys() -> None:
 
 def _without_focus(events: list[str]) -> list[str]:
     return [event for event in events if not event.startswith("capture:")]
+
+
+def test_pasted_conversion_is_selected_again_so_the_next_press_reverts_it() -> None:
+    service, clipboard, injector, *_ = _build_harness(selection="qwas", previous_clipboard="keep")
+
+    assert service.trigger()
+    assert injector.selection == "ضصشس"
+    assert clipboard.read_text() == "keep"
+    timeline = _without_focus(injector.events)
+    assert timeline[timeline.index("paste") :] == ["paste", "extend:left:4", "copy"]
+
+    assert service.trigger()
+    assert injector.selection == "qwas"
+    assert clipboard.read_text() == "keep"
+
+
+def test_selection_keys_that_move_forward_are_undone_and_the_other_direction_used() -> None:
+    service, _clipboard, injector, *_ = _build_harness(selection="qwas")
+    injector.rtl_paragraph = True
+    injector.document += " tail"
+
+    assert service.trigger()
+
+    assert injector.selection == "ضصشس"
+    assert injector.document == "ضصشس tail"
+    timeline = _without_focus(injector.events)
+    assert timeline[timeline.index("paste") :] == [
+        "paste",
+        "extend:left:4",
+        "copy",
+        "extend:right:4",
+        "extend:right:4",
+        "copy",
+    ]
+    assert service.trigger()
+    assert injector.document == "qwas tail"
+
+
+def test_a_forward_move_at_the_end_of_the_text_selects_nothing_and_is_not_undone() -> None:
+    service, _clipboard, injector, *_ = _build_harness(selection="qwas")
+    injector.rtl_paragraph = True
+
+    assert service.trigger()
+
+    assert injector.selection == "ضصشس"
+    timeline = _without_focus(injector.events)
+    assert timeline[timeline.index("paste") :] == [
+        "paste",
+        "extend:left:4",
+        "copy",
+        "extend:right:4",
+        "copy",
+    ]
+
+
+def test_line_breaks_count_as_one_caret_step_when_selecting_again() -> None:
+    service, _clipboard, injector, *_ = _build_harness(selection="qw\r\nas")
+
+    assert service.trigger()
+
+    assert injector.selection == "ضص\r\nشس"
+    assert "extend:left:5" in injector.events
+
+
+def test_text_that_cannot_be_selected_again_is_left_with_the_caret_after_it(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service, _clipboard, injector, *_ = _build_harness(selection="qwas")
+    injector.ignores_selection_keys = True
+    caplog.set_level(logging.INFO, logger="sahh.core.layout_fix")
+
+    assert service.trigger()
+
+    assert injector.document == "ضصشس"
+    assert injector.selection == ""
+    assert "could not select the pasted text again" in caplog.text
+    assert not service.trigger()
+    assert "no text selected" in caplog.text
+
+
+def test_text_longer_than_the_selection_limit_is_not_selected_again() -> None:
+    long_text = "q" * (MAX_RESELECT_STEPS + 1)
+    service, _clipboard, injector, *_ = _build_harness(selection=long_text)
+
+    assert service.trigger()
+
+    assert injector.selection == ""
+    assert not any(event.startswith("extend:") for event in injector.events)

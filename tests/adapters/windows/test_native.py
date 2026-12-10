@@ -8,6 +8,7 @@ import sys
 if sys.platform == "win32":
     import ctypes
     from collections.abc import Iterator, Sequence
+    from typing import cast
 
     import pytest
     from _pytest.outcomes import Skipped
@@ -20,8 +21,16 @@ if sys.platform == "win32":
         MOD_SHIFT,
         MOD_WIN,
     )
-    from sahh.adapters.windows.input import UNASSIGNED_KEY, VK_LSHIFT, VK_RCONTROL, KeyEvent
+    from sahh.adapters.windows.input import (
+        UNASSIGNED_KEY,
+        VK_LEFT,
+        VK_LSHIFT,
+        VK_RCONTROL,
+        VK_RIGHT,
+        KeyEvent,
+    )
     from sahh.adapters.windows.native import (
+        KEYEVENTF_EXTENDEDKEY,
         WM_HOTKEY,
         Win32ClipboardApi,
         Win32FocusApi,
@@ -92,6 +101,18 @@ if sys.platform == "win32":
         events = [KeyEvent(VK_RCONTROL, key_up=False), KeyEvent(VK_RCONTROL, key_up=True)]
         api.send_key_events(events)
         assert recorded_counts == [2]
+
+    def test_arrow_keys_are_sent_as_extended_keys() -> None:
+        flags: list[int] = []
+
+        def fake_send_input(count: int, inputs: object, _size: int) -> int:
+            structures = cast("ctypes.Array[ctypes.Structure]", inputs)
+            flags.extend(int(structures[index].union.ki.dwFlags) for index in range(count))
+            return count
+
+        api = Win32InputApi(send_input=fake_send_input)
+        api.send_key_events([KeyEvent(VK_LEFT, key_up=False), KeyEvent(VK_RIGHT, key_up=True)])
+        assert all(flag & KEYEVENTF_EXTENDEDKEY for flag in flags)
 
     def test_win32_input_api_sends_nothing_for_empty_events() -> None:
         calls: list[int] = []

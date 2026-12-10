@@ -3,6 +3,7 @@
 from collections.abc import Callable, Sequence
 from typing import Protocol, runtime_checkable
 
+from sahh.core.caret import CaretDirection
 from sahh.core.hotkey import Hotkey
 from sahh.core.layout import KeyboardLayout
 from sahh.core.settings import AppSettings
@@ -79,6 +80,14 @@ class InputInjector(Protocol):
 
     def paste(self) -> None:
         """Send the paste shortcut, so the focused window pastes the clipboard.
+
+        Raises:
+            InputInjectionError: If the input does not reach the window.
+        """
+        ...
+
+    def extend_selection(self, direction: CaretDirection, steps: int) -> None:
+        """Press Shift with the arrow key of ``direction`` ``steps`` times.
 
         Raises:
             InputInjectionError: If the input does not reach the window.
