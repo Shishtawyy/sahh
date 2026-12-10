@@ -4,6 +4,7 @@ import pytest
 
 from sahh.adapters.windows.clipboard import (
     CF_UNICODETEXT,
+    HISTORY_EXCLUSION_FORMATS,
     OWN_CONTENT_FORMAT,
     RetryPolicy,
     WindowsClipboard,
@@ -217,3 +218,49 @@ def test_held_clipboard_raises_clipboard_held_error_with_owner_pid_and_window() 
         _clipboard(unknown_owner_api).read_text()
     assert unknown_raised.value.owner_pid is None
     assert unknown_raised.value.owner_window is None
+
+
+def _data(api: FakeClipboardApi, format_name: str) -> bytes:
+    return bytes(api.heap[api.contents[api.formats[format_name]]])
+
+
+def test_own_writes_stay_out_of_clipboard_history_and_the_cloud() -> None:
+    api = FakeClipboardApi()
+    _clipboard(api).write_text("text")
+    assert set(HISTORY_EXCLUSION_FORMATS) == {
+        "ExcludeClipboardContentFromMonitorProcessing",
+        "CanIncludeInClipboardHistory",
+        "CanUploadToCloudClipboard",
+    }
+    for name in HISTORY_EXCLUSION_FORMATS:
+        assert _data(api, name) == b"\x00\x00\x00\x00"
+    assert api.leaked_handles() == set()
+
+
+def test_a_rejected_history_format_keeps_the_text(caplog: pytest.LogCaptureFixture) -> None:
+    api = FakeClipboardApi()
+    clipboard = _clipboard(api)
+    api.fail_set_formats = {api.formats["CanIncludeInClipboardHistory"]}
+    with caplog.at_level(logging.WARNING):
+        clipboard.write_text("text")
+    assert clipboard.read_text() == "text"
+    assert "CanIncludeInClipboardHistory" in caplog.text
+    assert api.leaked_handles() == set()
+
+
+def test_an_unregistrable_history_format_is_skipped(caplog: pytest.LogCaptureFixture) -> None:
+    api = FakeClipboardApi(fail_register_names={"CanUploadToCloudClipboard"})
+    with caplog.at_level(logging.WARNING):
+        clipboard = _clipboard(api)
+        clipboard.write_text("text")
+    assert clipboard.read_text() == "text"
+    assert "CanUploadToCloudClipboard" in caplog.text
+    assert _data(api, "CanIncludeInClipboardHistory") == b"\x00\x00\x00\x00"
+
+
+def test_clearing_writes_no_history_formats() -> None:
+    api = FakeClipboardApi()
+    clipboard = _clipboard(api)
+    clipboard.write_text("text")
+    clipboard.clear()
+    assert api.contents == {}

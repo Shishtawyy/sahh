@@ -20,6 +20,16 @@ CODE_UNIT_SIZE = 2
 # triggers detection again.
 OWN_CONTENT_FORMAT = "SahhOrigin"
 OWN_CONTENT_MARKER = b"\x01"
+# Registered formats that keep content out of Windows clipboard history (Win+V) and the cloud
+# clipboard. The first excludes content whatever its data; the other two take a serialized
+# DWORD, where zero forbids history or upload. Every intermediate value Sahh writes, the
+# conversion it pastes and the content it restores, would otherwise enter history.
+HISTORY_EXCLUSION_FORMATS = (
+    "ExcludeClipboardContentFromMonitorProcessing",
+    "CanIncludeInClipboardHistory",
+    "CanUploadToCloudClipboard",
+)
+DWORD_ZERO = b"\x00\x00\x00\x00"
 DEFAULT_ATTEMPTS = 10
 DEFAULT_DELAY_SECONDS = 0.02
 
@@ -154,6 +164,7 @@ class WindowsClipboard:
         if not self._own_format:
             message = f"cannot register the {OWN_CONTENT_FORMAT} clipboard format"
             raise ClipboardUnavailableError(message)
+        self._history_formats = self._register_history_formats()
         # EmptyClipboard on a clipboard opened without an owner window makes SetClipboardData
         # fail, so writes need a window of their own.
         self._owner = api.create_owner_window()
@@ -177,7 +188,7 @@ class WindowsClipboard:
             return _decode(self._read_global(handle))
 
     def write_text(self, text: str) -> None:
-        """Replace the clipboard content with ``text`` and the Sahh tag.
+        """Replace the clipboard content with ``text``, the Sahh tag and the history exclusions.
 
         Raises:
             ClipboardUnavailableError: If the clipboard cannot be opened, emptied or written.
@@ -194,6 +205,9 @@ class WindowsClipboard:
             # of Sahh's own output; failing the write would misreport what the clipboard holds.
             if not self._set_data(self._own_format, OWN_CONTENT_MARKER):
                 logger.warning("the clipboard text was written untagged")
+            for name, format_id in self._history_formats.items():
+                if not self._set_data(format_id, DWORD_ZERO):
+                    logger.warning("the clipboard text was written without the %s format", name)
 
     def clear(self) -> None:
         """Empty the clipboard.
@@ -217,6 +231,18 @@ class WindowsClipboard:
     def close(self) -> None:
         """Destroy the window that owns Sahh's clipboard writes."""
         self._api.destroy_window(self._owner)
+
+    def _register_history_formats(self) -> dict[str, int]:
+        # Without these formats the text still reaches the target; it only enters history, so
+        # a failed registration is logged rather than raised.
+        formats: dict[str, int] = {}
+        for name in HISTORY_EXCLUSION_FORMATS:
+            format_id = self._api.register_clipboard_format(name)
+            if format_id:
+                formats[name] = format_id
+            else:
+                logger.warning("cannot register the %s clipboard format", name)
+        return formats
 
     @contextmanager
     def _opened(self) -> Iterator[None]:
