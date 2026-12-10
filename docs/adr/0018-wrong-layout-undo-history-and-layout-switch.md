@@ -1,4 +1,4 @@
-# 0018. Wrong-layout fix: reselection, clipboard history, layout switch and key release
+# 0018. Wrong-layout fix: undo, clipboard history, layout switch and key release
 
 Status: Accepted
 
@@ -9,8 +9,7 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
 1. **Undo by a second press failed.** Notepad, like most editors, collapses the selection to a
    caret after a paste. The second press therefore copied nothing, waited out the copy timeout
    and logged "no text selected"; the revert worked only after the user selected the text again.
-   Design section 2.2 makes every change reversible by pressing the same hotkey again while the
-   output is still present.
+   Design section 2.2 makes every change reversible.
 2. **Clipboard history collected every intermediate value.** Win+V history held the mistyped
    selection, the converted text and the restored previous content.
 3. **The keyboard layout stayed wrong.** After a conversion the user kept typing in the layout
@@ -21,69 +20,29 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
 
 ## Decision
 
-### 1. Select the pasted text again with Shift and arrow keys, checked by a copy
+### 1. Leave the caret after the pasted text; undo with Ctrl+Z
 
-- **Approach.** After pasting a conversion or a revert, `LayoutFixService` presses Shift with an
-  arrow key once per caret stop of the pasted text, then copies to check that exactly the pasted
-  text is selected. Line breaks are compared without regard to CRLF, CR or LF, since editors copy
-  them in their own convention.
-- **Caret stops.** `sahh.core.caret.caret_steps` approximates extended grapheme clusters
-  (UAX #29): CRLF is one stop (rule GB3), a surrogate pair is one code point and so one stop,
-  combining and spacing marks, variation selectors and emoji modifiers add none (GB9, GB9a), ZWJ
-  adds none and joins a following pictographic character (GB9, and GB11 simplified: the
-  character before the ZWJ is not checked, and every symbol of category So or at U+1F000 and
-  above counts as pictographic), regional indicators pair
-  into one flag (GB12, GB13), and conjoining Hangul jamo join into syllables (GB6 to GB8). A ZWJ
-  between letters, as in Persian, does not join them. Testing on Windows 11 shows that Chromium,
-  Win32 `EDIT` and Qt move across Arabic harakat by extended grapheme cluster, whereas
-  `RICHEDIT50W` (Windows 11 Notepad and WordPad) and Microsoft Word stop at each combining mark
-  code point while still crossing CRLF and surrogate pairs in one press; `code_point_caret_steps`
-  counts those code-point stops.
-- **Direction research.** Arrow keys do not move in one fixed logical direction:
-  - Chromium's `SelectionModifier` extends a selection logically, but relative to the direction
-    of the enclosing block: in a right-to-left block Shift+Left moves forward (Chromium change
-    "[Editing] Change left/right caret movement from visual to logical", bug 958831, and
-    `SelectionEditor.cpp`, which notes that the selection "extends backward logically" in
-    right-to-left blocks).
-  - Word's default *logical* cursor movement and Win32 edit controls in right-to-left reading
-    order swap the arrow keys in the same way; native Windows controls are reported to select
-    logically (Mozilla bug 330175).
-  - Firefox moves the caret visually but selects logically (`bidi.edit.caret_movement_style`
-    2, "use visual selection except if we are selecting").
-
-  The direction of the paragraph around the caret cannot be read from outside the control. The
-  same Shift+Left therefore selects the pasted text in a left-to-right paragraph and the text
-  after the caret in a right-to-left one, whatever the direction of the pasted text itself.
-- **Choice.** Shift+Left is tried first, because a left-to-right paragraph is the default in
-  Notepad, Word and most fields. When `code_point_caret_steps` exceeds `caret_steps` and the first
-  copy matches the `caret_steps`-code-point tail of the pasted text, the selection is extended in
-  the same direction by the remaining code-point difference and checked again, so marked Arabic
-  is selected in both grapheme-stepping and code-point-stepping editors. When the check copies
-  anything else, the extension is undone
-  with the opposite arrow, pressed as many times as the copied text moved (accounting for
-  code-point stepping when the copied slice carries marks) but never
-  more than were pressed, and Shift+Right is tried. The bound matters in editors such as VS Code
-  that copy more than the selection, for example the whole line. When the check copies nothing,
-  nothing is undone: an empty copy most often means the keys did not select, but it can also
-  mean the application did not answer the copy in time, and then the extension stays in place
-  and Shift+Right extends from it. When neither direction selects the pasted text, Sahh logs it
-  and design section 2.2 behaviour applies: the user selects the text to revert it. A failure
-  to send the keys or to read the clipboard while selecting is logged as a warning; the
-  conversion stands and the clipboard is still restored. When the failure comes from the check
-  copy, the extension is not undone, since how far it reached is unknown, so text next to the
-  pasted text can stay selected. If restoring the clipboard then fails as well, the press
-  reports the error and the layout is not switched.
-- **Alternatives rejected.** `EM_SETSEL` reaches only Win32 edit and RichEdit controls, not Word
-  or browsers. UI Automation text ranges select in logical units in most applications, but need a
-  COM binding and per-application character units, a larger dependency than the problem.
-  Deleting with Backspace and retyping is direction-independent but cannot select.
-- **Limits.** The check waits at most `DEFAULT_RESELECT_COPY_TIMEOUT_SECONDS` (0.5 s) per
-  direction; an empty selection costs that wait. Text of more than `MAX_RESELECT_STEPS` (1000)
-  caret stops is not selected again. Arrow keys are sent with `KEYEVENTF_EXTENDEDKEY`; without it
-  Windows reads them as numeric-keypad keys, and with Num Lock on Shift with a keypad arrow moves
-  without selecting. If the text after the caret happens to equal the pasted text in a
-  right-to-left paragraph, the check cannot tell the two apart. An editor that copies more than
-  the selection never matches, so the text is not selected again there.
+- **Decision.** After a conversion or a revert the caret stays after the pasted text with
+  nothing selected, as a paste leaves it. To undo, the user presses Ctrl+Z in the application,
+  which undoes the paste in Notepad, Word, browsers and most editors. Pressing the hotkey on
+  output the user selects again still reverts a recorded fix.
+- **Tried first: selecting the pasted text again.** The service pressed Shift with an arrow key
+  once per caret stop of the pasted text and checked the result with a copy, so a second press
+  of the hotkey found the output selected. It worked, but left the output selected, so the next
+  key the user typed replaced the converted text. Type, convert and keep typing is the normal
+  flow, so the reselection was removed.
+- **Why reselection is also fragile.** Arrow keys do not move in one logical direction. In a
+  right-to-left paragraph Chromium, Word and Win32 edit controls swap them, and the direction
+  of the paragraph cannot be read from outside the control. Editors also differ in caret stops:
+  RichEdit (Windows 11 Notepad) and Word stop at each Arabic haraka, while Chromium and Win32
+  `EDIT` step by grapheme cluster. Selecting reliably needed a verification copy per direction
+  and per stepping model.
+- **Alternatives rejected.** Keeping the selection and deselecting on the next key needs a
+  keyboard hook, and the design excludes live keystroke interception. Remembering the last fix and selecting it
+  again on the next press, when nothing is selected, keeps every fragility above and still
+  guesses where the caret is. `EM_SETSEL` and UI Automation reach only some applications.
+- **Limit.** Sahh cannot observe Ctrl+Z, so the keyboard layout is not switched back after it
+  (section 3).
 
 ### 2. Keep Sahh's own writes out of clipboard history and the cloud clipboard
 
@@ -103,8 +62,7 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
   `sahh-tray` runs in the background while the target editor holds focus, and stealing focus to
   prune history would disturb the active window, the PyWinRT binary dependency is not adopted.
 - **Known limitation.** Entries written by the target application cannot be tagged: the copy of
-  the mistyped selection, and the copy that checks the reselection, which holds the converted
-  text. With clipboard history turned on, each conversion leaves those entries in Win+V history.
+  the mistyped selection stays in Win+V history when clipboard history is turned on.
 
 ### 3. Switch the layout of the foreground window after a conversion
 
@@ -142,12 +100,8 @@ Manual testing of the wrong-layout hotkey (ADR 0017) on Windows 11 showed four p
 
 ## Consequences
 
-- The hotkey reverts its own output on the next press in left-to-right and right-to-left
-  paragraphs, at the cost of one extra copy per conversion and up to two arrow-key passes.
-- The converted text stays selected, as in most applications after a programmatic replace, so
-  the next character typed replaces it. This was accepted because the task is to revert with
-  the same hotkey; pressing an arrow key or clicking first keeps the text. Manual testing decides
-  whether this cost is acceptable in practice.
+- Typing continues right after a conversion without losing the converted text. Undo is
+  Ctrl+Z in the application, or the hotkey on output the user selects again.
 - Win+V history no longer shows the converted text pasted by Sahh or the restored clipboard; the
   target application's copies remain (section 2).
 - The keyboard layout follows the text, so typing continues in the intended layout unless the

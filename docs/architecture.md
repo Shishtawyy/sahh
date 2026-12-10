@@ -47,11 +47,10 @@ name a language pack, so that language data stays in packs.
 | `policy` | `apply_if_confident`, the gate in front of every fix, and `ConfidencePolicy`, which maps a clipboard mode and a confidence to ignore, ask or fix |
 | `history` | `FixHistory`: the last fixes in memory only (ADR 0006) |
 | `undo` | `UndoService`: restores or copies the original or fixed text of a recorded fix |
-| `caret` | `caret_steps`, `code_point_caret_steps` and `CaretDirection`: arrow-key stops in text across grapheme-stepping and code-point-stepping editors, for selecting pasted text again (ADR 0018) |
 | `hotkey` | `Hotkey` and `Modifier`: platform-neutral global hotkeys parsed from text such as `Ctrl+Alt+F` or `Ctrl+Backquote`, with layout-aware display formatting |
 | `settings` | `AppSettings`: user preferences such as the wrong-layout global hotkey (ADR 0017) and the layout switch after conversion (ADR 0018) |
 | `hotkey_manager` | `LayoutHotkeyController`: loads, registers and live-rebinds the global wrong-layout hotkey without restarting |
-| `layout_fix` | `LayoutFixService`: Qt-free wrong-layout conversion flow (waiting for the hotkey's keys to be released, copy, undo, source detection with active-layout tie-breaker, target selection, conversion, paste, selecting the pasted text again and switching the layout; ADR 0018) |
+| `layout_fix` | `LayoutFixService`: Qt-free wrong-layout conversion flow (waiting for the hotkey's keys to be released, copy, undo, source detection with active-layout tie-breaker, target selection, conversion, paste and switching the layout; ADR 0018) |
 | `ports` | `ClipboardBackend`, `HotkeyBackend`, `InputInjector`, `KeyStateReader`, `LayoutProvider`, `LayoutSwitcher`, `FocusTracker`, `TargetLayoutPicker`, `Notifier` and `SettingsStore`, implemented by adapters and UI views |
 
 Registries never fail on a broken plugin or pack. They log a warning and record a `Rejection`,
@@ -112,7 +111,7 @@ are imported only on that platform (ADR 0010).
 | `settings` | `TomlSettingsStore`: atomic TOML persistence of `AppSettings` with default fallback on missing or invalid files |
 | `windows.clipboard` | `WindowsClipboard`: Unicode text with retries while another process holds the clipboard, `GetClipboardSequenceNumber` change tracking, held-clipboard owner PID reporting (`GetOpenClipboardWindow` / `GetWindowThreadProcessId`), a private format that marks Sahh's own writes, and the registered formats that keep those writes out of clipboard history and the cloud clipboard |
 | `windows.hotkey` | `WindowsHotkeyBackend`: registers global hotkeys (including `Backquote` as `VK_OEM_3`) and dispatches their messages |
-| `windows.input` | `WindowsInputInjector`: sends Ctrl+C, Ctrl+V and Shift with arrow keys after releasing held modifiers; `WindowsKeyStateReader`: reports which keys of a hotkey are still held (`GetAsyncKeyState`) |
+| `windows.input` | `WindowsInputInjector`: sends Ctrl+C and Ctrl+V after releasing held modifiers; `WindowsKeyStateReader`: reports which keys of a hotkey are still held (`GetAsyncKeyState`) |
 | `windows.layout` | `WindowsLayoutProvider`: resolves installed and foreground `HKL` handles from `GetKeyboardLayoutList` and `GetKeyboardLayout` to 8-hex-digit KLIDs; `WindowsLayoutSwitcher`: posts `WM_INPUTLANGCHANGEREQUEST` with an installed `HKL` to the foreground window |
 | `windows.focus` | `WindowsFocusTracker`: captures and restores the foreground window handle around transient popups |
 | `windows.native` | ctypes and `winreg` bindings of user32, kernel32 and keyboard-layout registry entries, plus `WM_HOTKEY` `MSG` decoding, imported only on Windows |
