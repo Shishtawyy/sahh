@@ -21,6 +21,12 @@ uv sync
 uv run pre-commit install
 ```
 
+## How the code is written
+
+The owner designs the product and sets the architecture; code is written with AI coding agents
+under the rules in [`AGENTS.md`](AGENTS.md), and every branch is reviewed and tested by hand
+before it is merged. Contributions follow the same rules, whoever or whatever writes them.
+
 ## Before opening a pull request
 
 Read [`docs/design.md`](docs/design.md) and [`docs/architecture.md`](docs/architecture.md)
@@ -69,6 +75,28 @@ uv run coverage report --include="*/sahh/core/*" --fail-under=90
   example `fix(preshape): keep combining marks on wrapped lines`.
 - Keep commits small and focused on one change.
 - Describe a pull request under the headings Summary, Changes, Testing and Notes.
+
+## Building the Windows application
+
+The release build uses PyInstaller from the `release` dependency group. Build on Windows:
+
+```bash
+uv sync --group release
+```
+
+```bash
+uv run pyinstaller --noconfirm --clean release/windows/sahh.spec
+```
+
+The folder `dist/sahh` holds `sahh-tray` and `sahh`. Point the frozen-build tests at it:
+
+```bash
+SAHH_FROZEN_DIST=dist/sahh uv run pytest tests/release/test_frozen_build.py --no-cov
+```
+
+The version comes from `pyproject.toml` only. A release is a tag `vX.Y.Z` that matches it; the
+release workflow builds a draft release and the owner publishes it by hand
+([ADR 0022](docs/adr/0022-windows-release-packaging.md)).
 
 ## Language packs
 

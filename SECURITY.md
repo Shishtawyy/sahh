@@ -2,7 +2,17 @@
 
 ## Supported versions
 
-Sahh has no release yet. Security fixes are made on the `main` branch.
+Security fixes go into the latest release and into the `main` branch.
+
+| Version | Supported |
+| ------- | --------- |
+| 0.1.x (latest release) | Yes |
+| `main` | Yes |
+| Older releases | No |
+
+Release builds are not code-signed yet. Verify a download against the SHA-256 checksum on the
+release page before running it; the steps are in the
+[README](README.md#windows).
 
 ## Reporting a vulnerability
 
@@ -21,6 +31,10 @@ Sahh contains no network code, so the relevant risks are local:
 
 - input text or language packs that crash the tool, hang it or exhaust memory;
 - a repair that silently changes text it reported as unchanged;
-- clipboard contents exposed beyond the in-memory history, once the tray application exists;
+- clipboard or selected text written to a log, a file or any other place than the clipboard,
+  the pasted text and the in-memory history of the tray application;
+- a restore that leaves the clipboard different from what the user copied;
+- a release archive that does not match its published checksum, or a build that contains code
+  that is not in the tagged source;
 - vulnerabilities in dependencies, which CI audits with pip-audit on every pull request and
   push to `main`.
