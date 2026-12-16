@@ -1,10 +1,12 @@
 """Test doubles for fixer plugins."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from sahh.core.clipboard_snapshot import ClipboardEntry, ClipboardSnapshot
 from sahh.core.detection import Detection
 from sahh.core.language_pack import LanguagePack
+from sahh.core.ports import RepairNotice
 from sahh.core.script import Script, TextDirection
 
 EMPTY_SCRIPT = Script(
@@ -123,3 +125,57 @@ class FakeClipboard:
         self._text = None if text is None else text.data.decode(TEXT_ENCODING)
         self._other_formats = tuple(entry for entry in entries if entry is not text)
         self._sequence += 1
+
+
+class FakeClipboardWatcher:
+    """Watcher that reports a change when a test calls ``emit``."""
+
+    def __init__(self) -> None:
+        self.on_change: Callable[[], None] | None = None
+        self.stopped = 0
+
+    def start(self, on_change: Callable[[], None]) -> None:
+        self.on_change = on_change
+
+    def stop(self) -> None:
+        self.on_change = None
+        self.stopped += 1
+
+    def emit(self) -> None:
+        assert self.on_change is not None, "the watcher was not started"
+        self.on_change()
+
+
+@dataclass
+class ShownPrompt:
+    kind: str
+    notice: RepairNotice
+    action: Callable[[], None]
+
+
+@dataclass
+class FakeRepairPrompt:
+    """Prompt that remembers what it showed; ``current`` is ``None`` once dismissed."""
+
+    shown: list[ShownPrompt] = field(default_factory=list)
+    current: ShownPrompt | None = None
+
+    def offer_fix(self, notice: RepairNotice, on_fix: Callable[[], None]) -> None:
+        self._show(ShownPrompt("fix", notice, on_fix))
+
+    def offer_undo(self, notice: RepairNotice, on_undo: Callable[[], None]) -> None:
+        self._show(ShownPrompt("undo", notice, on_undo))
+
+    def dismiss(self) -> None:
+        self.current = None
+
+    def click(self) -> None:
+        """Press the prompt's button, as the view does: the prompt closes first."""
+        assert self.current is not None, "no prompt is shown"
+        action = self.current.action
+        self.current = None
+        action()
+
+    def _show(self, prompt: ShownPrompt) -> None:
+        self.shown.append(prompt)
+        self.current = prompt
