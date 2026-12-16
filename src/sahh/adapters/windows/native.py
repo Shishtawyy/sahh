@@ -35,6 +35,8 @@ if sys.platform == "win32":
     WM_INPUTLANGCHANGEREQUEST = 0x0050
     HEXADECIMAL = 16
     KLID_LENGTH = 8
+    # RegisterClipboardFormat accepts names of up to 255 characters.
+    MAX_FORMAT_NAME_LENGTH = 255
     KEYBOARD_LAYOUTS_REG_PATH = r"SYSTEM\CurrentControlSet\Control\Keyboard Layouts"
     LAYOUT_ID_VALUE_NAME = "Layout Id"
     # These virtual keys sit on the extended part of the keyboard; without the flag the
@@ -58,6 +60,15 @@ if sys.platform == "win32":
     _get_clipboard_data = _bind(_user32, "GetClipboardData", wintypes.HANDLE, wintypes.UINT)
     _set_clipboard_data = _bind(
         _user32, "SetClipboardData", wintypes.HANDLE, wintypes.UINT, wintypes.HANDLE
+    )
+    _enum_clipboard_formats = _bind(_user32, "EnumClipboardFormats", wintypes.UINT, wintypes.UINT)
+    _get_clipboard_format_name = _bind(
+        _user32,
+        "GetClipboardFormatNameW",
+        ctypes.c_int,
+        wintypes.UINT,
+        wintypes.LPWSTR,
+        ctypes.c_int,
     )
     _register_format = _bind(_user32, "RegisterClipboardFormatW", wintypes.UINT, wintypes.LPCWSTR)
     _get_clipboard_sequence_number = _bind(_user32, "GetClipboardSequenceNumber", wintypes.DWORD)
@@ -257,6 +268,16 @@ if sys.platform == "win32":
         def set_clipboard_data(self, format_id: int, handle: int) -> int:
             """SetClipboardData."""
             return _handle(_set_clipboard_data(format_id, handle))
+
+        def enum_clipboard_formats(self, previous: int) -> int:
+            """EnumClipboardFormats."""
+            return int(_enum_clipboard_formats(previous))
+
+        def get_clipboard_format_name(self, format_id: int) -> str | None:
+            """GetClipboardFormatNameW; predefined formats have no name."""
+            buffer = ctypes.create_unicode_buffer(MAX_FORMAT_NAME_LENGTH + 1)
+            length = _get_clipboard_format_name(format_id, buffer, len(buffer))
+            return buffer.value if length else None
 
         def register_clipboard_format(self, name: str) -> int:
             """RegisterClipboardFormatW."""

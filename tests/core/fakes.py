@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 
+from sahh.core.clipboard_snapshot import ClipboardEntry, ClipboardSnapshot
 from sahh.core.detection import Detection
 from sahh.core.language_pack import LanguagePack
 from sahh.core.script import Script, TextDirection
@@ -55,11 +56,23 @@ class FailingFactory:
         raise RuntimeError(message)
 
 
+TEXT_FORMAT_ID = 13
+TEXT_ENCODING = "utf-16-le"
+
+
+def text_entry(text: str) -> ClipboardEntry:
+    return ClipboardEntry(TEXT_FORMAT_ID, None, text.encode(TEXT_ENCODING))
+
+
 class FakeClipboard:
-    """In-memory clipboard that remembers whether Sahh wrote its content."""
+    """In-memory clipboard that remembers whether Sahh wrote its content.
+
+    Besides the text it holds other formats as opaque entries, such as an image or a file list.
+    """
 
     def __init__(self) -> None:
         self._text: str | None = None
+        self._other_formats: tuple[ClipboardEntry, ...] = ()
         self._own = False
         self._sequence = 0
 
@@ -68,13 +81,26 @@ class FakeClipboard:
 
     def write_text(self, text: str) -> None:
         self._text = text
+        self._other_formats = ()
         self._own = True
         self._sequence += 1
 
     def clear(self) -> None:
         self._text = None
+        self._other_formats = ()
         self._own = False
         self._sequence += 1
+
+    def snapshot(self) -> ClipboardSnapshot:
+        text = () if self._text is None else (text_entry(self._text),)
+        return ClipboardSnapshot(text + self._other_formats)
+
+    def restore(self, snapshot: ClipboardSnapshot) -> None:
+        if snapshot.is_empty:
+            self.clear()
+            return
+        self._put(snapshot.entries)
+        self._own = True
 
     def holds_own_text(self) -> bool:
         return self._own
@@ -84,5 +110,16 @@ class FakeClipboard:
 
     def copy_from_another_application(self, text: str) -> None:
         self._text = text
+        self._other_formats = ()
         self._own = False
+        self._sequence += 1
+
+    def copy_formats_from_another_application(self, *entries: ClipboardEntry) -> None:
+        self._put(entries)
+        self._own = False
+
+    def _put(self, entries: tuple[ClipboardEntry, ...]) -> None:
+        text = next((entry for entry in entries if entry.format_id == TEXT_FORMAT_ID), None)
+        self._text = None if text is None else text.data.decode(TEXT_ENCODING)
+        self._other_formats = tuple(entry for entry in entries if entry is not text)
         self._sequence += 1

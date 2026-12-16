@@ -3,12 +3,12 @@ import logging
 import pytest
 
 from sahh.adapters.windows.clipboard import (
-    CF_UNICODETEXT,
     HISTORY_EXCLUSION_FORMATS,
     OWN_CONTENT_FORMAT,
     RetryPolicy,
     WindowsClipboard,
 )
+from sahh.adapters.windows.clipboard_formats import CF_UNICODETEXT
 from sahh.core.ports import ClipboardBackend
 from sahh.errors import ClipboardHeldError, ClipboardUnavailableError
 from tests.adapters.windows.fakes import FakeClipboardApi
