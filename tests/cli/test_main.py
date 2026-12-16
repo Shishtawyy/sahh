@@ -171,6 +171,25 @@ def test_packs_validate_reports_invalid_packs(tmp_path: Path) -> None:
     assert "pack.toml" in console.stdout
 
 
+def test_fixers_list_shows_every_built_in_fixer_with_its_compatible_packs() -> None:
+    console = Console()
+    assert console.run("fixers", "list") == EXIT_OK
+    assert console.stdout.splitlines() == [
+        "baked_repair\tar",
+        "layout_swap\tar",
+        "preshape\tar",
+    ]
+
+
+def test_fixers_list_names_only_the_packs_that_satisfy_a_fixer(tmp_path: Path) -> None:
+    _write_pack(tmp_path, "zz", '"baked_repair"')
+    _write_pack(tmp_path, "yy")
+    console = Console()
+    assert console.run("--packs-dir", str(tmp_path), "fixers", "list") == EXIT_OK
+    assert console.stdout.splitlines()[0] == "baked_repair\tar,zz"
+    assert "yy" not in console.stdout
+
+
 def test_packs_dir_option_adds_packs(tmp_path: Path) -> None:
     _write_pack(tmp_path, "zz")
     console = Console()
