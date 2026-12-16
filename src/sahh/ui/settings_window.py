@@ -111,7 +111,7 @@ class QtWrongLayoutSection(QGroupBox):
             self._presenter.apply_hotkey(hotkey)
 
     def _handle_recorder_focus_lost(self) -> None:
-        if self._presenter is not None and self._recorder.recorded_hotkey is None:
+        if self._presenter is not None:
             self._presenter.restore_active_hotkey()
 
     def _handle_switch_toggled(self, checked: bool) -> None:  # noqa: FBT001
@@ -135,16 +135,16 @@ class QtSettingsWindow(QWidget):
         self.setMinimumWidth(SETTINGS_MIN_WIDTH)
 
         self._sections = tuple(sections)
-        self._close_button = QPushButton(CLOSE_SETTINGS_TEXT, self)
-        self._close_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self._close_button.setAccessibleName(CLOSE_ACCESSIBLE_NAME)
-        self._close_button.clicked.connect(self.close)
-
         root = QVBoxLayout(self)
         for section in self._sections:
             section.setParent(self)
             root.addWidget(section)
         root.addStretch(1)
+
+        self._close_button = QPushButton(CLOSE_SETTINGS_TEXT, self)
+        self._close_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._close_button.setAccessibleName(CLOSE_ACCESSIBLE_NAME)
+        self._close_button.clicked.connect(self.close)
 
         footer = QHBoxLayout()
         footer.addStretch(1)

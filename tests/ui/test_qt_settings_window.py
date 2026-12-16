@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QGroupBox
+from PySide6.QtWidgets import QApplication, QGroupBox, QWidget
 from pytestqt.qtbot import QtBot
 
 from sahh.adapters.settings import TomlSettingsStore
@@ -13,6 +13,7 @@ from sahh.core.hotkey_manager import LayoutHotkeyController
 from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.core.settings import AppSettings
 from sahh.errors import HotkeyRegistrationError
+from sahh.ui.presenters.hotkey_recorder import PROMPT_STATUS
 from sahh.ui.presenters.settings import (
     SettingsWindowPresenter,
     WrongLayoutSectionPresenter,
@@ -35,6 +36,18 @@ class _FakeHotkeyBackend:
 
     def unregister(self, hotkey: Hotkey) -> None:
         self.registered.pop(hotkey, None)
+
+
+def _tab_focus_chain(root: QWidget) -> list[QWidget]:
+    ordered: list[QWidget] = []
+    seen: set[QWidget] = set()
+    cursor: QWidget | None = root
+    while cursor is not None and cursor not in seen:
+        seen.add(cursor)
+        if cursor is not root and bool(cursor.focusPolicy() & Qt.FocusPolicy.TabFocus):
+            ordered.append(cursor)
+        cursor = cursor.nextInFocusChain()
+    return ordered
 
 
 class _SilentNotifier:
@@ -181,6 +194,13 @@ def test_controls_have_accessible_names_and_keyboard_tab_navigation_preserves_ho
     window_presenter.open()
     window.activateWindow()
 
+    # Sections precede the footer Close button in the Tab focus chain.
+    assert _tab_focus_chain(window) == [
+        section.recorder,
+        section.switch_layout_checkbox,
+        window.close_button,
+    ]
+
     for control in (
         section,
         section.recorder,
@@ -202,16 +222,19 @@ def test_controls_have_accessible_names_and_keyboard_tab_navigation_preserves_ho
     assert section.recorder.shortcut_label.text() == "Ctrl+\u0630"
     assert section.recorder.recorded_hotkey == DEFAULT_LAYOUT_SWAP_HOTKEY
 
-    # Tab / Shift+Tab on a valid shortcut never clears it.
+    # Tab and Shift+Tab directly on the recorder preserve the active shortcut display.
     section.recorder.setFocus()
     QTest.keyClick(section.recorder, Qt.Key.Key_Tab)
     assert section.recorder.shortcut_label.text() == "Ctrl+\u0630"
+
+    section.recorder.setFocus()
     QTest.keyClick(
-        section.switch_layout_checkbox,
+        section.recorder,
         Qt.Key.Key_Tab,
         Qt.KeyboardModifier.ShiftModifier,
     )
     assert section.recorder.shortcut_label.text() == "Ctrl+\u0630"
+    assert section.recorder.status_label.text() == PROMPT_STATUS
 
 
 def test_settings_window_hosts_additional_sections_without_modifying_existing_section(
