@@ -45,14 +45,16 @@ name a language pack, so that language data stays in packs.
 | `fixer` | `Fixer` and `FixerFactory` protocols |
 | `fixer_registry` | Discovers fixer factories from entry points and creates fixers for packs |
 | `policy` | `apply_if_confident`, the gate in front of every fix, and `ConfidencePolicy`, which maps a clipboard mode and a confidence to ignore, ask or fix |
-| `history` | `FixHistory` and `RecordedFix`: the last 20 fixes and their timestamps in memory only (ADR 0006) |
-| `undo` | `UndoService`: restores or copies the original or fixed text of a recorded fix |
+| `history` | `FixHistory`, `RecordedFix` and `FixTarget`: the last 20 fixes, their timestamps and whether each went to the clipboard or was pasted in place, in memory only (ADR 0006, ADR 0021) |
+| `undo` | `UndoService`: restores the original of a clipboard fix still in place, or copies the original or fixed text of any recorded fix |
 | `hotkey` | `Hotkey` and `Modifier`: platform-neutral global hotkeys parsed from text such as `Ctrl+Alt+F` or `Ctrl+Backquote`, with layout-aware display formatting |
-| `settings` | `AppSettings`: user preferences such as the wrong-layout global hotkey (ADR 0017) and the layout switch after conversion (ADR 0018) |
+| `settings` | `AppSettings`: user preferences such as the wrong-layout global hotkey (ADR 0017), the layout switch after conversion (ADR 0018), and the clipboard mode, thresholds and repair hotkey (ADR 0021) |
 | `hotkey_manager` | `LayoutHotkeyController`: loads, registers and live-rebinds the global wrong-layout hotkey without restarting |
+| `clipboard_hotkey` | `ClipboardRepairHotkeyController`: the same for the clipboard repair hotkey, on its own setting |
+| `clipboard_repair` | `ClipboardRepairService`: Qt-free clipboard repair; ignores Sahh's own writes, offers (Ask first) or applies (Auto-fix) the fix by the settings' policy, offers undo, and runs the manual fix in any mode (ADR 0021) |
 | `clipboard_snapshot` | `ClipboardSnapshot` and `ClipboardEntry`: every clipboard format as `(format id, format name, bytes)`, with no platform types (ADR 0020) |
 | `layout_fix` | `LayoutFixService`: Qt-free wrong-layout conversion flow (waiting for the hotkey's keys to be released, saving the whole clipboard, copy, undo, source detection with active-layout tie-breaker, target selection, conversion, paste, restoring the clipboard and switching the layout; ADR 0018, ADR 0020) |
-| `ports` | `ClipboardBackend`, `HotkeyBackend`, `InputInjector`, `KeyStateReader`, `LayoutProvider`, `LayoutSwitcher`, `FocusTracker`, `TargetLayoutPicker`, `Notifier` and `SettingsStore`, implemented by adapters and UI views |
+| `ports` | `ClipboardBackend`, `ClipboardWatcher`, `RepairPrompt` and its `RepairNotice`, `HotkeyBackend`, `InputInjector`, `KeyStateReader`, `LayoutProvider`, `LayoutSwitcher`, `FocusTracker`, `TargetLayoutPicker`, `Notifier` and `SettingsStore`, implemented by adapters and UI views |
 
 Registries never fail on a broken plugin or pack. They log a warning and record a `Rejection`,
 so one bad installation cannot disable the others.
@@ -111,13 +113,14 @@ are imported only on that platform (ADR 0010).
 |---|---|
 | `settings` | `TomlSettingsStore`: atomic TOML persistence of `AppSettings` with default fallback on missing or invalid files |
 | `windows.clipboard` | `WindowsClipboard`: Unicode text and full-clipboard `snapshot` / `restore` of every HGLOBAL-backed format (registered formats by name, bounded to 64 MiB, ADR 0020) with retries while another process holds the clipboard, `GetClipboardSequenceNumber` change tracking, held-clipboard owner PID reporting (`GetOpenClipboardWindow` / `GetWindowThreadProcessId`), a private format that marks Sahh's own writes, and the registered formats that keep those writes out of clipboard history and the cloud clipboard |
+| `windows.clipboard_watcher` | `WindowsClipboardWatcher`: `AddClipboardFormatListener` on a message-only window; `WM_CLIPBOARDUPDATE` arrives through the native event filter; content marked `Clipboard Viewer Ignore` or `ExcludeClipboardContentFromMonitorProcessing` is not reported (ADR 0021) |
 | `windows.clipboard_formats` | Which Windows clipboard formats a snapshot can carry (GDI handles, synthesized, private and OLE bookkeeping formats are skipped) and how to name them in logs |
 | `windows.hotkey` | `WindowsHotkeyBackend`: registers global hotkeys (including `Backquote` as `VK_OEM_3`) and dispatches their messages |
 | `windows.input` | `WindowsInputInjector`: sends Ctrl+C and Ctrl+V after releasing held modifiers; `WindowsKeyStateReader`: reports which keys of a hotkey are still held (`GetAsyncKeyState`) |
 | `windows.layout` | `WindowsLayoutProvider`: resolves installed and foreground `HKL` handles from `GetKeyboardLayoutList` and `GetKeyboardLayout` to 8-hex-digit KLIDs; `WindowsLayoutSwitcher`: posts `WM_INPUTLANGCHANGEREQUEST` with an installed `HKL` to the foreground window |
 | `windows.focus` | `WindowsFocusTracker`: captures and restores the foreground window handle around transient popups |
 | `windows.waiting` | `SentMessagePumpingSleeper`: waits on the Qt thread while still answering messages sent by other threads, such as `WM_DESTROYCLIPBOARD` to Sahh's clipboard window (ADR 0019) |
-| `windows.native` | ctypes and `winreg` bindings of user32, kernel32 and keyboard-layout registry entries, plus `WM_HOTKEY` `MSG` decoding, imported only on Windows |
+| `windows.native` | ctypes and `winreg` bindings of user32, kernel32 and keyboard-layout registry entries, plus `WM_HOTKEY` and `WM_CLIPBOARDUPDATE` `MSG` decoding, imported only on Windows |
 
 `Win32InputApi.send_key_events` compares the event count returned by `SendInput` against the
 requested count and raises `InputInjectionError` whenever fewer events are inserted, such as under
@@ -134,14 +137,18 @@ Model-View-Presenter (ADR 0002, ADR 0016):
 
 | Module | Responsibility |
 |---|---|
-| `presenters.tray` | Qt-free `TrayPresenter`, `TrayViewModel` and `ThemeSource` / `TrayView` protocols; maps light and dark themes to black and white tray icons and formats the active hotkey |
-| `presenters.history` | Qt-free `HistoryMenuPresenter` and view models formatting the last 20 fixes and invoking `UndoService` on demand |
+| `presenters.tray` | Qt-free `TrayPresenter`, `TrayViewModel` and `ThemeSource` / `TrayView` protocols; maps light and dark themes to black and white tray icons, formats the active hotkey and runs Fix clipboard |
+| `presenters.history` | Qt-free `HistoryMenuPresenter` and view models formatting the last 20 fixes and invoking `UndoService` on demand; *Restore original* only for clipboard fixes |
+| `presenters.repair_prompt` | Qt-free `RepairPromptPresenter` implementing `RepairPrompt`: Fix and Ignore offers, Undo notices, expiry without side effects |
+| `presenters.clipboard_settings` | Qt-free `ClipboardRepairSectionPresenter` saving the clipboard mode, thresholds in percent and hotkey immediately |
 | `presenters.settings` | Qt-free `SettingsWindowPresenter` and `WrongLayoutSectionPresenter` applying settings immediately through `SettingsStore` |
 | `presenters.hotkey_recorder` | Qt-free `HotkeyRecorderPresenter` and view model validating captured key combinations |
 | `presenters.target_picker` | Qt-free `TargetPickerPresenter` and view model for multi-layout target selection |
 | `qt` | `QtThemeSource` over `QStyleHints.colorScheme`, `QtNativeHotkeyFilter` forwarding native `MSG` addresses to the adapter callback, and `QtTrayView` over `QSystemTrayIcon` and `QMenu` (including the on-demand `Recent fixes` submenu) |
 | `hotkey_recorder` | Reusable `QtHotkeyRecorderWidget` reading physical virtual keys across layouts |
 | `settings_window` | Single-instance `QtSettingsWindow` and `QtWrongLayoutSection` structured as independent sections |
+| `clipboard_settings_section` | `QtClipboardRepairSection`: mode, Ask first and Auto-fix thresholds, and the Fix clipboard hotkey |
+| `repair_prompt` | `QtRepairPrompt`: frameless, focus-free prompt beside the tray icon with an expiry timer |
 | `target_popup` | `QtTargetPopup` and `QtTargetLayoutPicker` popup list near the cursor for 3+ usable layouts |
 | `icons` | Resolves `sahh.ico`, `tray-black.ico` and `tray-white.ico` from wheel assets or the repository checkout |
 | `single_instance` | `SingleInstanceGuard` over `QLockFile` (`staleLockTime` 0, per-user path) so duplicate launches exit quietly without network sockets |
