@@ -1,12 +1,18 @@
 """In-memory record of the fixes applied in this session."""
 
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from sahh.errors import InvalidHistoryCapacityError
 
 # docs/adr/0006: the last 20 fixes, held in memory only.
 DEFAULT_HISTORY_CAPACITY = 20
+
+
+def _local_now() -> datetime:
+    return datetime.now(UTC).astimezone()
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -35,14 +41,35 @@ class FixRecord:
         )
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class RecordedFix:
+    """A ``FixRecord`` paired with the wall-clock time it entered ``FixHistory``.
+
+    Attributes:
+        fix: The recorded fix.
+        recorded_at: Timezone-aware timestamp when the fix was recorded.
+    """
+
+    fix: FixRecord
+    recorded_at: datetime
+
+    def __repr__(self) -> str:
+        return f"RecordedFix(fix={self.fix!r}, recorded_at={self.recorded_at.isoformat()!r})"
+
+
 class FixHistory:
     """Bounded list of recent fixes, newest first. Never persisted."""
 
-    def __init__(self, capacity: int = DEFAULT_HISTORY_CAPACITY) -> None:
+    def __init__(
+        self,
+        capacity: int = DEFAULT_HISTORY_CAPACITY,
+        clock: Callable[[], datetime] = _local_now,
+    ) -> None:
         """Create an empty history.
 
         Args:
             capacity: Number of fixes kept; older ones are dropped.
+            clock: Returns the current timezone-aware timestamp when a fix is recorded.
 
         Raises:
             InvalidHistoryCapacityError: If ``capacity`` is not positive.
@@ -50,27 +77,36 @@ class FixHistory:
         if capacity < 1:
             message = f"history capacity must be positive, got {capacity}"
             raise InvalidHistoryCapacityError(message)
-        self._records: deque[FixRecord] = deque(maxlen=capacity)
+        self._records: deque[RecordedFix] = deque(maxlen=capacity)
+        self._clock = clock
 
     def __len__(self) -> int:
         return len(self._records)
 
     def record(self, fix: FixRecord) -> None:
         """Add ``fix`` as the newest entry, dropping the oldest when full."""
-        self._records.appendleft(fix)
+        self._records.appendleft(RecordedFix(fix=fix, recorded_at=self._clock()))
 
     def entries(self) -> tuple[FixRecord, ...]:
-        """Return every entry, newest first."""
+        """Return every recorded fix, newest first."""
+        return tuple(entry.fix for entry in self._records)
+
+    def recorded_entries(self) -> tuple[RecordedFix, ...]:
+        """Return every recorded fix paired with its timestamp, newest first."""
         return tuple(self._records)
 
     def latest(self) -> FixRecord | None:
         """Return the newest entry, if any."""
-        return self._records[0] if self._records else None
+        return self._records[0].fix if self._records else None
 
     def find_by_output(self, text: str, fixer_id: str) -> FixRecord | None:
         """Return the newest entry of ``fixer_id`` whose fixed text is ``text``, if any."""
         return next(
-            (fix for fix in self._records if fix.fixed == text and fix.fixer_id == fixer_id),
+            (
+                entry.fix
+                for entry in self._records
+                if entry.fix.fixed == text and entry.fix.fixer_id == fixer_id
+            ),
             None,
         )
 

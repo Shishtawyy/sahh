@@ -1,6 +1,8 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
-from sahh.core.history import DEFAULT_HISTORY_CAPACITY, FixHistory, FixRecord
+from sahh.core.history import DEFAULT_HISTORY_CAPACITY, FixHistory, FixRecord, RecordedFix
 from sahh.errors import InvalidHistoryCapacityError
 
 
@@ -66,3 +68,31 @@ def test_record_representation_never_shows_text() -> None:
     assert "secret" not in shown.lower()
     assert "upper" in shown
     assert "15" in shown
+
+
+def test_recorded_entries_preserve_timestamps_newest_first_and_hide_text_in_repr() -> None:
+    base = datetime(2026, 12, 16, 14, 5, tzinfo=UTC)
+    ticks = iter([base, base + timedelta(minutes=3)])
+    history = FixHistory(clock=lambda: next(ticks))
+
+    first = FixRecord("baked_repair", "secret one", "SECRET ONE", 0.95)
+    second = FixRecord("layout_swap", "secret two", "SECRET TWO", 1.0)
+    history.record(first)
+    history.record(second)
+
+    recorded = history.recorded_entries()
+    assert recorded == (
+        RecordedFix(fix=second, recorded_at=base + timedelta(minutes=3)),
+        RecordedFix(fix=first, recorded_at=base),
+    )
+    assert history.entries() == (second, first)
+    assert "secret" not in repr(recorded[0]).lower()
+    assert "2026-12-16T14:08:00" in repr(recorded[0])
+
+
+def test_default_history_clock_produces_timezone_aware_timestamps() -> None:
+    history = FixHistory()
+    history.record(_record(1))
+    recorded = history.recorded_entries()
+    assert len(recorded) == 1
+    assert recorded[0].recorded_at.tzinfo is not None

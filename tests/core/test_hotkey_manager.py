@@ -144,3 +144,29 @@ def test_changing_the_hotkey_keeps_the_other_settings() -> None:
     assert store.saved[-1] == AppSettings(
         layout_swap_hotkey=Hotkey.parse("Ctrl+Shift+L"), switch_layout_after_conversion=False
     )
+
+
+def test_try_change_hotkey_returns_error_without_tray_notification_and_keeps_active() -> None:
+    taken = Hotkey(Modifier.CTRL | Modifier.ALT, "T")
+    backend = FakeHotkeyBackend(taken={taken})
+    store = FakeSettingsStore()
+    notifier = FakeNotifier()
+    controller = LayoutHotkeyController(
+        backend=backend, settings_store=store, notifier=notifier, on_triggered=lambda: None
+    )
+    assert controller.start() == DEFAULT_LAYOUT_SWAP_HOTKEY
+
+    error = controller.try_change_hotkey(taken)
+    assert error is not None
+    assert "taken" in error
+    assert controller.active_hotkey == DEFAULT_LAYOUT_SWAP_HOTKEY
+    assert set(backend.registered) == {DEFAULT_LAYOUT_SWAP_HOTKEY}
+    assert store.saved == []
+    assert notifier.messages == []
+
+    replacement = Hotkey(Modifier.CTRL | Modifier.ALT, "K")
+    assert controller.try_change_hotkey(replacement) is None
+    assert controller.active_hotkey == replacement
+    assert set(backend.registered) == {replacement}
+    assert store.settings.layout_swap_hotkey == replacement
+    assert controller.try_change_hotkey(replacement) is None

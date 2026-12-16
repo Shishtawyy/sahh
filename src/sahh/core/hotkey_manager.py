@@ -52,25 +52,32 @@ class LayoutHotkeyController:
         logger.info("registered wrong-layout hotkey %s", desired)
         return desired
 
-    def change_hotkey(self, new_hotkey: Hotkey) -> bool:
-        """Switch to ``new_hotkey`` and persist it, keeping any working hotkey on failure."""
+    def try_change_hotkey(self, new_hotkey: Hotkey) -> str | None:
+        """Switch to ``new_hotkey`` and persist it; return the failure detail on conflict."""
         if self._active_hotkey == new_hotkey:
             self._save_hotkey(new_hotkey)
-            return True
+            return None
         try:
             self._backend.register(new_hotkey, self._on_triggered)
         except HotkeyRegistrationError as error:
             logger.warning("cannot register replacement hotkey %s: %s", new_hotkey, error)
-            self._notifier.notify(
-                NOTIFICATION_TITLE,
-                f"Could not register {new_hotkey}: {error}. Please choose another shortcut.",
-            )
-            return False
+            return str(error)
         if self._active_hotkey is not None:
             self._backend.unregister(self._active_hotkey)
         self._active_hotkey = new_hotkey
         self._save_hotkey(new_hotkey)
         logger.info("updated wrong-layout hotkey to %s", new_hotkey)
+        return None
+
+    def change_hotkey(self, new_hotkey: Hotkey) -> bool:
+        """Switch to ``new_hotkey`` and persist it, keeping any working hotkey on failure."""
+        reason = self.try_change_hotkey(new_hotkey)
+        if reason is not None:
+            self._notifier.notify(
+                NOTIFICATION_TITLE,
+                f"Could not register {new_hotkey}: {reason}. Please choose another shortcut.",
+            )
+            return False
         return True
 
     def _save_hotkey(self, hotkey: Hotkey) -> None:
