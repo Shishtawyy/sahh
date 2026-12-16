@@ -50,7 +50,8 @@ name a language pack, so that language data stays in packs.
 | `hotkey` | `Hotkey` and `Modifier`: platform-neutral global hotkeys parsed from text such as `Ctrl+Alt+F` or `Ctrl+Backquote`, with layout-aware display formatting |
 | `settings` | `AppSettings`: user preferences such as the wrong-layout global hotkey (ADR 0017) and the layout switch after conversion (ADR 0018) |
 | `hotkey_manager` | `LayoutHotkeyController`: loads, registers and live-rebinds the global wrong-layout hotkey without restarting |
-| `layout_fix` | `LayoutFixService`: Qt-free wrong-layout conversion flow (waiting for the hotkey's keys to be released, copy, undo, source detection with active-layout tie-breaker, target selection, conversion, paste and switching the layout; ADR 0018) |
+| `clipboard_snapshot` | `ClipboardSnapshot` and `ClipboardEntry`: every clipboard format as `(format id, format name, bytes)`, with no platform types (ADR 0020) |
+| `layout_fix` | `LayoutFixService`: Qt-free wrong-layout conversion flow (waiting for the hotkey's keys to be released, saving the whole clipboard, copy, undo, source detection with active-layout tie-breaker, target selection, conversion, paste, restoring the clipboard and switching the layout; ADR 0018, ADR 0020) |
 | `ports` | `ClipboardBackend`, `HotkeyBackend`, `InputInjector`, `KeyStateReader`, `LayoutProvider`, `LayoutSwitcher`, `FocusTracker`, `TargetLayoutPicker`, `Notifier` and `SettingsStore`, implemented by adapters and UI views |
 
 Registries never fail on a broken plugin or pack. They log a warning and record a `Rejection`,
@@ -109,7 +110,8 @@ are imported only on that platform (ADR 0010).
 | Module | Responsibility |
 |---|---|
 | `settings` | `TomlSettingsStore`: atomic TOML persistence of `AppSettings` with default fallback on missing or invalid files |
-| `windows.clipboard` | `WindowsClipboard`: Unicode text with retries while another process holds the clipboard, `GetClipboardSequenceNumber` change tracking, held-clipboard owner PID reporting (`GetOpenClipboardWindow` / `GetWindowThreadProcessId`), a private format that marks Sahh's own writes, and the registered formats that keep those writes out of clipboard history and the cloud clipboard |
+| `windows.clipboard` | `WindowsClipboard`: Unicode text and full-clipboard `snapshot` / `restore` of every HGLOBAL-backed format (registered formats by name, bounded to 64 MiB, ADR 0020) with retries while another process holds the clipboard, `GetClipboardSequenceNumber` change tracking, held-clipboard owner PID reporting (`GetOpenClipboardWindow` / `GetWindowThreadProcessId`), a private format that marks Sahh's own writes, and the registered formats that keep those writes out of clipboard history and the cloud clipboard |
+| `windows.clipboard_formats` | Which Windows clipboard formats a snapshot can carry (GDI handles, synthesized and private formats are skipped) and how to name them in logs |
 | `windows.hotkey` | `WindowsHotkeyBackend`: registers global hotkeys (including `Backquote` as `VK_OEM_3`) and dispatches their messages |
 | `windows.input` | `WindowsInputInjector`: sends Ctrl+C and Ctrl+V after releasing held modifiers; `WindowsKeyStateReader`: reports which keys of a hotkey are still held (`GetAsyncKeyState`) |
 | `windows.layout` | `WindowsLayoutProvider`: resolves installed and foreground `HKL` handles from `GetKeyboardLayoutList` and `GetKeyboardLayout` to 8-hex-digit KLIDs; `WindowsLayoutSwitcher`: posts `WM_INPUTLANGCHANGEREQUEST` with an installed `HKL` to the foreground window |
