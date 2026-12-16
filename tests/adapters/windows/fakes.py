@@ -26,6 +26,8 @@ class FakeClipboardApi:
     fail_register: bool = False
     fail_register_names: set[str] = field(default_factory=set)
     fail_window: bool = False
+    unreadable_formats: set[int] = field(default_factory=set)
+    requested_formats: list[int] = field(default_factory=list)
     contents: dict[int, int] = field(default_factory=dict)
     heap: dict[int, bytearray] = field(default_factory=dict)
     formats: dict[str, int] = field(default_factory=dict)
@@ -70,7 +72,21 @@ class FakeClipboardApi:
 
     def get_clipboard_data(self, format_id: int) -> int:
         assert self.is_open
+        self.requested_formats.append(format_id)
+        if format_id in self.unreadable_formats:
+            return 0
         return self.contents.get(format_id, 0)
+
+    def enum_clipboard_formats(self, previous: int) -> int:
+        assert self.is_open
+        available = list(self.contents)
+        if previous == 0:
+            return available[0] if available else 0
+        position = available.index(previous) + 1
+        return available[position] if position < len(available) else 0
+
+    def get_clipboard_format_name(self, format_id: int) -> str | None:
+        return next((name for name, known in self.formats.items() if known == format_id), None)
 
     def set_clipboard_data(self, format_id: int, handle: int) -> int:
         assert self.is_open
@@ -129,10 +145,20 @@ class FakeClipboardApi:
         return set(self.heap) - set(self.contents.values())
 
     def copy_from_another_application(self, data: bytes, format_id: int) -> None:
-        handle = self.global_alloc(GMEM_MOVEABLE, len(data))
-        self.heap[handle][:] = data
-        self.contents = {format_id: handle}
+        self.copy_formats_from_another_application((format_id, data))
+
+    def copy_formats_from_another_application(self, *formats: tuple[int, bytes]) -> None:
+        """Replace the content with ``formats``, in the order given."""
+        self.contents = {}
+        for format_id, data in formats:
+            handle = self.global_alloc(GMEM_MOVEABLE, len(data))
+            self.heap[handle][:] = data
+            self.contents[format_id] = handle
         self.sequence_number += 1
+
+    def data_of(self, format_id: int) -> bytes:
+        """Return the bytes the clipboard holds for ``format_id``."""
+        return bytes(self.heap[self.contents[format_id]])
 
 
 @dataclass

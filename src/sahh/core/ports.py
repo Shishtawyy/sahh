@@ -3,6 +3,7 @@
 from collections.abc import Callable, Sequence
 from typing import Protocol, runtime_checkable
 
+from sahh.core.clipboard_snapshot import ClipboardSnapshot
 from sahh.core.hotkey import Hotkey
 from sahh.core.layout import KeyboardLayout
 from sahh.core.settings import AppSettings
@@ -10,7 +11,7 @@ from sahh.core.settings import AppSettings
 
 @runtime_checkable
 class ClipboardBackend(Protocol):
-    """Plain-text access to the system clipboard."""
+    """Access to the text and the full content of the system clipboard."""
 
     def read_text(self) -> str | None:
         """Return the clipboard text, or ``None`` if the clipboard holds no text.
@@ -33,6 +34,29 @@ class ClipboardBackend(Protocol):
 
         Raises:
             ClipboardUnavailableError: If the clipboard cannot be emptied.
+        """
+        ...
+
+    def snapshot(self) -> ClipboardSnapshot:
+        """Return a copy of every format the clipboard holds, empty if it holds none.
+
+        Formats that cannot be copied are left out, and a very large clipboard is reduced to
+        its text formats, so the snapshot may hold less than the clipboard.
+
+        Raises:
+            ClipboardUnavailableError: If the clipboard cannot be read; ``ClipboardHeldError``
+                when another application keeps it open.
+        """
+        ...
+
+    def restore(self, snapshot: ClipboardSnapshot) -> None:
+        """Replace the clipboard content with ``snapshot``, tagged as written by Sahh.
+
+        An empty snapshot empties the clipboard.
+
+        Raises:
+            ClipboardUnavailableError: If the clipboard cannot be written; ``ClipboardHeldError``
+                when another application keeps it open.
         """
         ...
 

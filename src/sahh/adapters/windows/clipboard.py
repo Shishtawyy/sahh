@@ -7,9 +7,16 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Protocol
 
+from sahh.adapters.windows.clipboard_formats import (
+    CF_UNICODETEXT,
+    TEXT_FORMATS,
+    format_label,
+    is_registered_format,
+    unrestorable_reason,
+)
+from sahh.core.clipboard_snapshot import ClipboardEntry, ClipboardSnapshot
 from sahh.errors import ClipboardHeldError, ClipboardUnavailableError, InvalidRetryPolicyError
 
-CF_UNICODETEXT = 13
 GMEM_MOVEABLE = 0x0002
 TEXT_ENCODING = "utf-16-le"
 # Windows text may hold unpaired surrogates; surrogatepass carries them through unchanged.
@@ -30,6 +37,11 @@ HISTORY_EXCLUSION_FORMATS = (
     "CanUploadToCloudClipboard",
 )
 DWORD_ZERO = b"\x00\x00\x00\x00"
+MEBIBYTE = 1024 * 1024
+# Upper bound on the bytes a snapshot holds. A copied spreadsheet range or a large image can run
+# to hundreds of megabytes in several formats, which would stall the conversion and the memory of
+# a tray process; past the bound only the text is kept.
+DEFAULT_SNAPSHOT_LIMIT_BYTES = 64 * MEBIBYTE
 DEFAULT_ATTEMPTS = 10
 DEFAULT_DELAY_SECONDS = 0.02
 
@@ -68,6 +80,14 @@ class ClipboardApi(Protocol):
 
     def get_clipboard_data(self, format_id: int) -> int:
         """GetClipboardData."""
+        ...
+
+    def enum_clipboard_formats(self, previous: int) -> int:
+        """EnumClipboardFormats: the format after ``previous`` (0 for the first), 0 at the end."""
+        ...
+
+    def get_clipboard_format_name(self, format_id: int) -> str | None:
+        """GetClipboardFormatNameW; return ``None`` for a format that has no registered name."""
         ...
 
     def set_clipboard_data(self, format_id: int, handle: int) -> int:
@@ -145,6 +165,7 @@ class WindowsClipboard:
         api: ClipboardApi,
         retry: RetryPolicy | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        snapshot_limit_bytes: int = DEFAULT_SNAPSHOT_LIMIT_BYTES,
     ) -> None:
         """Create the adapter and the window that owns its writes.
 
@@ -152,6 +173,7 @@ class WindowsClipboard:
             api: Win32 clipboard functions.
             retry: Waiting policy for a clipboard held by another application.
             sleep: Function that waits the given number of seconds.
+            snapshot_limit_bytes: Total size above which a snapshot keeps only text formats.
 
         Raises:
             ClipboardUnavailableError: If the tag format cannot be registered or the owner
@@ -160,11 +182,14 @@ class WindowsClipboard:
         self._api = api
         self._retry = retry or RetryPolicy()
         self._sleep = sleep
+        self._snapshot_limit = snapshot_limit_bytes
         self._own_format = api.register_clipboard_format(OWN_CONTENT_FORMAT)
         if not self._own_format:
             message = f"cannot register the {OWN_CONTENT_FORMAT} clipboard format"
             raise ClipboardUnavailableError(message)
         self._history_formats = self._register_history_formats()
+        # A snapshot leaves these out because every restore writes them again.
+        self._bookkeeping_formats = frozenset({self._own_format, *self._history_formats.values()})
         # EmptyClipboard on a clipboard opened without an owner window makes SetClipboardData
         # fail, so writes need a window of their own.
         self._owner = api.create_owner_window()
@@ -201,13 +226,46 @@ class WindowsClipboard:
             if not self._set_data(CF_UNICODETEXT, encoded):
                 message = "the clipboard rejected the text"
                 raise ClipboardUnavailableError(message)
-            # The text is already in place, so a missing tag costs at most one more detection
-            # of Sahh's own output; failing the write would misreport what the clipboard holds.
-            if not self._set_data(self._own_format, OWN_CONTENT_MARKER):
-                logger.warning("the clipboard text was written untagged")
-            for name, format_id in self._history_formats.items():
-                if not self._set_data(format_id, DWORD_ZERO):
-                    logger.warning("the clipboard text was written without the %s format", name)
+            self._write_tags()
+
+    def snapshot(self) -> ClipboardSnapshot:
+        """Return a copy of the formats on the clipboard that global memory can carry.
+
+        Formats whose data is a GDI handle, formats the system synthesizes from another one
+        present and Sahh's own tags are left out; see ``clipboard_formats``. Past the size limit
+        only the text formats are kept and the dropped formats are logged.
+
+        Raises:
+            ClipboardUnavailableError: If the clipboard cannot be opened, ``ClipboardHeldError``
+                when another application keeps it open.
+        """
+        with self._opened():
+            formats = self._copyable_formats()
+            return ClipboardSnapshot(tuple(self._copy_formats(formats)))
+
+    def restore(self, snapshot: ClipboardSnapshot) -> None:
+        """Replace the clipboard content with ``snapshot``, the Sahh tag and the history exclusions.
+
+        All formats are written in one clipboard session, so no other application sees a
+        partial restore. Registered formats are looked up by name, as their identifiers differ
+        between sessions. An empty snapshot empties the clipboard.
+
+        Raises:
+            ClipboardUnavailableError: If the clipboard cannot be opened or emptied, or rejects
+                every format; ``ClipboardHeldError`` when another application keeps it open.
+        """
+        if snapshot.is_empty:
+            self.clear()
+            return
+        with self._opened():
+            if not self._api.empty_clipboard():
+                message = "the clipboard cannot be emptied"
+                raise ClipboardUnavailableError(message)
+            written = sum(1 for entry in snapshot.entries if self._restore_entry(entry))
+            if not written:
+                message = "the clipboard rejected every saved format"
+                raise ClipboardUnavailableError(message)
+            self._write_tags()
 
     def clear(self) -> None:
         """Empty the clipboard.
@@ -231,6 +289,134 @@ class WindowsClipboard:
     def close(self) -> None:
         """Destroy the window that owns Sahh's clipboard writes."""
         self._api.destroy_window(self._owner)
+
+    def _write_tags(self) -> None:
+        # The content is already in place, so a missing tag costs at most one more detection
+        # of Sahh's own output; failing the write would misreport what the clipboard holds.
+        if not self._set_data(self._own_format, OWN_CONTENT_MARKER):
+            logger.warning("the clipboard content was written untagged")
+        for name, format_id in self._history_formats.items():
+            if not self._set_data(format_id, DWORD_ZERO):
+                logger.warning("the clipboard content was written without the %s format", name)
+
+    def _copyable_formats(self) -> list[int]:
+        offered = self._offered_formats()
+        present = frozenset(offered)
+        copyable: list[int] = []
+        for format_id in offered:
+            if format_id in self._bookkeeping_formats:
+                continue
+            reason = unrestorable_reason(format_id, present)
+            if reason is None:
+                copyable.append(format_id)
+            else:
+                logger.debug("not copying %s: %s", self._label(format_id), reason)
+        return copyable
+
+    def _offered_formats(self) -> list[int]:
+        formats: list[int] = []
+        format_id = self._api.enum_clipboard_formats(0)
+        while format_id:
+            formats.append(format_id)
+            format_id = self._api.enum_clipboard_formats(format_id)
+        return formats
+
+    def _copy_formats(self, formats: list[int]) -> list[ClipboardEntry]:
+        copied: list[ClipboardEntry] = []
+        total = 0
+        for position, format_id in enumerate(formats):
+            located = self._locate(format_id)
+            if located is None:
+                continue
+            if format_id not in TEXT_FORMATS and total + located.size > self._snapshot_limit:
+                return self._keep_text_only(formats, copied, position)
+            entry = self._copy_located(located)
+            if entry is not None:
+                copied.append(entry)
+                total += located.size
+        return copied
+
+    def _keep_text_only(
+        self, formats: list[int], copied: list[ClipboardEntry], overflow_position: int
+    ) -> list[ClipboardEntry]:
+        # Formats after the overflowing one are neither read nor rendered: the owner of a
+        # delayed-rendering format would otherwise build each of them just to be dropped.
+        copied_by_format = {entry.format_id: entry for entry in copied}
+        kept: list[ClipboardEntry] = []
+        dropped: list[str] = []
+        for position, format_id in enumerate(formats):
+            if format_id not in TEXT_FORMATS:
+                if format_id in copied_by_format or position >= overflow_position:
+                    dropped.append(self._label(format_id))
+                continue
+            if position < overflow_position:
+                entry = copied_by_format.get(format_id)
+            else:
+                entry = self._copy_format(format_id)
+            if entry is not None:
+                kept.append(entry)
+        logger.info(
+            "the clipboard holds more than the snapshot limit of %d bytes; kept only the text "
+            "formats and dropped %s",
+            self._snapshot_limit,
+            ", ".join(dropped),
+        )
+        return kept
+
+    def _copy_format(self, format_id: int) -> ClipboardEntry | None:
+        located = self._locate(format_id)
+        return None if located is None else self._copy_located(located)
+
+    def _locate(self, format_id: int) -> "_LocatedFormat | None":
+        name = self._api.get_clipboard_format_name(format_id)
+        if is_registered_format(format_id) and not name:
+            logger.warning("not copying %s: it has no registered name", self._label(format_id))
+            return None
+        handle = self._api.get_clipboard_data(format_id)
+        if not handle:
+            logger.warning(
+                "not copying %s: the clipboard has no data for it", self._label(format_id)
+            )
+            return None
+        size = self._api.global_size(handle)
+        if not size:
+            logger.debug("not copying %s: it holds no data", self._label(format_id))
+            return None
+        return _LocatedFormat(
+            format_id, name if is_registered_format(format_id) else None, handle, size
+        )
+
+    def _copy_located(self, located: "_LocatedFormat") -> ClipboardEntry | None:
+        try:
+            data = self._copy_global(located.handle, located.size)
+        except ClipboardUnavailableError as error:
+            label = format_label(located.format_id, located.name)
+            logger.warning("not copying %s: %s", label, error)
+            return None
+        return ClipboardEntry(located.format_id, located.name, data)
+
+    def _restore_entry(self, entry: ClipboardEntry) -> bool:
+        label = format_label(entry.format_id, entry.format_name)
+        format_id = (
+            entry.format_id
+            if entry.format_name is None
+            else self._api.register_clipboard_format(entry.format_name)
+        )
+        if not format_id:
+            logger.warning("not restoring %s: the format cannot be registered", label)
+            return False
+        try:
+            written = self._set_data(format_id, entry.data)
+        except ClipboardUnavailableError as error:
+            logger.warning("not restoring %s: %s", label, error)
+            return False
+        if not written:
+            logger.warning("not restoring %s: the clipboard rejected it", label)
+        return written
+
+    def _label(self, format_id: int) -> str:
+        name = self._api.get_clipboard_format_name(format_id)
+        return format_label(format_id, name)
 
     def _register_history_formats(self) -> dict[str, int]:
         # Without these formats the text still reaches the target; it only enters history, so
@@ -267,12 +453,17 @@ class WindowsClipboard:
         raise ClipboardHeldError(owner_pid=owner_pid, owner_window=owner_window)
 
     def _read_global(self, handle: int) -> bytes:
+        return self._copy_global(handle, self._api.global_size(handle))
+
+    def _copy_global(self, handle: int, size: int) -> bytes:
+        # GlobalSize can exceed the size the source asked for, so trailing bytes are copied as
+        # well; consumers of the formats Sahh restores read their own length fields.
         pointer = self._api.global_lock(handle)
         if not pointer:
-            message = "the clipboard text cannot be read"
+            message = "the clipboard data cannot be read"
             raise ClipboardUnavailableError(message)
         try:
-            return self._api.read_memory(pointer, self._api.global_size(handle))
+            return self._api.read_memory(pointer, size)
         finally:
             self._api.global_unlock(handle)
 
@@ -298,6 +489,14 @@ class WindowsClipboard:
         self._api.write_memory(pointer, data)
         self._api.global_unlock(handle)
         return handle
+
+
+@dataclass(frozen=True, slots=True)
+class _LocatedFormat:
+    format_id: int
+    name: str | None
+    handle: int
+    size: int
 
 
 def _decode(data: bytes) -> str:

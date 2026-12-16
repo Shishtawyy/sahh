@@ -7,6 +7,7 @@ import sys
 
 if sys.platform == "win32":
     import ctypes
+    import struct
     import threading
     import time
     from collections.abc import Iterator, Sequence
@@ -14,7 +15,8 @@ if sys.platform == "win32":
     import pytest
     from _pytest.outcomes import Skipped
 
-    from sahh.adapters.windows.clipboard import WindowsClipboard
+    from sahh.adapters.windows.clipboard import GMEM_MOVEABLE, WindowsClipboard
+    from sahh.adapters.windows.clipboard_formats import CF_DIB, CF_HDROP
     from sahh.adapters.windows.hotkey import (
         MOD_ALT,
         MOD_CONTROL,
@@ -49,6 +51,73 @@ if sys.platform == "win32":
         adapter = WindowsClipboard(Win32ClipboardApi())
         yield adapter
         adapter.close()
+
+    BITMAP_INFO_HEADER = struct.pack("<IiiHHIIiiII", 40, 1, 1, 1, 24, 0, 4, 0, 0, 0, 0)
+    ONE_PIXEL_DIB = BITMAP_INFO_HEADER + b"\x10\x20\x30\x00"
+    DROP_FILES_HEADER = struct.pack("<IiiII", 20, 0, 0, 0, 1)
+    FILE_LIST = DROP_FILES_HEADER + "C:\\sahh-test.txt\0\0".encode("utf-16-le")
+
+    def _put_on_clipboard(*formats: tuple[int, bytes]) -> None:
+        api = Win32ClipboardApi()
+        owner = api.create_owner_window()
+        assert owner
+        try:
+            assert api.open_clipboard(owner)
+            try:
+                assert api.empty_clipboard()
+                for format_id, data in formats:
+                    handle = api.global_alloc(GMEM_MOVEABLE, len(data))
+                    assert handle
+                    api.write_memory(api.global_lock(handle), data)
+                    api.global_unlock(handle)
+                    assert api.set_clipboard_data(format_id, handle)
+            finally:
+                api.close_clipboard()
+        finally:
+            api.destroy_window(owner)
+
+    def _clipboard_prefix(format_id: int, length: int) -> bytes | None:
+        api = Win32ClipboardApi()
+        assert api.open_clipboard(0)
+        try:
+            handle = api.get_clipboard_data(format_id)
+            if not handle:
+                return None
+            pointer = api.global_lock(handle)
+            try:
+                return api.read_memory(pointer, length)
+            finally:
+                api.global_unlock(handle)
+        finally:
+            api.close_clipboard()
+
+    def test_clipboard_snapshot_restores_an_image_and_a_file_list(
+        clipboard: WindowsClipboard,
+    ) -> None:
+        _put_on_clipboard((CF_DIB, ONE_PIXEL_DIB), (CF_HDROP, FILE_LIST))
+        snapshot = clipboard.snapshot()
+        clipboard.write_text("converted text")
+        assert _clipboard_prefix(CF_DIB, len(ONE_PIXEL_DIB)) is None
+
+        clipboard.restore(snapshot)
+
+        # GlobalSize may round the size up, so only the bytes the source wrote are compared.
+        assert _clipboard_prefix(CF_DIB, len(ONE_PIXEL_DIB)) == ONE_PIXEL_DIB
+        assert _clipboard_prefix(CF_HDROP, len(FILE_LIST)) == FILE_LIST
+        assert clipboard.holds_own_text()
+
+    def test_clipboard_snapshot_of_an_empty_clipboard_restores_as_empty(
+        clipboard: WindowsClipboard,
+    ) -> None:
+        clipboard.clear()
+        snapshot = clipboard.snapshot()
+        clipboard.write_text("converted text")
+
+        clipboard.restore(snapshot)
+
+        assert snapshot.is_empty
+        assert clipboard.read_text() is None
+        assert not clipboard.holds_own_text()
 
     def test_clipboard_round_trips_unicode_text(clipboard: WindowsClipboard) -> None:
         before = clipboard.sequence_number()
