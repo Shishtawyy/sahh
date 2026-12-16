@@ -13,6 +13,7 @@ from sahh.core.clipboard_repair import (
     ClipboardRepairDependencies,
     ClipboardRepairService,
 )
+from sahh.core.clipboard_snapshot import ClipboardEntry, ClipboardSnapshot
 from sahh.core.detection import Detection
 from sahh.core.history import FixHistory, FixRecord, FixTarget
 from sahh.core.policy import ClipboardMode
@@ -24,6 +25,7 @@ from tests.core.fakes import (
     FakeClipboardWatcher,
     FakeRepairPrompt,
     UppercaseFixer,
+    text_entry,
 )
 
 # UppercaseFixer reports the share of lowercase letters as its confidence.
@@ -69,6 +71,16 @@ class ConfidentNoOpFixer:
 class HeldClipboard(FakeClipboard):
     def read_text(self) -> str | None:
         raise ClipboardHeldError(owner_pid=4242)
+
+
+class UnsnapshottableClipboard(FakeClipboard):
+    def snapshot(self) -> ClipboardSnapshot:
+        raise ClipboardHeldError(owner_pid=4242)
+
+
+# Formats an application such as Word or Excel puts on the clipboard beside the text.
+HTML = ClipboardEntry(49_400, "HTML Format", b"<b>broken text</b>")
+CELLS = ClipboardEntry(49_500, "Biff12", b"\x00cells")
 
 
 @dataclass
@@ -424,3 +436,54 @@ def test_auto_fix_followed_by_undo_gives_the_copied_text_back(text: str, thresho
     if harness.prompt.current is not None:
         harness.prompt.click()
     assert harness.clipboard.read_text() == text
+
+
+def test_undo_puts_back_every_format_copied_with_the_text() -> None:
+    harness = _harness(ClipboardMode.AUTO_FIX)
+    harness.clipboard.copy_formats_from_another_application(text_entry(CERTAIN), HTML, CELLS)
+    copied = harness.clipboard.snapshot()
+    harness.watcher.emit()
+    assert harness.clipboard.read_text() == CERTAIN.upper()
+
+    harness.prompt.click()
+    harness.watcher.emit()
+
+    assert harness.clipboard.snapshot() == copied
+    assert harness.prompt.current is None
+
+
+def test_the_manual_fix_pressed_again_puts_back_every_format_copied_with_the_text() -> None:
+    harness = _harness(ClipboardMode.OFF)
+    harness.clipboard.copy_formats_from_another_application(text_entry(CERTAIN), HTML)
+    copied = harness.clipboard.snapshot()
+    assert harness.service.fix_clipboard()
+
+    assert harness.service.fix_clipboard()
+
+    assert harness.clipboard.snapshot() == copied
+
+
+def test_undo_does_not_restore_formats_over_the_same_text_copied_elsewhere() -> None:
+    harness = _harness(ClipboardMode.AUTO_FIX)
+    harness.clipboard.copy_formats_from_another_application(text_entry(CERTAIN), HTML)
+    harness.watcher.emit()
+    undo = harness.prompt.current
+    assert undo is not None
+    harness.clipboard.copy_formats_from_another_application(text_entry(CERTAIN.upper()), CELLS)
+
+    undo.action()
+
+    assert harness.clipboard.snapshot() == ClipboardSnapshot((text_entry(CERTAIN.upper()), CELLS))
+    assert harness.notifier.messages == [UNDO_SKIPPED_MESSAGE]
+
+
+def test_a_clipboard_that_cannot_be_saved_is_left_unfixed() -> None:
+    harness = _harness(ClipboardMode.AUTO_FIX, clipboard=UnsnapshottableClipboard())
+
+    harness.copy(CERTAIN)
+
+    assert harness.clipboard.read_text() == CERTAIN
+    assert len(harness.history) == 0
+    assert harness.prompt.current is None
+    assert len(harness.notifier.messages) == 1
+    assert "4242" in harness.notifier.messages[0]

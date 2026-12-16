@@ -3,6 +3,7 @@
 import logging
 from dataclasses import dataclass
 
+from sahh.core.clipboard_snapshot import ClipboardSnapshot
 from sahh.core.detection import Detection
 from sahh.core.fixer import Fixer
 from sahh.core.history import FixHistory, FixRecord, FixTarget
@@ -60,6 +61,14 @@ class _Offer:
     detection: Detection
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class _AppliedFix:
+    record: FixRecord
+    # Everything the copy put on the clipboard: the fix writes text alone, so undoing it from
+    # the text would lose the rich text, cells or images copied with it.
+    copied: ClipboardSnapshot
+
+
 class ClipboardRepairService:
     """Repairs copied text according to the clipboard mode (design 2.2, docs/adr/0021).
 
@@ -73,6 +82,8 @@ class ClipboardRepairService:
         self._deps = dependencies
         self._offer: _Offer | None = None
         self._handled_sequence: int | None = None
+        # Only the newest fix keeps its snapshot, which can run to the snapshot size limit.
+        self._last_fix: _AppliedFix | None = None
 
     def start(self) -> None:
         """Start reacting to clipboard changes.
@@ -180,9 +191,10 @@ class ClipboardRepairService:
             )
             return False
         try:
+            copied = self._deps.clipboard.snapshot()
             self._deps.clipboard.write_text(fixed)
         except PlatformError as error:
-            logger.warning("cannot write the fixed clipboard text: %s", error)
+            logger.warning("cannot replace the clipboard text: %s", error)
             self._notify(str(error))
             return False
         fix = FixRecord(
@@ -193,25 +205,45 @@ class ClipboardRepairService:
             target=FixTarget.CLIPBOARD,
         )
         self._deps.history.record(fix)
+        applied = _AppliedFix(fix, copied)
+        self._last_fix = applied
         logger.info(
             "applied a %s fix to %d characters at confidence %.2f",
             fix.fixer_id,
             len(text),
             detection.confidence,
         )
-        self._deps.prompt.offer_undo(self._notice(text, detection), lambda: self._undo(fix))
+        self._deps.prompt.offer_undo(self._notice(text, detection), lambda: self._undo(applied))
         return True
 
-    def _undo(self, fix: FixRecord) -> None:
+    def _undo(self, applied: _AppliedFix) -> None:
         try:
-            restored = self._deps.undo_service.restore_original(fix)
+            restored = self._restore_copied(applied)
         except PlatformError as error:
             logger.warning("cannot undo the clipboard fix: %s", error)
             self._notify(str(error))
             return
         if not restored:
-            logger.info("skipped undoing a %s fix because the clipboard changed", fix.fixer_id)
+            logger.info(
+                "skipped undoing a %s fix because the clipboard changed", applied.record.fixer_id
+            )
             self._notify(UNDO_SKIPPED_MESSAGE)
+
+    def _restore_copied(self, applied: _AppliedFix) -> bool:
+        clipboard = self._deps.clipboard
+        # The fixed text copied again from elsewhere comes with formats of its own, which the
+        # snapshot must not replace.
+        if not clipboard.holds_own_text() or clipboard.read_text() != applied.record.fixed:
+            return False
+        clipboard.restore(applied.copied)
+        if self._last_fix is applied:
+            self._last_fix = None
+        logger.info(
+            "restored the clipboard from before a %s fix of %d characters",
+            applied.record.fixer_id,
+            len(applied.record.original),
+        )
+        return True
 
     def _revert(self, text: str) -> bool:
         # Only Sahh's own write proves the text is that fix's output; the same text copied
@@ -222,6 +254,8 @@ class ClipboardRepairService:
         if fix is None:
             return False
         try:
+            if self._last_fix is not None and self._last_fix.record is fix:
+                return self._restore_copied(self._last_fix)
             return self._deps.undo_service.restore_original(fix)
         except PlatformError as error:
             logger.warning("cannot restore the original clipboard text: %s", error)
