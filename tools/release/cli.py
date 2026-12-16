@@ -30,7 +30,7 @@ def main(argv: Sequence[str], out: TextIO, err: TextIO) -> int:
     handler: Handler = arguments.handler
     try:
         return handler(arguments, out)
-    except ReleaseError as error:
+    except (ReleaseError, OSError) as error:
         err.write(f"release: error: {error}\n")
         return EXIT_FAILURE
 

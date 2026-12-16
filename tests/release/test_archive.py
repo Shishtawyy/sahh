@@ -10,6 +10,8 @@ from tools.release.archive import ARCHIVE_TIMESTAMP, build_archive
 from tools.release.errors import ReleaseError
 
 ROOT_FOLDER = "Sahh"
+# ZIP "version made by" host code for Unix, which the archive uses on every host.
+UNIX_CREATE_SYSTEM = 3
 
 
 def _bundle(directory: Path) -> Path:
@@ -103,3 +105,12 @@ def test_every_file_comes_back_unchanged(contents: dict[tuple[str, str], bytes])
                 for name in opened.namelist()
             }
     assert restored == contents
+
+
+def test_entries_do_not_depend_on_the_host_operating_system(tmp_path: Path) -> None:
+    archive = build_archive(_bundle(tmp_path), tmp_path / "out", "0.1.0")
+
+    with zipfile.ZipFile(archive) as opened:
+        systems = {info.create_system for info in opened.infolist()}
+
+    assert systems == {UNIX_CREATE_SYSTEM}

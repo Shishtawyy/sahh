@@ -13,6 +13,9 @@ ARCHIVE_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 COPY_CHUNK_BYTES = 1024 * 1024
 FILE_MODE = 0o644
 ATTRIBUTE_SHIFT = 16
+# The ZIP host code for Unix. The default follows the build host, and the mode bits above mean
+# something else under a different code, so a Windows and a Linux build would differ.
+UNIX_CREATE_SYSTEM = 3
 
 
 def build_archive(folder: Path, output_dir: Path, version: str) -> Path:
@@ -51,6 +54,7 @@ def build_archive(folder: Path, output_dir: Path, version: str) -> Path:
 def _add_file(target: zipfile.ZipFile, path: Path, entry_name: str) -> None:
     info = zipfile.ZipInfo(entry_name, ARCHIVE_TIMESTAMP)
     info.compress_type = zipfile.ZIP_DEFLATED
+    info.create_system = UNIX_CREATE_SYSTEM
     info.external_attr = FILE_MODE << ATTRIBUTE_SHIFT
     info.file_size = path.stat().st_size
     # Streaming keeps the largest Qt libraries out of memory.
