@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 from sahh.core.clipboard_snapshot import ClipboardSnapshot
-from sahh.core.history import DEFAULT_HISTORY_CAPACITY, FixHistory, FixRecord
+from sahh.core.history import DEFAULT_HISTORY_CAPACITY, FixHistory, FixRecord, FixTarget
 from sahh.core.hotkey import Hotkey
 from sahh.core.layout import KeyboardLayout
 from sahh.core.ports import (
@@ -240,6 +240,7 @@ class LayoutFixService:
                 original=selected,
                 fixed=converted,
                 confidence=confidence,
+                target=FixTarget.IN_PLACE,
             )
         )
         self._recorded_sources.appendleft((converted, source))

@@ -2,12 +2,12 @@ import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-from sahh.core.history import FixHistory, FixRecord
+from sahh.core.history import FixHistory, FixRecord, FixTarget
 from sahh.core.ports import ClipboardBackend
 from sahh.core.undo import UndoService
 from tests.core.fakes import FakeClipboard
 
-FIX = FixRecord("upper", "abc", "ABC", 0.9)
+FIX = FixRecord("upper", "abc", "ABC", 0.9, FixTarget.CLIPBOARD)
 
 
 @pytest.fixture
@@ -52,7 +52,7 @@ def test_undo_without_history_does_nothing(clipboard: FakeClipboard) -> None:
 def test_restores_an_older_entry_only_while_its_fix_is_on_the_clipboard(
     history: FixHistory, clipboard: FakeClipboard
 ) -> None:
-    newer = FixRecord("upper", "def", "DEF", 0.9)
+    newer = FixRecord("upper", "def", "DEF", 0.9, FixTarget.CLIPBOARD)
     history.record(newer)
     service = UndoService(history, clipboard)
     clipboard.write_text("DEF")
@@ -78,7 +78,7 @@ def test_reverts_text_that_a_recorded_fix_produced(history: FixHistory) -> None:
 
 
 def test_reverts_only_fixes_of_the_given_fixer(history: FixHistory) -> None:
-    history.record(FixRecord("lower", "ABC", "abc", 0.9))
+    history.record(FixRecord("lower", "ABC", "abc", 0.9, FixTarget.CLIPBOARD))
     service = UndoService(history, FakeClipboard())
     assert service.revert("ABC", "lower") is None
     assert service.revert("abc", "lower") == "ABC"
@@ -89,8 +89,20 @@ def test_reverts_only_fixes_of_the_given_fixer(history: FixHistory) -> None:
 def test_undo_restores_any_original(original: str, fixed: str) -> None:
     assume(original != fixed)
     history = FixHistory()
-    history.record(FixRecord("any", original, fixed, 1.0))
+    history.record(FixRecord("any", original, fixed, 1.0, FixTarget.CLIPBOARD))
     clipboard = FakeClipboard()
     clipboard.write_text(fixed)
     assert UndoService(history, clipboard).undo_last()
     assert clipboard.read_text() == original
+
+
+def test_restore_original_refuses_a_fix_pasted_in_place(history: FixHistory) -> None:
+    # A fix pasted in place never stays on the clipboard: the previous content is put back.
+    pasted = FixRecord("layout_swap", "qwas", "ABC", 1.0, FixTarget.IN_PLACE)
+    clipboard = FakeClipboard()
+    clipboard.copy_from_another_application("ABC")
+    service = UndoService(history, clipboard)
+
+    assert not service.restore_original(pasted)
+    assert clipboard.read_text() == "ABC"
+    assert not clipboard.holds_own_text()

@@ -4,7 +4,7 @@ import logging
 from dataclasses import dataclass
 from typing import Protocol
 
-from sahh.core.history import FixHistory, FixRecord, RecordedFix
+from sahh.core.history import FixHistory, FixRecord, FixTarget, RecordedFix
 from sahh.core.ports import Notifier
 from sahh.core.undo import UndoService
 from sahh.errors import PlatformError
@@ -53,6 +53,7 @@ class HistoryEntryViewModel:
     copy_original_text: str = COPY_ORIGINAL_TEXT
     copy_fixed_text: str = COPY_FIXED_TEXT
     actions_enabled: bool = True
+    restore_available: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +128,8 @@ class HistoryMenuPresenter:
                 index=index,
                 label=format_history_entry_label(entry),
                 actions_enabled=actions_enabled,
+                # A fix pasted in place is not on the clipboard to restore (docs/adr/0021).
+                restore_available=entry.fix.target is FixTarget.CLIPBOARD,
             )
             for index, entry in enumerate(self._snapshot)
         )
@@ -140,7 +143,7 @@ class HistoryMenuPresenter:
     def restore_original(self, index: int) -> bool:
         """Restore the original text of the entry at ``index`` if its fix is still on clipboard."""
         fix = self._fix_at(index)
-        if fix is None or self._undo_service is None:
+        if fix is None or self._undo_service is None or fix.target is not FixTarget.CLIPBOARD:
             return False
         try:
             restored = self._undo_service.restore_original(fix)

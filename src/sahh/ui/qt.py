@@ -202,9 +202,12 @@ class QtTrayView:
 
         for entry in model.entries:
             entry_menu = self._recent_fixes_menu.addMenu(_escape_mnemonic(entry.label))
-            restore_action = entry_menu.addAction(_escape_mnemonic(entry.restore_text))
-            restore_action.setEnabled(entry.actions_enabled)
-            self._connect_entry_action(restore_action, entry.index, self._handle_restore_original)
+            if entry.restore_available:
+                restore_action = entry_menu.addAction(_escape_mnemonic(entry.restore_text))
+                restore_action.setEnabled(entry.actions_enabled)
+                self._connect_entry_action(
+                    restore_action, entry.index, self._handle_restore_original
+                )
 
             copy_original_action = entry_menu.addAction(_escape_mnemonic(entry.copy_original_text))
             copy_original_action.setEnabled(entry.actions_enabled)
