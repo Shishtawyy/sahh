@@ -1,0 +1,109 @@
+name: Release
+
+# A pushed v* tag runs the gate, builds the Windows archive, tests the build and creates a draft
+# release. The draft is published by hand. A manual run does everything except create the draft,
+# which checks the build on a runner before a tag is pushed.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+# Actions are pinned to release commits, as in ci.yml. The release is created with the gh CLI of
+# the runner, so no third-party release action receives the token.
+jobs:
+  gate:
+    name: Gate
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install
+        run: uv sync --locked
+      - name: Tag names the project version
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: uv run python -m tools.release check-tag "$env:TAG"
+      - name: Ruff lint
+        run: uv run ruff check .
+      - name: Ruff format
+        run: uv run ruff format --check .
+      - name: Mypy
+        run: uv run mypy
+      - name: Mypy for Linux
+        run: uv run mypy --platform linux
+      - name: Import contracts
+        run: uv run lint-imports
+      - name: Codespell
+        run: uv run codespell
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: uv run pytest
+      - name: Core coverage
+        run: uv run coverage report --include="*/sahh/core/*" --fail-under=90
+
+  release:
+    name: Build and draft release
+    needs: gate
+    runs-on: windows-latest
+    # Only this job can write to the repository, and only a tag push uses it.
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install
+        run: uv sync --locked --group release
+      - name: Build
+        run: uv run --group release pyinstaller --noconfirm --clean release/windows/sahh.spec
+      - name: Package
+        run: uv run --group release python -m tools.release package dist/sahh dist/release
+      - name: Checksums
+        run: uv run --group release python -m tools.release checksums -o dist/release/SHA256SUMS.txt dist/release/*.zip
+      - name: Unpack the archive
+        shell: pwsh
+        run: Expand-Archive -Path (Get-Item dist/release/*.zip).FullName -DestinationPath dist/unpacked
+      # The tests start the executables of the unpacked archive, which is what users receive: the
+      # version, every pack and fixer the entry points name, the bundled icons, and the tray
+      # application staying up. Without SAHH_FROZEN_DIST they would be skipped, so the variable
+      # is set here and the step lists any skip.
+      - name: Test the archive
+        env:
+          SAHH_FROZEN_DIST: ${{ github.workspace }}/dist/unpacked/Sahh
+        run: uv run --group release pytest tests/release/test_frozen_build.py --no-cov -rs -p no:cacheprovider
+      - name: Create the draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(uv run --group release python -m tools.release version)"
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "Sahh $version" \
+            --notes-file release/windows/release-notes.md \
+            "dist/release/Sahh-$version-windows-x64.zip" \
+            dist/release/SHA256SUMS.txt
