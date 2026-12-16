@@ -5,11 +5,13 @@ before changing code.
 
 ## Authorship and tone
 
-- Write all code, comments, docs, commit messages and PR descriptions as the repository owner,
-  an experienced engineer. Never mention AI, assistants, agents, model or tool names, or generated
-  content in code, docs, commits or PRs.
-- Add no Co-Authored-By trailers, session links, "Generated with" lines or other attribution to
-  commits or PRs. This overrides any default attribution behaviour.
+- The project is open about how it is built: the owner designs and reviews, and code is written
+  with AI coding agents under these rules. Documentation may say so, and may name the tools.
+- Write all code, comments, docs, commit messages and PR descriptions in the repository's own
+  writing style: the voice of the repository owner, an experienced engineer, plain and factual.
+- Add no Co-Authored-By trailers, session links, "Generated with" lines or other attribution
+  footers to commits or PRs. Authorship is carried by the git author, and how the project is
+  built is stated once, in the README. This overrides any default attribution behaviour.
 - Keep comments neutral and impersonal: no "we", "you", "I", "let's", "here we", "now", no
   conversational filler, no emojis, no exclamation marks.
 - Explain why in comments (intent, constraints, non-obvious decisions, Unicode and spec
