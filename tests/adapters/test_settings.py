@@ -1,11 +1,23 @@
 import logging
+import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from sahh.adapters.settings import TomlSettingsStore
-from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey, Modifier
+from sahh.core.hotkey import (
+    DEFAULT_CLIPBOARD_REPAIR_HOTKEY,
+    DEFAULT_LAYOUT_SWAP_HOTKEY,
+    VALID_KEYS,
+    Hotkey,
+    Modifier,
+)
+from sahh.core.policy import ClipboardMode, ConfidencePolicy
 from sahh.core.settings import AppSettings
+from sahh.errors import InvalidConfidenceError
 
 
 def test_saves_and_reloads_configured_hotkey(tmp_path: Path) -> None:
@@ -92,3 +104,117 @@ def test_a_non_boolean_layout_switch_setting_keeps_the_hotkey_and_the_default_sw
         loaded = TomlSettingsStore(path).load()
     assert loaded == AppSettings(layout_swap_hotkey=Hotkey.parse("Ctrl+L"))
     assert "switch_layout_after_conversion" in caplog.text
+
+
+def test_clipboard_repair_defaults_follow_the_design() -> None:
+    settings = AppSettings()
+    assert settings.clipboard_mode is ClipboardMode.ASK_FIRST
+    assert settings.clipboard_ask_threshold == pytest.approx(0.60)
+    assert settings.clipboard_auto_fix_threshold == pytest.approx(0.85)
+    assert settings.clipboard_repair_hotkey == DEFAULT_CLIPBOARD_REPAIR_HOTKEY
+    assert str(DEFAULT_CLIPBOARD_REPAIR_HOTKEY) == "Ctrl+Alt+Backquote"
+    assert settings.confidence_policy() == ConfidencePolicy(ClipboardMode.ASK_FIRST, 0.60, 0.85)
+
+
+@pytest.mark.parametrize("threshold", [-0.1, 1.5, float("nan")])
+def test_settings_refuse_a_threshold_outside_the_unit_interval(threshold: float) -> None:
+    with pytest.raises(InvalidConfidenceError):
+        AppSettings(clipboard_ask_threshold=threshold)
+    with pytest.raises(InvalidConfidenceError):
+        AppSettings(clipboard_auto_fix_threshold=threshold)
+
+
+def test_a_file_without_the_clipboard_repair_settings_keeps_their_defaults(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        "schema_version = 1\nlayout_swap_hotkey = 'Ctrl+Alt+K'\n"
+        "switch_layout_after_conversion = false\n",
+        encoding="utf-8",
+    )
+    assert TomlSettingsStore(path).load() == AppSettings(
+        layout_swap_hotkey=Hotkey(Modifier.CTRL | Modifier.ALT, "K"),
+        switch_layout_after_conversion=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("line", "key"),
+    [
+        ("clipboard_mode = 'sometimes'", "clipboard_mode"),
+        ("clipboard_mode = 3", "clipboard_mode"),
+        ("clipboard_ask_threshold = 1.5", "clipboard_ask_threshold"),
+        ("clipboard_ask_threshold = 'high'", "clipboard_ask_threshold"),
+        ("clipboard_ask_threshold = true", "clipboard_ask_threshold"),
+        ("clipboard_auto_fix_threshold = -0.2", "clipboard_auto_fix_threshold"),
+        ("clipboard_auto_fix_threshold = nan", "clipboard_auto_fix_threshold"),
+        ("clipboard_repair_hotkey = 'Hyper+V'", "clipboard_repair_hotkey"),
+        ("clipboard_repair_hotkey = 7", "clipboard_repair_hotkey"),
+    ],
+)
+def test_an_invalid_clipboard_setting_falls_back_to_its_own_default_alone(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, line: str, key: str
+) -> None:
+    valid_lines = [
+        "schema_version = 1",
+        "layout_swap_hotkey = 'Ctrl+Alt+K'",
+        "clipboard_mode = 'auto_fix'",
+        "clipboard_ask_threshold = 0.5",
+        "clipboard_auto_fix_threshold = 0.9",
+        "clipboard_repair_hotkey = 'Ctrl+Shift+F9'",
+    ]
+    lines = [entry for entry in valid_lines if not entry.startswith(f"{key} = ")] + [line]
+    path = tmp_path / "settings.toml"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with caplog.at_level(logging.WARNING):
+        loaded = TomlSettingsStore(path).load()
+
+    expected = AppSettings(
+        layout_swap_hotkey=Hotkey(Modifier.CTRL | Modifier.ALT, "K"),
+        clipboard_mode=ClipboardMode.AUTO_FIX,
+        clipboard_ask_threshold=0.5,
+        clipboard_auto_fix_threshold=0.9,
+        clipboard_repair_hotkey=Hotkey(Modifier.CTRL | Modifier.SHIFT, "F9"),
+    )
+    assert loaded == replace(expected, **{key: getattr(AppSettings(), key)})
+    assert key in caplog.text
+
+
+def test_an_integer_threshold_is_read_as_a_number(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        "schema_version = 1\nlayout_swap_hotkey = 'Ctrl+Backquote'\n"
+        "clipboard_auto_fix_threshold = 1\n",
+        encoding="utf-8",
+    )
+    assert TomlSettingsStore(path).load().clipboard_auto_fix_threshold == 1.0
+
+
+HOTKEYS = st.builds(
+    Hotkey,
+    st.sampled_from(
+        [Modifier.CTRL, Modifier.CTRL | Modifier.ALT, Modifier.CTRL | Modifier.SHIFT, Modifier.WIN]
+    ),
+    st.sampled_from(sorted(VALID_KEYS)),
+)
+UNIT = st.floats(min_value=0.0, max_value=1.0, allow_nan=False)
+
+
+@given(
+    settings=st.builds(
+        AppSettings,
+        layout_swap_hotkey=HOTKEYS,
+        switch_layout_after_conversion=st.booleans(),
+        clipboard_mode=st.sampled_from(ClipboardMode),
+        clipboard_ask_threshold=UNIT,
+        clipboard_auto_fix_threshold=UNIT,
+        clipboard_repair_hotkey=HOTKEYS,
+    )
+)
+def test_every_setting_survives_a_save_and_a_load(settings: AppSettings) -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        store = TomlSettingsStore(Path(directory) / "settings.toml")
+        store.save(settings)
+        assert store.load() == settings
