@@ -162,6 +162,22 @@ and stores user preferences in `settings.toml` under the per-user configuration 
 (`QStandardPaths.AppConfigLocation`, e.g. `%APPDATA%\Sahh\settings.toml` on Windows and
 `~/.config/Sahh/settings.toml` on Linux, ADR 0017).
 
+## Packaging and release
+
+The Windows build is described in [ADR 0022](adr/0022-windows-release-packaging.md).
+
+| Path | Responsibility |
+|---|---|
+| `release/windows/sahh.spec` | PyInstaller spec: one folder holding the windowed `sahh-tray` and the console `sahh`, with the distribution metadata, the language packs and the icons |
+| `release/windows/entry_tray.py`, `entry_cli.py` | Entry scripts that call `sahh.ui.app.main` and `sahh.cli.main.main` |
+| `release/windows/release-notes.md` | Notes attached to the draft release: install, SmartScreen and checksum verification |
+| `tools/release` | Version single source (`pyproject.toml`), tag check, deterministic zip and `SHA256SUMS.txt` helpers, run as `python -m tools.release` |
+| `tests/release` | Unit tests for the helpers and the workflow, and the frozen-build tests that run when `SAHH_FROZEN_DIST` names a built folder |
+| `.github/workflows/release.yml` | Runs on a pushed `v*` tag: the gate, the build, the frozen-build tests, then a draft release |
+
+`sahh fixers list` prints every discovered fixer with its compatible packs, so a frozen build can
+be checked against the entry points without importing Python.
+
 ## Adding a language pack
 
 [`adding-a-language.md`](adding-a-language.md) is the step-by-step guide, including keyboard
