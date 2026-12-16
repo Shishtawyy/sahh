@@ -60,10 +60,11 @@ then `(key, level)` to character in layout B. Multi-code-point keys (the Arabic 
 are matched longest first. Unmapped characters pass through unchanged. The layout pair is
 detected from the layouts installed in the operating system.
 
-After pasting a conversion or a revert, Sahh selects the pasted text again so that the next
-press of the hotkey reverts it, and, unless the user turns it off, switches the window's
-keyboard layout to the layout the text is now in (ADR 0018). While the text stays selected, the
-next character typed replaces it.
+After pasting a conversion or a revert, the caret stays after the pasted text with nothing
+selected, as a paste leaves it, so typing continues normally. *Ctrl+Z* in the application undoes
+the paste, and the hotkey pressed on output the user selects again reverts a recorded fix.
+Unless the user turns it off, Sahh also switches the window's keyboard layout to the layout the
+text is now in (ADR 0018).
 
 ### 2.4 Pre-shaping
 
