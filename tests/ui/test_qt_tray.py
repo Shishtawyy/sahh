@@ -1,5 +1,6 @@
 import logging
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
@@ -10,8 +11,15 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMenu
 
 from sahh.bootstrap import DesktopHooks, DesktopRuntime, Services
+from sahh.core.clipboard_hotkey import ClipboardRepairHotkeyController
+from sahh.core.clipboard_repair import ClipboardRepairDependencies, ClipboardRepairService
 from sahh.core.history import FixHistory, FixRecord, FixTarget
-from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey, Modifier
+from sahh.core.hotkey import (
+    DEFAULT_CLIPBOARD_REPAIR_HOTKEY,
+    DEFAULT_LAYOUT_SWAP_HOTKEY,
+    Hotkey,
+    Modifier,
+)
 from sahh.core.hotkey_manager import LayoutHotkeyController
 from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.core.settings import AppSettings
@@ -27,12 +35,14 @@ from sahh.ui.app import (
     obtain_application,
     run_tray,
 )
+from sahh.ui.clipboard_settings_section import QtClipboardRepairSection
 from sahh.ui.presenters.history import HistoryMenuPresenter
 from sahh.ui.presenters.tray import SystemTheme, TrayHotkeyBinding, TrayPresenter
 from sahh.ui.qt import HistoryHandlers, QtThemeSource, QtTrayView, color_scheme_to_theme
+from sahh.ui.repair_prompt import QtRepairPrompt
 from sahh.ui.settings_window import QtSettingsWindow, QtWrongLayoutSection
 from sahh.ui.single_instance import SingleInstanceGuard
-from tests.core.fakes import FakeClipboard
+from tests.core.fakes import FakeClipboard, FakeClipboardWatcher, UppercaseFixer
 from tests.ui.fakes import FakeThemeSource
 
 
@@ -598,3 +608,122 @@ def test_fix_clipboard_action_shows_the_hotkey_and_runs_the_repair() -> None:
         assert calls == ["fix"]
     finally:
         view.close()
+
+
+def test_run_tray_wires_clipboard_repair_into_the_tray_prompt_and_settings(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    _ = qapp
+    clipboard = FakeClipboard()
+    clipboard.copy_from_another_application("broken text")
+    watcher = FakeClipboardWatcher()
+    tray_views: list[QtTrayView] = []
+    registered: dict[Hotkey, Callable[[], None]] = {}
+    closed: list[str] = []
+
+    class _MemStore:
+        def __init__(self) -> None:
+            self._current = AppSettings()
+
+        def load(self) -> AppSettings:
+            return self._current
+
+        def save(self, settings: AppSettings) -> None:
+            self._current = settings
+
+    class _MemBackend:
+        def register(self, hotkey: Hotkey, callback: Callable[[], None]) -> None:
+            registered[hotkey] = callback
+
+        def unregister(self, hotkey: Hotkey) -> None:
+            registered.pop(hotkey, None)
+
+    def fake_runtime_factory(_services: Services, hooks: DesktopHooks) -> DesktopRuntime:
+        assert isinstance(hooks.notifier, QtTrayView)
+        assert hooks.repair_prompt is not None
+        tray_views.append(hooks.notifier)
+        store = _MemStore()
+        history = FixHistory()
+        undo_service = UndoService(history, clipboard)
+        repair = ClipboardRepairService(
+            ClipboardRepairDependencies(
+                clipboard=clipboard,
+                watcher=watcher,
+                fixer=UppercaseFixer(),
+                history=history,
+                undo_service=undo_service,
+                settings_store=store,
+                prompt=hooks.repair_prompt,
+                notifier=hooks.notifier,
+            )
+        )
+
+        def run_clipboard_fix() -> None:
+            repair.fix_clipboard()
+
+        clipboard_controller = ClipboardRepairHotkeyController(
+            _MemBackend(), store, hooks.notifier, run_clipboard_fix
+        )
+
+        def close_runtime() -> None:
+            clipboard_controller.stop()
+            repair.stop()
+            closed.append("closed")
+
+        return DesktopRuntime(
+            settings_store=store,
+            history=history,
+            undo_service=undo_service,
+            hotkey_controller=None,
+            display_layout=None,
+            dispatch_native_message=None,
+            close=close_runtime,
+            clipboard_repair=repair,
+            clipboard_hotkey_controller=clipboard_controller,
+        )
+
+    def drive_loop(application: QApplication) -> int:
+        assert watcher.on_change is not None
+        view = tray_views[0]
+        items = [action for action in view.menu.actions() if not action.isSeparator()]
+        fix_action, settings_action = items[2], items[4]
+        assert fix_action.text() == "Fix clipboard\tCtrl+Alt+Backquote"
+
+        registered[DEFAULT_CLIPBOARD_REPAIR_HOTKEY]()
+        assert clipboard.read_text() == "BROKEN TEXT"
+        prompts = [
+            widget
+            for widget in application.topLevelWidgets()
+            if isinstance(widget, QtRepairPrompt) and widget.isVisible()
+        ]
+        assert len(prompts) == 1
+        assert prompts[0].action_button.text() == "Undo"
+        QTest.mouseClick(prompts[0].action_button, Qt.MouseButton.LeftButton)
+        assert clipboard.read_text() == "broken text"
+
+        fix_action.trigger()
+        assert clipboard.read_text() == "BROKEN TEXT"
+
+        settings_action.trigger()
+        window = next(
+            widget
+            for widget in application.topLevelWidgets()
+            if isinstance(widget, QtSettingsWindow) and widget.isVisible()
+        )
+        assert [type(section) for section in window.sections] == [
+            QtWrongLayoutSection,
+            QtClipboardRepairSection,
+        ]
+        return EXIT_OK
+
+    options = TrayOptions(
+        lock_path=tmp_path / "sahh-tray.lock",
+        settings_path=tmp_path / "settings.toml",
+        runtime_factory=fake_runtime_factory,
+        run_loop=drive_loop,
+        is_tray_available=lambda: True,
+    )
+    assert run_tray(["sahh-tray"], options) == EXIT_OK
+    assert closed == ["closed"]
+    assert watcher.on_change is None
+    assert registered == {}

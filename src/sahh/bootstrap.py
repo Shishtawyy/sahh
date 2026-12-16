@@ -14,9 +14,11 @@ if TYPE_CHECKING:
     from sahh.core.fixer import Fixer
     from sahh.core.language_pack import LanguagePack
     from sahh.core.layout import KeyboardLayout
-    from sahh.core.ports import Notifier, SettingsStore, TargetLayoutPicker
+    from sahh.core.ports import Notifier, RepairPrompt, SettingsStore, TargetLayoutPicker
 
 from sahh.adapters.settings import TomlSettingsStore
+from sahh.core.clipboard_hotkey import ClipboardRepairHotkeyController
+from sahh.core.clipboard_repair import ClipboardRepairService
 from sahh.core.fixer_registry import FixerRegistry
 from sahh.core.history import FixHistory
 from sahh.core.hotkey_manager import LayoutHotkeyController
@@ -29,7 +31,7 @@ from sahh.core.pack_registry import (
 )
 from sahh.core.script import TextDirection
 from sahh.core.undo import UndoService
-from sahh.errors import PackSelectionError
+from sahh.errors import PackSelectionError, SahhError
 from sahh.fixers.layout_swap import LayoutConversion
 
 logger = logging.getLogger(__name__)
@@ -80,6 +82,7 @@ class DesktopHooks:
     notifier: Notifier
     target_picker: TargetLayoutPicker
     platform: str = sys.platform
+    repair_prompt: RepairPrompt | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +96,8 @@ class DesktopRuntime:
     display_layout: KeyboardLayout | None
     dispatch_native_message: Callable[[int], bool] | None
     close: Callable[[], None]
+    clipboard_repair: ClipboardRepairService | None = None
+    clipboard_hotkey_controller: ClipboardRepairHotkeyController | None = None
 
 
 def build_services(pack_directories: Sequence[Path] = ()) -> Services:
@@ -121,6 +126,19 @@ def select_rtl_display_layout(services: Services) -> KeyboardLayout | None:
     return None
 
 
+# The clipboard watcher offers only this fixer; the others report high confidence on any clean
+# text of their script (docs/architecture.md, "Adding a fixer").
+CLIPBOARD_FIXER_ID = "baked_repair"
+
+
+def _clipboard_fixer(services: Services) -> Fixer | None:
+    try:
+        return services.create_fixer(CLIPBOARD_FIXER_ID)
+    except SahhError as error:
+        logger.warning("clipboard repair is off: %s", error)
+        return None
+
+
 def _convert_between_layouts(source: KeyboardLayout, target: KeyboardLayout, text: str) -> str:
     return LayoutConversion(source, target).convert(text)
 
@@ -147,20 +165,71 @@ def _unsupported_desktop_runtime(
 
 if sys.platform == "win32":
     from sahh.adapters.windows.clipboard import WindowsClipboard
+    from sahh.adapters.windows.clipboard_watcher import WindowsClipboardWatcher
     from sahh.adapters.windows.focus import WindowsFocusTracker
     from sahh.adapters.windows.hotkey import WindowsHotkeyBackend
     from sahh.adapters.windows.input import WindowsInputInjector, WindowsKeyStateReader
     from sahh.adapters.windows.layout import WindowsLayoutProvider, WindowsLayoutSwitcher
     from sahh.adapters.windows.native import (
         Win32ClipboardApi,
+        Win32ClipboardListenerApi,
         Win32FocusApi,
         Win32HotkeyApi,
         Win32InputApi,
         Win32LayoutApi,
         Win32MessageWaitApi,
+        extract_clipboard_update_window,
         extract_wm_hotkey_id,
     )
     from sahh.adapters.windows.waiting import SentMessagePumpingSleeper
+    from sahh.core.clipboard_repair import ClipboardRepairDependencies
+
+    @dataclass(frozen=True, slots=True)
+    class _ClipboardRepairParts:
+        """Shared desktop objects the clipboard repair is built on."""
+
+        clipboard: WindowsClipboard
+        history: FixHistory
+        undo_service: UndoService
+        settings_store: SettingsStore
+        hotkey_backend: WindowsHotkeyBackend
+
+    @dataclass(frozen=True, slots=True)
+    class _ClipboardRepairWiring:
+        service: ClipboardRepairService
+        watcher: WindowsClipboardWatcher
+        controller: ClipboardRepairHotkeyController
+
+    def _build_clipboard_repair(
+        services: Services, hooks: DesktopHooks, parts: _ClipboardRepairParts
+    ) -> _ClipboardRepairWiring | None:
+        fixer = _clipboard_fixer(services)
+        if fixer is None or hooks.repair_prompt is None:
+            return None
+        watcher = WindowsClipboardWatcher(Win32ClipboardListenerApi())
+        service = ClipboardRepairService(
+            ClipboardRepairDependencies(
+                clipboard=parts.clipboard,
+                watcher=watcher,
+                fixer=fixer,
+                history=parts.history,
+                undo_service=parts.undo_service,
+                settings_store=parts.settings_store,
+                prompt=hooks.repair_prompt,
+                notifier=hooks.notifier,
+            )
+        )
+
+        def run_clipboard_fix() -> None:
+            service.fix_clipboard()
+
+        controller = ClipboardRepairHotkeyController(
+            backend=parts.hotkey_backend,
+            settings_store=parts.settings_store,
+            notifier=hooks.notifier,
+            on_triggered=run_clipboard_fix,
+        )
+        return _ClipboardRepairWiring(service, watcher, controller)
 
     def _build_platform_desktop_runtime(
         services: Services,
@@ -206,15 +275,24 @@ if sys.platform == "win32":
             notifier=hooks.notifier,
             on_triggered=run_trigger,
         )
+        repair = _build_clipboard_repair(
+            services,
+            hooks,
+            _ClipboardRepairParts(clipboard, history, undo_service, settings_store, hotkey_backend),
+        )
 
         def dispatch_native_message(address: int) -> bool:
             hotkey_id = extract_wm_hotkey_id(address)
-            if hotkey_id is None:
-                return False
-            hotkey_backend.dispatch(hotkey_id)
-            return True
+            if hotkey_id is not None:
+                hotkey_backend.dispatch(hotkey_id)
+                return True
+            window = extract_clipboard_update_window(address)
+            return window is not None and repair is not None and repair.watcher.dispatch(window)
 
         def close() -> None:
+            if repair is not None:
+                repair.controller.stop()
+                repair.service.stop()
             controller.stop()
             clipboard.close()
 
@@ -226,6 +304,8 @@ if sys.platform == "win32":
             display_layout=display_layout,
             dispatch_native_message=dispatch_native_message,
             close=close,
+            clipboard_repair=None if repair is None else repair.service,
+            clipboard_hotkey_controller=None if repair is None else repair.controller,
         )
 else:
 

@@ -278,6 +278,8 @@ forbidden_modules = [
     "sahh.ui.hotkey_recorder",
     "sahh.ui.settings_window",
     "sahh.ui.target_popup",
+    "sahh.ui.repair_prompt",
+    "sahh.ui.clipboard_settings_section",
     "sahh.ui.app",
     "sahh.ui.single_instance",
     "sahh.ui.logging_setup",
