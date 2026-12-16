@@ -2,7 +2,7 @@
 
 import logging
 
-from sahh.core.history import FixHistory, FixRecord
+from sahh.core.history import FixHistory, FixRecord, FixTarget
 from sahh.core.ports import ClipboardBackend
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,14 @@ class UndoService:
         return latest is not None and self.restore_original(latest)
 
     def restore_original(self, fix: FixRecord) -> bool:
-        """Restore the original of ``fix``; return whether anything changed."""
+        """Restore the original of ``fix``; return whether anything changed.
+
+        Only a fix applied to the clipboard can be restored there. A fix pasted in place left
+        the previous clipboard content behind, so the clipboard holding the same text says
+        nothing about that fix.
+        """
+        if fix.target is not FixTarget.CLIPBOARD:
+            return False
         if self._clipboard.read_text() != fix.fixed:
             return False
         self._clipboard.write_text(fix.original)

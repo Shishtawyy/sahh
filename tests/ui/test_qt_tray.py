@@ -10,7 +10,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMenu
 
 from sahh.bootstrap import DesktopHooks, DesktopRuntime, Services
-from sahh.core.history import FixHistory, FixRecord
+from sahh.core.history import FixHistory, FixRecord, FixTarget
 from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey, Modifier
 from sahh.core.hotkey_manager import LayoutHotkeyController
 from sahh.core.layout import KeyboardLayout, KeyStroke
@@ -188,8 +188,10 @@ def test_recent_fixes_submenu_refreshes_on_open_escapes_mnemonics_and_runs_undo_
         assert not empty_actions[0].isEnabled()
 
         # Recording fixes does not poll or mutate the menu until aboutToShow fires.
-        history.record(FixRecord("baked_repair", "old-1", "R&D\r\nline two", 0.95))
-        history.record(FixRecord("layout_swap", "hgsghl", "السلام", 1.0))
+        history.record(
+            FixRecord("baked_repair", "old-1", "R&D\r\nline two", 0.95, FixTarget.CLIPBOARD)
+        )
+        history.record(FixRecord("layout_swap", "hgsghl", "السلام", 1.0, FixTarget.IN_PLACE))
         assert [action.text() for action in view.recent_fixes_menu.actions()] == ["No fixes yet"]
 
         view.recent_fixes_menu.aboutToShow.emit()
@@ -215,9 +217,14 @@ def test_recent_fixes_submenu_refreshes_on_open_escapes_mnemonics_and_runs_undo_
         restore_action.trigger()
         assert clipboard.read_text() == "old-1"
 
+        # The wrong-layout fix was pasted in place, so it has no Restore original.
         first_submenu = entry_actions[0].menu()
         assert isinstance(first_submenu, QMenu)
-        first_submenu.actions()[1].trigger()
+        assert [action.text() for action in first_submenu.actions()] == [
+            "Copy original",
+            "Copy fixed",
+        ]
+        first_submenu.actions()[0].trigger()
         assert clipboard.read_text() == "hgsghl"
 
         copy_original_action.trigger()

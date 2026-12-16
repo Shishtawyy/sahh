@@ -4,6 +4,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 
 from sahh.errors import InvalidHistoryCapacityError
 
@@ -13,6 +14,19 @@ DEFAULT_HISTORY_CAPACITY = 20
 
 def _local_now() -> datetime:
     return datetime.now(UTC).astimezone()
+
+
+class FixTarget(StrEnum):
+    """Where a fix put its output, which decides how it can be undone (docs/adr/0021).
+
+    Attributes:
+        CLIPBOARD: The output replaced the clipboard content.
+        IN_PLACE: The output was pasted into the focused window and the previous clipboard
+            content put back.
+    """
+
+    CLIPBOARD = "clipboard"
+    IN_PLACE = "in_place"
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -27,17 +41,20 @@ class FixRecord:
         original: Text before the fix.
         fixed: Text after the fix.
         confidence: Detection confidence that led to the fix.
+        target: Where the output went; only a clipboard fix can be restored on the clipboard.
     """
 
     fixer_id: str
     original: str
     fixed: str
     confidence: float
+    target: FixTarget
 
     def __repr__(self) -> str:
         return (
             f"FixRecord(fixer_id={self.fixer_id!r}, confidence={self.confidence!r}, "
-            f"original_length={len(self.original)}, fixed_length={len(self.fixed)})"
+            f"original_length={len(self.original)}, fixed_length={len(self.fixed)}, "
+            f"target={self.target!r})"
         )
 
 

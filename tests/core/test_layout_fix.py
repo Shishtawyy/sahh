@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from sahh.core.clipboard_snapshot import ClipboardEntry, ClipboardSnapshot
-from sahh.core.history import FixHistory, FixRecord
+from sahh.core.history import FixHistory, FixRecord, FixTarget
 from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey
 from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.core.layout_fix import (
@@ -417,6 +417,7 @@ def test_two_layouts_convert_directly_record_history_and_restore_tagged_clipboar
     assert latest.fixer_id == "layout_swap"
     assert latest.original == "qwas"
     assert latest.fixed == "\u0636\u0635\u0634\u0633"
+    assert latest.target is FixTarget.IN_PLACE
 
 
 def test_pressing_hotkey_again_on_converted_selection_restores_original() -> None:
@@ -776,7 +777,15 @@ def test_nothing_is_switched_when_no_text_is_replaced() -> None:
 def test_a_revert_whose_text_has_no_source_layout_switches_nothing() -> None:
     layouts = FakeLayoutProvider()
     service, _clipboard, injector, *_, history = _build_harness(selection="ضص", layouts=layouts)
-    history.record(FixRecord(fixer_id="layout_swap", original="...", fixed="ضص", confidence=1.0))
+    history.record(
+        FixRecord(
+            fixer_id="layout_swap",
+            original="...",
+            fixed="ضص",
+            confidence=1.0,
+            target=FixTarget.IN_PLACE,
+        )
+    )
 
     assert service.trigger()
 

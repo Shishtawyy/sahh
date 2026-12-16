@@ -6,7 +6,13 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from sahh.core.history import DEFAULT_HISTORY_CAPACITY, FixHistory, FixRecord, RecordedFix
+from sahh.core.history import (
+    DEFAULT_HISTORY_CAPACITY,
+    FixHistory,
+    FixRecord,
+    FixTarget,
+    RecordedFix,
+)
 from sahh.core.undo import UndoService
 from sahh.errors import ClipboardUnavailableError
 from sahh.ui.presenters.history import (
@@ -100,13 +106,13 @@ def test_output_preview_is_always_single_line_and_bounded(text: str, max_length:
 def test_entry_label_combines_fixer_time_and_preview() -> None:
     timestamp = datetime(2026, 12, 16, 9, 7, tzinfo=UTC)
     entry = RecordedFix(
-        fix=FixRecord("layout_swap", "hgsghl ugd;l", "السلام عليكم", 1.0),
+        fix=FixRecord("layout_swap", "hgsghl ugd;l", "السلام عليكم", 1.0, FixTarget.IN_PLACE),
         recorded_at=timestamp,
     )
     assert format_history_entry_label(entry) == "Wrong-layout fix (09:07): السلام عليكم"
 
     blank_entry = RecordedFix(
-        fix=FixRecord("baked_repair", "old", "\n\n", 0.9),
+        fix=FixRecord("baked_repair", "old", "\n\n", 0.9, FixTarget.CLIPBOARD),
         recorded_at=timestamp,
     )
     assert format_history_entry_label(blank_entry) == "Baked-text repair (09:07)"
@@ -137,7 +143,9 @@ def test_lists_last_twenty_fixes_newest_first_with_actions() -> None:
 
     history = FixHistory(clock=next_time)
     for number in range(25):
-        history.record(FixRecord("layout_swap", f"orig {number}", f"fixed {number}", 1.0))
+        history.record(
+            FixRecord("layout_swap", f"orig {number}", f"fixed {number}", 1.0, FixTarget.IN_PLACE)
+        )
 
     view = FakeHistoryMenuView()
     clipboard = FakeClipboard()
@@ -159,8 +167,8 @@ def test_actions_operate_on_refreshed_snapshot_through_undo_service_without_logg
 ) -> None:
     stamp = datetime(2026, 12, 16, 15, 30, tzinfo=UTC)
     history = FixHistory(clock=lambda: stamp)
-    first = FixRecord("baked_repair", "secret-orig-1", "secret-fixed-1", 0.95)
-    second = FixRecord("layout_swap", "secret-orig-2", "secret-fixed-2", 1.0)
+    first = FixRecord("baked_repair", "secret-orig-1", "secret-fixed-1", 0.95, FixTarget.CLIPBOARD)
+    second = FixRecord("layout_swap", "secret-orig-2", "secret-fixed-2", 1.0, FixTarget.IN_PLACE)
     history.record(first)
     history.record(second)
 
@@ -173,7 +181,9 @@ def test_actions_operate_on_refreshed_snapshot_through_undo_service_without_logg
     presenter.refresh()
 
     # Recording another fix before refresh must not shift indices of the open menu snapshot.
-    history.record(FixRecord("preshape", "secret-orig-3", "secret-fixed-3", 1.0))
+    history.record(
+        FixRecord("preshape", "secret-orig-3", "secret-fixed-3", 1.0, FixTarget.CLIPBOARD)
+    )
 
     with caplog.at_level(logging.INFO):
         assert presenter.copy_fixed(1)
@@ -197,7 +207,7 @@ def test_actions_operate_on_refreshed_snapshot_through_undo_service_without_logg
 def test_handles_out_of_range_missing_undo_and_clipboard_errors_safely() -> None:
     stamp = datetime(2026, 12, 16, 16, 0, tzinfo=UTC)
     history = FixHistory(clock=lambda: stamp)
-    history.record(FixRecord("baked_repair", "orig", "fixed", 0.9))
+    history.record(FixRecord("baked_repair", "orig", "fixed", 0.9, FixTarget.CLIPBOARD))
 
     no_undo_view = FakeHistoryMenuView()
     no_undo_presenter = HistoryMenuPresenter(no_undo_view, history, undo_service=None)
@@ -220,3 +230,34 @@ def test_handles_out_of_range_missing_undo_and_clipboard_errors_safely() -> None
     assert not broken_presenter.copy_original(0)
     assert not broken_presenter.copy_fixed(0)
     assert len(notifier.messages) == 3
+
+
+def test_restore_is_offered_only_for_fixes_applied_to_the_clipboard() -> None:
+    history = FixHistory()
+    history.record(FixRecord("baked_repair", "old", "new", 0.9, FixTarget.CLIPBOARD))
+    history.record(FixRecord("layout_swap", "qwas", "ضصشس", 1.0, FixTarget.IN_PLACE))
+    view = FakeHistoryMenuView()
+    presenter = HistoryMenuPresenter(view, history, UndoService(history, FakeClipboard()))
+
+    presenter.refresh()
+
+    pasted, copied = view.latest.entries
+    assert not pasted.restore_available
+    assert copied.restore_available
+    assert pasted.actions_enabled
+
+
+def test_restore_of_a_fix_pasted_in_place_does_nothing_and_says_nothing() -> None:
+    history = FixHistory()
+    history.record(FixRecord("layout_swap", "qwas", "ضصشس", 1.0, FixTarget.IN_PLACE))
+    clipboard = FakeClipboard()
+    clipboard.copy_from_another_application("ضصشس")
+    notifier = FakeNotifier()
+    presenter = HistoryMenuPresenter(
+        FakeHistoryMenuView(), history, UndoService(history, clipboard), notifier=notifier
+    )
+    presenter.refresh()
+
+    assert not presenter.restore_original(0)
+    assert clipboard.read_text() == "ضصشس"
+    assert notifier.messages == []
