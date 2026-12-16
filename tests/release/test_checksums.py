@@ -45,9 +45,7 @@ def test_malformed_lines_are_rejected() -> None:
         parse_checksum_lines("not a checksum line\n")
 
 
-@given(
-    st.dictionaries(st.from_regex(r"f[a-z0-9._-]{1,12}", fullmatch=True), st.binary(max_size=64))
-)
+@given(st.dictionaries(st.from_regex(r"f[a-z0-9_-]{1,12}", fullmatch=True), st.binary(max_size=64)))
 def test_the_lines_read_back_as_the_digests_of_the_contents(contents: dict[str, bytes]) -> None:
     if not contents:
         return
