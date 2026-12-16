@@ -77,3 +77,24 @@ def test_records_valid_combination_formatted_for_display_layout() -> None:
     assert view.rendered[-1].can_save
     assert view.rendered[-1].hotkey_text == "Ctrl+Alt+\u0630"
     assert presenter.recorded_hotkey == Hotkey(Modifier.CTRL | Modifier.ALT, "Backquote")
+
+
+def test_set_hotkey_restores_previous_or_unset_combination_with_custom_status() -> None:
+    view = FakeRecorderView()
+    presenter = HotkeyRecorderPresenter(view, display_layout=ARABIC_LAYOUT)
+    presenter.start()
+    presenter.record_stroke(Modifier(0), "K")
+    after_invalid = presenter.recorded_hotkey
+    assert after_invalid is None
+
+    presenter.set_hotkey(DEFAULT_LAYOUT_SWAP_HOTKEY, status_text="Restored previous shortcut.")
+    after_restore = presenter.recorded_hotkey
+    assert after_restore == DEFAULT_LAYOUT_SWAP_HOTKEY
+    assert view.rendered[-1].hotkey_text == "Ctrl+\u0630"
+    assert view.rendered[-1].status_text == "Restored previous shortcut."
+    assert view.rendered[-1].can_save
+
+    presenter.set_hotkey(None)
+    assert presenter.recorded_hotkey is None
+    assert view.rendered[-1].hotkey_text == "Not set"
+    assert not view.rendered[-1].can_save
