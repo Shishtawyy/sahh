@@ -20,6 +20,7 @@ from sahh.adapters.windows.clipboard_formats import (
     CF_OEMTEXT,
     CF_TEXT,
     CF_UNICODETEXT,
+    unrestorable_name_reason,
 )
 from sahh.core.clipboard_snapshot import ClipboardEntry, ClipboardSnapshot
 from sahh.errors import ClipboardHeldError, ClipboardUnavailableError
@@ -445,7 +446,9 @@ def test_a_clipboard_held_past_the_retries_fails_the_restore_with_its_owner() ->
 
 
 PREDEFINED_FORMATS = [4, 5, 6, CF_DIB, 10, 11, 12, CF_UNICODETEXT, CF_HDROP, CF_LOCALE, CF_DIBV5]
-REGISTERED_NAMES = st.text(alphabet=string.ascii_lowercase + string.digits + " _-", min_size=1)
+REGISTERED_NAMES = st.text(
+    alphabet=string.ascii_lowercase + string.digits + " _-", min_size=1
+).filter(lambda name: unrestorable_name_reason(name) is None)
 
 
 @given(
@@ -508,3 +511,33 @@ def test_a_format_that_runs_out_of_memory_on_restore_is_reported_and_skipped(
     assert "CF_DIB" in caplog.text
     assert "out of memory" in caplog.text
     assert not api.is_open
+
+
+def test_the_ole_bookkeeping_formats_are_neither_requested_nor_copied(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    api = FakeClipboardApi()
+    png = api.register_clipboard_format("PNG")
+    data_object = api.register_clipboard_format("DataObject")
+    private_data = api.register_clipboard_format("Ole Private Data")
+    _hold(
+        api,
+        (data_object, b"\x10\x20\x30\x40"),
+        (private_data, bytes(32)),
+        (png, b"\x89PNG"),
+        (CF_DIB, DIB_BYTES),
+    )
+    clipboard = _clipboard(api)
+
+    with caplog.at_level(logging.DEBUG, logger=LOGGER_NAME):
+        snapshot = clipboard.snapshot()
+
+    assert _entries(snapshot) == [(png, "PNG", b"\x89PNG"), (CF_DIB, None, DIB_BYTES)]
+    assert api.requested_formats == [png, CF_DIB]
+    assert "DataObject" in caplog.text
+    assert "Ole Private Data" in caplog.text
+    assert "OLE data object" in caplog.text
+
+    clipboard.restore(snapshot)
+    assert data_object not in api.contents
+    assert private_data not in api.contents

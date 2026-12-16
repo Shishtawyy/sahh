@@ -12,6 +12,7 @@ from sahh.adapters.windows.clipboard_formats import (
     TEXT_FORMATS,
     format_label,
     is_registered_format,
+    unrestorable_name_reason,
     unrestorable_reason,
 )
 from sahh.core.clipboard_snapshot import ClipboardEntry, ClipboardSnapshot
@@ -306,11 +307,16 @@ class WindowsClipboard:
         for format_id in offered:
             if format_id in self._bookkeeping_formats:
                 continue
-            reason = unrestorable_reason(format_id, present)
+            name = (
+                self._api.get_clipboard_format_name(format_id)
+                if is_registered_format(format_id)
+                else None
+            )
+            reason = unrestorable_reason(format_id, present) or unrestorable_name_reason(name)
             if reason is None:
                 copyable.append(format_id)
             else:
-                logger.debug("not copying %s: %s", self._label(format_id), reason)
+                logger.debug("not copying %s: %s", format_label(format_id, name), reason)
         return copyable
 
     def _offered_formats(self) -> list[int]:
