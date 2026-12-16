@@ -42,7 +42,8 @@ Arabic-script languages follow as language packs.
   happens. Defaults: 0.60 for Ask first, 0.85 for Auto-fix; both configurable.
 - Every change is reversible in all modes: *Undo* in the notification, the same hotkey pressed
   again on the selected output, and a history of the last 20 fixes (*Restore original*,
-  *Copy original*, *Copy fixed*). A fix pasted in place, such as the wrong-layout fix, leaves
+  *Copy original*, *Copy fixed*). *Restore original* is offered for fixes applied to the
+  clipboard; a fix pasted in place is undone in the application (ADR 0021). A fix pasted in place, such as the wrong-layout fix, leaves
   the caret after the output with nothing selected, so typing continues normally; *Ctrl+Z* in
   the application undoes the paste (ADR 0018).
 - History is held in memory only and cleared on exit. Excluded applications, such as password
@@ -148,7 +149,7 @@ The fixer registry combines every factory with every pack whose capabilities sat
 - `Detection`: confidence in `[0, 1]` and a human-readable reason.
 - `Script`, `LanguagePack`: immutable models populated from pack data.
 - Ports for the desktop layers: `ClipboardBackend`, `ClipboardWatcher`, `HotkeyBackend`,
-  `InputInjector`, `FocusTracker`, `Notifier`, `PromptPresenter`, `LayoutProvider`.
+  `InputInjector`, `FocusTracker`, `Notifier`, `RepairPrompt`, `LayoutProvider`.
 
 ### 4.4 Platform notes
 
