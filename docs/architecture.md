@@ -45,7 +45,7 @@ name a language pack, so that language data stays in packs.
 | `fixer` | `Fixer` and `FixerFactory` protocols |
 | `fixer_registry` | Discovers fixer factories from entry points and creates fixers for packs |
 | `policy` | `apply_if_confident`, the gate in front of every fix, and `ConfidencePolicy`, which maps a clipboard mode and a confidence to ignore, ask or fix |
-| `history` | `FixHistory`: the last fixes in memory only (ADR 0006) |
+| `history` | `FixHistory` and `RecordedFix`: the last 20 fixes and their timestamps in memory only (ADR 0006) |
 | `undo` | `UndoService`: restores or copies the original or fixed text of a recorded fix |
 | `hotkey` | `Hotkey` and `Modifier`: platform-neutral global hotkeys parsed from text such as `Ctrl+Alt+F` or `Ctrl+Backquote`, with layout-aware display formatting |
 | `settings` | `AppSettings`: user preferences such as the wrong-layout global hotkey (ADR 0017) and the layout switch after conversion (ADR 0018) |
@@ -135,10 +135,13 @@ Model-View-Presenter (ADR 0002, ADR 0016):
 | Module | Responsibility |
 |---|---|
 | `presenters.tray` | Qt-free `TrayPresenter`, `TrayViewModel` and `ThemeSource` / `TrayView` protocols; maps light and dark themes to black and white tray icons and formats the active hotkey |
+| `presenters.history` | Qt-free `HistoryMenuPresenter` and view models formatting the last 20 fixes and invoking `UndoService` on demand |
+| `presenters.settings` | Qt-free `SettingsWindowPresenter` and `WrongLayoutSectionPresenter` applying settings immediately through `SettingsStore` |
 | `presenters.hotkey_recorder` | Qt-free `HotkeyRecorderPresenter` and view model validating captured key combinations |
 | `presenters.target_picker` | Qt-free `TargetPickerPresenter` and view model for multi-layout target selection |
-| `qt` | `QtThemeSource` over `QStyleHints.colorScheme`, `QtNativeHotkeyFilter` forwarding native `MSG` addresses to the adapter callback, and `QtTrayView` over `QSystemTrayIcon` and `QMenu` |
-| `hotkey_dialog` | Reusable `QtHotkeyRecorderWidget` (reading physical virtual keys across layouts) and `QtHotkeyDialog` |
+| `qt` | `QtThemeSource` over `QStyleHints.colorScheme`, `QtNativeHotkeyFilter` forwarding native `MSG` addresses to the adapter callback, and `QtTrayView` over `QSystemTrayIcon` and `QMenu` (including the on-demand `Recent fixes` submenu) |
+| `hotkey_recorder` | Reusable `QtHotkeyRecorderWidget` reading physical virtual keys across layouts |
+| `settings_window` | Single-instance `QtSettingsWindow` and `QtWrongLayoutSection` structured as independent sections |
 | `target_popup` | `QtTargetPopup` and `QtTargetLayoutPicker` popup list near the cursor for 3+ usable layouts |
 | `icons` | Resolves `sahh.ico`, `tray-black.ico` and `tray-white.ico` from wheel assets or the repository checkout |
 | `single_instance` | `SingleInstanceGuard` over `QLockFile` (`staleLockTime` 0, per-user path) so duplicate launches exit quietly without network sockets |

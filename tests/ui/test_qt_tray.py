@@ -1,17 +1,21 @@
 import logging
 import sys
+from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QMenu
 
 from sahh.bootstrap import DesktopHooks, DesktopRuntime, Services
+from sahh.core.history import FixHistory, FixRecord
 from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey, Modifier
 from sahh.core.hotkey_manager import LayoutHotkeyController
 from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.core.settings import AppSettings
+from sahh.core.undo import UndoService
 from sahh.errors import HotkeyRegistrationError, PackValidationError
 from sahh.ui import app as tray_app
 from sahh.ui.app import (
@@ -23,9 +27,12 @@ from sahh.ui.app import (
     obtain_application,
     run_tray,
 )
+from sahh.ui.presenters.history import HistoryMenuPresenter
 from sahh.ui.presenters.tray import SystemTheme, TrayHotkeyBinding, TrayPresenter
-from sahh.ui.qt import QtThemeSource, QtTrayView, color_scheme_to_theme
+from sahh.ui.qt import HistoryHandlers, QtThemeSource, QtTrayView, color_scheme_to_theme
+from sahh.ui.settings_window import QtSettingsWindow, QtWrongLayoutSection
 from sahh.ui.single_instance import SingleInstanceGuard
+from tests.core.fakes import FakeClipboard
 from tests.ui.fakes import FakeThemeSource
 
 
@@ -62,15 +69,20 @@ def test_qt_theme_source_notifies_subscribers_on_scheme_change(qapp: QApplicatio
     assert observed == [SystemTheme.DARK, SystemTheme.LIGHT]
 
 
-def test_qt_tray_view_renders_menu_switches_icons_and_triggers_quit(
+def test_qt_tray_view_renders_menu_without_standalone_change_hotkey_and_triggers_settings_and_quit(
     qapp: QApplication,
 ) -> None:
     _ = qapp
     quit_calls = 0
+    settings_calls = 0
 
     def record_quit() -> None:
         nonlocal quit_calls
         quit_calls += 1
+
+    def record_settings() -> None:
+        nonlocal settings_calls
+        settings_calls += 1
 
     theme_source = FakeThemeSource(SystemTheme.LIGHT)
     arabic_layout = KeyboardLayout("ar-101", {"en": "Arabic"}, {KeyStroke("E00", 1): "\u0630"})
@@ -79,6 +91,7 @@ def test_qt_tray_view_renders_menu_switches_icons_and_triggers_quit(
         view=view,
         theme_source=theme_source,
         on_quit=record_quit,
+        on_open_settings=record_settings,
         version_label="Sahh 0.1.0",
     )
     presenter.configure_hotkey(
@@ -92,20 +105,35 @@ def test_qt_tray_view_renders_menu_switches_icons_and_triggers_quit(
     view.show()
     try:
         items = [action for action in view.menu.actions() if not action.isSeparator()]
-        assert len(items) == 5
-        header_action, status_action, change_action, placeholder_action, quit_action = items
-        assert header_action.text() == "Sahh 0.1.0"
+        assert [action.text() for action in items] == [
+            "Sahh 0.1.0",
+            "Wrong-layout fix: Ctrl+\u0630",
+            "Clipboard repair (coming soon)",
+            "Recent fixes",
+            "Settings\u2026",
+            "Quit",
+        ]
+        assert "Change hotkey\u2026" not in [action.text() for action in items]
+        (
+            header_action,
+            status_action,
+            placeholder_action,
+            recent_action,
+            settings_action,
+            quit_action,
+        ) = items
         assert not header_action.isEnabled()
-        assert status_action.text() == "Wrong-layout fix: Ctrl+\u0630"
         assert not status_action.isEnabled()
-        assert change_action.text() == "Change hotkey\u2026"
-        assert not change_action.isEnabled()
-        assert placeholder_action.text() == "Clipboard repair (coming soon)"
         assert not placeholder_action.isEnabled()
-        assert quit_action.text() == "Quit"
+        assert recent_action.isEnabled()
+        assert recent_action.menu() is view.recent_fixes_menu
+        assert settings_action.isEnabled()
         assert quit_action.isEnabled()
 
+        # Triggering before handlers are attached is a safe no-op.
+        settings_action.trigger()
         quit_action.trigger()
+        assert settings_calls == 0
         assert quit_calls == 0
 
         assert view.tray_icon.toolTip() == "Sahh 0.1.0"
@@ -117,61 +145,84 @@ def test_qt_tray_view_renders_menu_switches_icons_and_triggers_quit(
         assert view.current_icon_path.name == "tray-white.ico"
         assert not view.tray_icon.icon().isNull()
 
+        view.set_settings_handler(presenter.request_open_settings)
         view.set_quit_handler(presenter.request_quit)
+        settings_action.trigger()
         quit_action.trigger()
+        assert settings_calls == 1
         assert quit_calls == 1
+        view.notify("Sahh", "Test tray notification")
     finally:
         view.hide()
         view.close()
 
 
-def test_qt_tray_view_triggers_hotkey_change_and_shows_notifications(
+def test_recent_fixes_submenu_refreshes_on_open_escapes_mnemonics_and_runs_undo_actions(
     qapp: QApplication,
 ) -> None:
     _ = qapp
-    theme_source = FakeThemeSource(SystemTheme.LIGHT)
-    arabic_layout = KeyboardLayout("ar-101", {"en": "Arabic"}, {KeyStroke("E00", 1): "\u0630"})
-    change_calls = 0
-
-    def fake_change_hotkey() -> Hotkey | None:
-        nonlocal change_calls
-        change_calls += 1
-        return Hotkey(Modifier.CTRL | Modifier.ALT, "K")
-
+    stamp = datetime(2026, 12, 16, 14, 5, tzinfo=UTC)
+    history = FixHistory(clock=lambda: stamp)
+    clipboard = FakeClipboard()
+    undo_service = UndoService(history, clipboard)
     view = QtTrayView()
-    presenter = TrayPresenter(
+    history_presenter = HistoryMenuPresenter(
         view=view,
-        theme_source=theme_source,
-        on_quit=lambda: None,
-        version_label="Sahh 0.1.0",
+        history=history,
+        undo_service=undo_service,
+        notifier=view,
     )
-    presenter.configure_hotkey(
-        TrayHotkeyBinding(
-            supported=True,
-            initial_hotkey=DEFAULT_LAYOUT_SWAP_HOTKEY,
-            display_layout=arabic_layout,
-            on_change_hotkey=fake_change_hotkey,
+    view.set_history_handlers(
+        HistoryHandlers(
+            on_about_to_show=history_presenter.refresh,
+            on_restore_original=history_presenter.restore_original,
+            on_copy_original=history_presenter.copy_original,
+            on_copy_fixed=history_presenter.copy_fixed,
         )
     )
-    presenter.start()
-    view.show()
+    history_presenter.refresh()
     try:
-        items = [action for action in view.menu.actions() if not action.isSeparator()]
-        _, status_action, change_action, _, _ = items
-        assert change_action.isEnabled()
+        empty_actions = view.recent_fixes_menu.actions()
+        assert len(empty_actions) == 1
+        assert empty_actions[0].text() == "No fixes yet"
+        assert not empty_actions[0].isEnabled()
 
-        # Triggering before a handler is attached is a safe no-op.
-        change_action.trigger()
-        assert change_calls == 0
+        # Recording fixes does not poll or mutate the menu until aboutToShow fires.
+        history.record(FixRecord("baked_repair", "old-1", "R&D\r\nline two", 0.95))
+        history.record(FixRecord("layout_swap", "hgsghl", "السلام", 1.0))
+        assert [action.text() for action in view.recent_fixes_menu.actions()] == ["No fixes yet"]
 
-        view.set_change_hotkey_handler(presenter.request_change_hotkey)
-        change_action.trigger()
-        assert change_calls == 1
-        assert status_action.text() == "Wrong-layout fix: Ctrl+Alt+K"
+        view.recent_fixes_menu.aboutToShow.emit()
+        entry_actions = view.recent_fixes_menu.actions()
+        assert len(entry_actions) == 2
+        assert entry_actions[0].text() == "Wrong-layout fix (14:05): السلام"
+        # Ampersand is doubled to '&&' so Qt renders a literal '&' instead of a mnemonic underline.
+        assert entry_actions[1].text() == "Baked-text repair (14:05): R&&D line two"
 
-        view.notify("Sahh", "Test tray notification")
+        second_submenu = entry_actions[1].menu()
+        assert isinstance(second_submenu, QMenu)
+        sub_actions = second_submenu.actions()
+        assert [action.text() for action in sub_actions] == [
+            "Restore original",
+            "Copy original",
+            "Copy fixed",
+        ]
+        restore_action, copy_original_action, copy_fixed_action = sub_actions
+
+        copy_fixed_action.trigger()
+        assert clipboard.read_text() == "R&D\r\nline two"
+
+        restore_action.trigger()
+        assert clipboard.read_text() == "old-1"
+
+        first_submenu = entry_actions[0].menu()
+        assert isinstance(first_submenu, QMenu)
+        first_submenu.actions()[1].trigger()
+        assert clipboard.read_text() == "hgsghl"
+
+        copy_original_action.trigger()
+        assert clipboard.read_text() == "old-1"
     finally:
-        view.hide()
         view.close()
 
 
@@ -328,19 +379,24 @@ def test_run_tray_executes_real_event_loop_and_default_theme_source(
     assert default_settings_path().name == "settings.toml"
 
 
-def test_run_tray_installs_native_filter_and_rebinds_hotkey_through_runtime(
+def test_run_tray_opens_single_settings_window_and_syncs_hotkey_with_tray_menu(
     qapp: QApplication, tmp_path: Path
 ) -> None:
     _ = qapp
     closed = 0
     saved: list[AppSettings] = []
     registered: dict[Hotkey, object] = {}
+    tray_views: list[QtTrayView] = []
 
     class _MemStore:
+        def __init__(self) -> None:
+            self._current = AppSettings()
+
         def load(self) -> AppSettings:
-            return AppSettings()
+            return self._current
 
         def save(self, settings: AppSettings) -> None:
+            self._current = settings
             saved.append(settings)
 
     class _MemBackend:
@@ -350,16 +406,17 @@ def test_run_tray_installs_native_filter_and_rebinds_hotkey_through_runtime(
         def unregister(self, hotkey: Hotkey) -> None:
             registered.pop(hotkey, None)
 
-    controller_holder: list[LayoutHotkeyController] = []
-
     def fake_runtime_factory(_services: Services, hooks: DesktopHooks) -> DesktopRuntime:
+        assert isinstance(hooks.notifier, QtTrayView)
+        tray_views.append(hooks.notifier)
+        store = _MemStore()
+        history = FixHistory()
         controller = LayoutHotkeyController(
             backend=_MemBackend(),
-            settings_store=_MemStore(),
+            settings_store=store,
             notifier=hooks.notifier,
             on_triggered=lambda: None,
         )
-        controller_holder.append(controller)
 
         def close_runtime() -> None:
             nonlocal closed
@@ -367,28 +424,46 @@ def test_run_tray_installs_native_filter_and_rebinds_hotkey_through_runtime(
             controller.stop()
 
         return DesktopRuntime(
+            settings_store=store,
+            history=history,
+            undo_service=UndoService(history, FakeClipboard()),
             hotkey_controller=controller,
             display_layout=None,
             dispatch_native_message=lambda _addr: False,
             close=close_runtime,
         )
 
-    prompts: list[Hotkey | None] = [None, Hotkey(Modifier.CTRL | Modifier.SHIFT, "L")]
+    def drive_loop(application: QApplication) -> int:
+        view = tray_views[0]
+        items = [action for action in view.menu.actions() if not action.isSeparator()]
+        status_action = items[1]
+        settings_action = items[4]
+        assert status_action.text() == "Wrong-layout fix: Ctrl+Backquote"
 
-    def fake_prompt(_current: Hotkey | None, _layout: KeyboardLayout | None) -> Hotkey | None:
-        return prompts.pop(0)
+        settings_action.trigger()
+        settings_action.trigger()
+        windows = [
+            widget
+            for widget in application.topLevelWidgets()
+            if isinstance(widget, QtSettingsWindow) and widget.isVisible()
+        ]
+        assert len(windows) == 1
 
-    def drive_loop(_application: QApplication) -> int:
-        # Exercise both cancelling and confirming the hotkey prompt via _rebind_hotkey.
-        tray_app._rebind_hotkey(controller_holder[0], None, fake_prompt)
-        tray_app._rebind_hotkey(controller_holder[0], None, fake_prompt)
+        # Record Ctrl+Shift+L inside the live Settings window and verify tray label updates.
+        section = windows[0].sections[0]
+        assert isinstance(section, QtWrongLayoutSection)
+        QTest.keyClick(
+            section.recorder,
+            Qt.Key.Key_L,
+            Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+        )
+        assert status_action.text() == "Wrong-layout fix: Ctrl+Shift+L"
         return EXIT_OK
 
     options = TrayOptions(
         lock_path=tmp_path / "sahh-tray.lock",
         settings_path=tmp_path / "settings.toml",
         runtime_factory=fake_runtime_factory,
-        prompt_hotkey=fake_prompt,
         run_loop=drive_loop,
         is_tray_available=lambda: True,
     )
@@ -433,13 +508,17 @@ def test_run_tray_notifies_startup_hotkey_conflict_after_tray_icon_is_visible(
                 )
                 hooks.notifier.notify(title, message)
 
+        store = _MemStore()
         controller = LayoutHotkeyController(
             backend=_TakenBackend(),
-            settings_store=_MemStore(),
+            settings_store=store,
             notifier=_SpyNotifier(),
             on_triggered=lambda: None,
         )
         return DesktopRuntime(
+            settings_store=store,
+            history=FixHistory(),
+            undo_service=None,
             hotkey_controller=controller,
             display_layout=None,
             dispatch_native_message=None,

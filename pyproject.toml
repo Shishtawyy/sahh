@@ -275,7 +275,6 @@ forbidden_modules = [
     "PySide6",
     "shiboken6",
     "sahh.ui.qt",
-    "sahh.ui.hotkey_dialog",
     "sahh.ui.hotkey_recorder",
     "sahh.ui.settings_window",
     "sahh.ui.target_popup",

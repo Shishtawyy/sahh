@@ -6,7 +6,7 @@ from pytestqt.qtbot import QtBot
 
 from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey, Modifier
 from sahh.core.layout import KeyboardLayout, KeyStroke
-from sahh.ui.hotkey_dialog import QtHotkeyDialog, translate_qt_key_event
+from sahh.ui.hotkey_recorder import QtHotkeyRecorderWidget, translate_qt_key_event
 from sahh.ui.qt import QtNativeHotkeyFilter
 from sahh.ui.target_popup import QtTargetPopup
 
@@ -29,30 +29,47 @@ def test_native_hotkey_filter_dispatches_windows_msg_addresses(qapp: QApplicatio
     assert seen_addresses == [0x1234, 0x9999]
 
 
-def test_hotkey_dialog_records_valid_shortcuts_and_translates_arabic_virtual_keys(
+def test_hotkey_recorder_widget_records_valid_shortcuts_and_translates_arabic_virtual_keys(
     qapp: QApplication, qtbot: QtBot
 ) -> None:
     _ = qapp
-    dialog = QtHotkeyDialog(initial_hotkey=DEFAULT_LAYOUT_SWAP_HOTKEY, display_layout=ARABIC_LAYOUT)
-    qtbot.addWidget(dialog)
-    dialog.show()
+    validity_states: list[bool] = []
+    recorded_hotkeys: list[Hotkey] = []
+    escape_calls = 0
 
-    assert dialog.recorder.shortcut_label.text() == "Ctrl+\u0630"
-    assert dialog.save_button.isEnabled()
+    def record_escape() -> None:
+        nonlocal escape_calls
+        escape_calls += 1
 
-    # Bare key without modifiers disables Save.
-    QTest.keyClick(dialog.recorder, Qt.Key.Key_K)
-    assert not dialog.save_button.isEnabled()
+    recorder = QtHotkeyRecorderWidget(
+        initial_hotkey=DEFAULT_LAYOUT_SWAP_HOTKEY,
+        display_layout=ARABIC_LAYOUT,
+    )
+    qtbot.addWidget(recorder)
+    recorder.set_validity_listener(validity_states.append)
+    recorder.set_hotkey_listener(recorded_hotkeys.append)
+    recorder.set_escape_listener(record_escape)
+    recorder.show()
 
-    # Valid Ctrl+Alt+K combination enables Save and returns the recorded Hotkey on accept.
+    assert recorder.shortcut_label.text() == "Ctrl+\u0630"
+    assert recorder.recorded_hotkey == DEFAULT_LAYOUT_SWAP_HOTKEY
+
+    # Bare key without modifiers marks validity False without firing hotkey_listener.
+    QTest.keyClick(recorder, Qt.Key.Key_K)
+    assert validity_states == [False]
+    assert recorded_hotkeys == []
+
+    # Valid Ctrl+Alt+K combination emits modifier-down previews then marks validity True.
     QTest.keyClick(
-        dialog.recorder,
+        recorder,
         Qt.Key.Key_K,
         Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier,
     )
-    assert dialog.save_button.isEnabled()
-    dialog.save_button.click()
-    assert dialog.chosen_hotkey() == Hotkey(Modifier.CTRL | Modifier.ALT, "K")
+    assert validity_states == [False, False, False, True]
+    assert recorded_hotkeys == [Hotkey(Modifier.CTRL | Modifier.ALT, "K")]
+
+    QTest.keyClick(recorder, Qt.Key.Key_Escape)
+    assert escape_calls == 1
 
     # Physical VK_OEM_3 (0xC0) with Arabic letter '\u0630' as Qt key still resolves to Backquote.
     synthetic_arabic_backquote = QKeyEvent(
@@ -69,7 +86,7 @@ def test_hotkey_dialog_records_valid_shortcuts_and_translates_arabic_virtual_key
         "Backquote",
         False,
     )
-    assert dialog.recorder.status_label.text() != ""
+    assert recorder.status_label.text() != ""
 
 
 def test_translate_qt_key_event_covers_digits_function_keys_and_modifiers() -> None:
@@ -80,12 +97,29 @@ def test_translate_qt_key_event_covers_digits_function_keys_and_modifiers() -> N
     )
     assert translate_qt_key_event(modifier_only) == (Modifier.SHIFT | Modifier.WIN, None, True)
 
-    digit_event = QKeyEvent(
+    alt_ctrl_event = QKeyEvent(
         QEvent.Type.KeyPress,
         int(Qt.Key.Key_7),
-        Qt.KeyboardModifier.ControlModifier,
+        Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier,
+        0,
+        0x37,
+        0,
     )
-    assert translate_qt_key_event(digit_event) == (Modifier.CTRL, "7", False)
+    assert translate_qt_key_event(alt_ctrl_event) == (
+        Modifier.CTRL | Modifier.ALT,
+        "7",
+        False,
+    )
+
+    native_fn_event = QKeyEvent(
+        QEvent.Type.KeyPress,
+        int(Qt.Key.Key_F5),
+        Qt.KeyboardModifier.ShiftModifier,
+        0,
+        0x74,
+        0,
+    )
+    assert translate_qt_key_event(native_fn_event) == (Modifier.SHIFT, "F5", False)
 
     fn_event = QKeyEvent(
         QEvent.Type.KeyPress,
@@ -93,6 +127,13 @@ def test_translate_qt_key_event_covers_digits_function_keys_and_modifiers() -> N
         Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier,
     )
     assert translate_qt_key_event(fn_event) == (Modifier.ALT | Modifier.SHIFT, "F12", False)
+
+    qt_digit_fallback = QKeyEvent(
+        QEvent.Type.KeyPress,
+        int(Qt.Key.Key_4),
+        Qt.KeyboardModifier.ControlModifier,
+    )
+    assert translate_qt_key_event(qt_digit_fallback) == (Modifier.CTRL, "4", False)
 
     qt_backquote_fallback = QKeyEvent(
         QEvent.Type.KeyPress,
@@ -107,15 +148,6 @@ def test_translate_qt_key_event_covers_digits_function_keys_and_modifiers() -> N
         Qt.KeyboardModifier.ControlModifier,
     )
     assert translate_qt_key_event(unsupported_event) == (Modifier.CTRL, None, False)
-
-
-def test_hotkey_dialog_escape_cancels_cleanly(qapp: QApplication, qtbot: QtBot) -> None:
-    _ = qapp
-    dialog = QtHotkeyDialog(initial_hotkey=DEFAULT_LAYOUT_SWAP_HOTKEY, display_layout=ARABIC_LAYOUT)
-    qtbot.addWidget(dialog)
-    dialog.show()
-    QTest.keyClick(dialog.recorder, Qt.Key.Key_Escape)
-    assert dialog.chosen_hotkey() is None
 
 
 def test_target_popup_supports_keyboard_mouse_and_escape(qapp: QApplication, qtbot: QtBot) -> None:
