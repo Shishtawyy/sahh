@@ -23,9 +23,9 @@ uv run pre-commit install
 
 ## How the code is written
 
-The owner designs the product and sets the architecture; code is written with AI coding agents
-under the rules in [`AGENTS.md`](AGENTS.md), and every branch is reviewed and tested by hand
-before it is merged. Contributions follow the same rules, whoever or whatever writes them.
+How the project is built is described in the README under
+[How Sahh is built](README.md#how-sahh-is-built). Code is written under the rules in
+[`AGENTS.md`](AGENTS.md), which apply to every contribution, whoever or whatever writes it.
 
 ## Before opening a pull request
 
