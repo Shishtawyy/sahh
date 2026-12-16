@@ -7,7 +7,9 @@ from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey, Modifier
 from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.ui.presenters.history import RECENT_FIXES_TEXT
 from sahh.ui.presenters.tray import (
+    FIX_CLIPBOARD_TEXT,
     SETTINGS_TEXT,
+    MenuItemViewModel,
     SystemTheme,
     TrayHotkeyBinding,
     TrayIconVariant,
@@ -45,8 +47,8 @@ def test_start_renders_version_header_recent_fixes_settings_and_quit() -> None:
     assert model.tooltip == "Sahh 1.2.3"
     assert model.header_item.text == "Sahh 1.2.3"
     assert not model.header_item.enabled
-    assert model.placeholder_item.text
-    assert not model.placeholder_item.enabled
+    assert model.fix_clipboard_item.text == FIX_CLIPBOARD_TEXT
+    assert not model.fix_clipboard_item.enabled
     assert model.recent_fixes_item.text == RECENT_FIXES_TEXT
     assert model.recent_fixes_item.enabled
     assert model.settings_item.text == SETTINGS_TEXT
@@ -177,3 +179,30 @@ def test_handles_unset_or_unsupported_platform_hotkey_states() -> None:
     linux_presenter.start()
     assert "unavailable" in linux_view.latest.hotkey_status_item.text
     assert linux_view.latest.settings_item.enabled
+
+
+def test_fix_clipboard_runs_the_repair_and_shows_its_hotkey() -> None:
+    view = FakeTrayView()
+    calls: list[str] = []
+    presenter = TrayPresenter(
+        view=view,
+        theme_source=FakeThemeSource(SystemTheme.LIGHT),
+        on_quit=lambda: None,
+    )
+    presenter.configure_fix_clipboard(lambda: calls.append("fix"))
+    presenter.configure_hotkey(TrayHotkeyBinding(display_layout=ARABIC_LAYOUT))
+    presenter.start()
+    assert view.latest.fix_clipboard_item == MenuItemViewModel(FIX_CLIPBOARD_TEXT, enabled=True)
+
+    presenter.set_clipboard_hotkey(Hotkey(Modifier.CTRL | Modifier.ALT, "Backquote"))
+    presenter.request_fix_clipboard()
+
+    assert view.latest.fix_clipboard_item.text == "Fix clipboard\tCtrl+Alt+\u0630"
+    assert calls == ["fix"]
+
+
+def test_fix_clipboard_without_a_handler_does_nothing() -> None:
+    presenter = TrayPresenter(
+        view=FakeTrayView(), theme_source=FakeThemeSource(SystemTheme.LIGHT), on_quit=lambda: None
+    )
+    presenter.request_fix_clipboard()
