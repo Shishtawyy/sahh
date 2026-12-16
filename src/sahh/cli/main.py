@@ -122,6 +122,18 @@ def _list_packs(arguments: argparse.Namespace, streams: Streams, build: Services
     return EXIT_OK
 
 
+def _list_fixers(arguments: argparse.Namespace, streams: Streams, build: ServicesFactory) -> int:
+    services = build(arguments.packs_dir)
+    for fixer_id in services.fixers.fixer_ids:
+        compatible = [
+            pack.pack_id
+            for pack in services.packs.packs
+            if fixer_id in services.fixers.compatible_fixer_ids(pack)
+        ]
+        streams.output.write(f"{fixer_id}\t{','.join(compatible)}\n".encode(ENCODING))
+    return EXIT_OK
+
+
 def _validate_packs(arguments: argparse.Namespace, streams: Streams, build: ServicesFactory) -> int:
     directory: Path = arguments.directory
     problems = _pack_directory_problems(directory, build([*arguments.packs_dir, directory]))
@@ -240,6 +252,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     _add_text_command(commands, "detect", _detect, "report how likely FILE or stdin is baked")
     _add_pack_commands(commands)
+    _add_fixer_commands(commands)
     return parser
 
 
@@ -265,3 +278,11 @@ def _add_pack_commands(commands: "argparse._SubParsersAction[argparse.ArgumentPa
     validate = pack_commands.add_parser("validate", help="check a pack directory")
     validate.add_argument("directory", type=Path, metavar="DIR")
     validate.set_defaults(command=_validate_packs)
+
+
+def _add_fixer_commands(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    fixers = commands.add_parser("fixers", help="inspect fixers")
+    fixer_commands = fixers.add_subparsers(required=True, metavar="COMMAND")
+    fixer_commands.add_parser("list", help="list fixers and the packs they work with").set_defaults(
+        command=_list_fixers
+    )
