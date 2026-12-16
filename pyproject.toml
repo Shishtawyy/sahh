@@ -327,5 +327,3 @@ forbidden_modules = [
 [tool.codespell]
 skip = "uv.lock,./tests/fixtures/*,./tests/benchmarks/data/*,./.git,./.venv,./build,./dist"
 check-hidden = true
-# PyInstaller names the data files of a build "datas" in its specification files.
-ignore-words-list = "datas"
