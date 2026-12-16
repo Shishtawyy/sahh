@@ -75,3 +75,28 @@ def test_a_command_is_required() -> None:
         _run()
 
     assert raised.value.code != EXIT_OK
+
+
+def test_an_unwritable_checksum_target_is_reported_not_raised(tmp_path: Path) -> None:
+    archive = tmp_path / "a.zip"
+    archive.write_bytes(b"zip")
+
+    target = tmp_path / "absent" / "SHA256SUMS.txt"
+
+    status, _, err = _run("checksums", "-o", str(target), str(archive))
+
+    assert status == EXIT_FAILURE
+    assert err.startswith("release: error: ")
+
+
+def test_an_unwritable_archive_directory_is_reported_not_raised(tmp_path: Path) -> None:
+    folder = tmp_path / "bundle"
+    folder.mkdir()
+    (folder / "sahh.exe").write_bytes(b"cli")
+    blocker = tmp_path / "blocker"
+    blocker.write_bytes(b"a file where a directory is needed")
+
+    status, _, err = _run("package", str(folder), str(blocker / "out"))
+
+    assert status == EXIT_FAILURE
+    assert err.startswith("release: error: ")
