@@ -11,12 +11,14 @@ if sys.platform == "win32":
     import threading
     import time
     from collections.abc import Iterator, Sequence
+    from ctypes import wintypes
 
     import pytest
     from _pytest.outcomes import Skipped
 
     from sahh.adapters.windows.clipboard import GMEM_MOVEABLE, WindowsClipboard
-    from sahh.adapters.windows.clipboard_formats import CF_DIB, CF_HDROP
+    from sahh.adapters.windows.clipboard_formats import CF_DIB, CF_HDROP, CF_UNICODETEXT
+    from sahh.adapters.windows.clipboard_watcher import WindowsClipboardWatcher
     from sahh.adapters.windows.hotkey import (
         MOD_ALT,
         MOD_CONTROL,
@@ -26,14 +28,17 @@ if sys.platform == "win32":
     )
     from sahh.adapters.windows.input import UNASSIGNED_KEY, VK_LSHIFT, VK_RCONTROL, KeyEvent
     from sahh.adapters.windows.native import (
+        WM_CLIPBOARDUPDATE,
         WM_HOTKEY,
         Win32ClipboardApi,
+        Win32ClipboardListenerApi,
         Win32FocusApi,
         Win32HotkeyApi,
         Win32InputApi,
         Win32LayoutApi,
         Win32MessageWaitApi,
         build_native_msg_buffer,
+        extract_clipboard_update_window,
         extract_wm_hotkey_id,
         resolve_focused_window,
     )
@@ -299,3 +304,61 @@ if sys.platform == "win32":
 
         assert emptied_after
         assert emptied_after[0] < sleep_seconds / 2
+
+    PM_REMOVE = 0x0001
+    UPDATE_TIMEOUT_SECONDS = 2.0
+    _peek_message = ctypes.WinDLL("user32", use_last_error=True).PeekMessageW
+    _peek_message.restype = wintypes.BOOL
+    _peek_message.argtypes = (
+        ctypes.POINTER(wintypes.MSG),
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.UINT,
+        wintypes.UINT,
+    )
+
+    def _dispatch_clipboard_updates(watcher: WindowsClipboardWatcher) -> bool:
+        """Take this thread's queued WM_CLIPBOARDUPDATE messages, as the Qt event loop does."""
+        deadline = time.monotonic() + UPDATE_TIMEOUT_SECONDS
+        message = wintypes.MSG()
+        while time.monotonic() < deadline:
+            if _peek_message(
+                ctypes.byref(message), None, WM_CLIPBOARDUPDATE, WM_CLIPBOARDUPDATE, PM_REMOVE
+            ):
+                window = extract_clipboard_update_window(ctypes.addressof(message))
+                return window is not None and watcher.dispatch(window)
+            time.sleep(0.01)
+        return False
+
+    def test_a_clipboard_change_is_posted_to_the_listener_window() -> None:
+        changes: list[int] = []
+        watcher = WindowsClipboardWatcher(Win32ClipboardListenerApi())
+        watcher.start(lambda: changes.append(1))
+        try:
+            _put_on_clipboard((CF_UNICODETEXT, "listener test\0".encode("utf-16-le")))
+            assert _dispatch_clipboard_updates(watcher)
+        finally:
+            watcher.stop()
+        assert changes == [1]
+
+    def test_content_marked_private_is_not_reported(clipboard: WindowsClipboard) -> None:
+        # Sahh's own writes carry ExcludeClipboardContentFromMonitorProcessing.
+        changes: list[int] = []
+        watcher = WindowsClipboardWatcher(Win32ClipboardListenerApi())
+        watcher.start(lambda: changes.append(1))
+        try:
+            clipboard.write_text("written by Sahh")
+            assert _dispatch_clipboard_updates(watcher)
+        finally:
+            watcher.stop()
+        assert changes == []
+
+    def test_extract_clipboard_update_window_decodes_win32_msg_structure() -> None:
+        assert extract_clipboard_update_window(0) is None
+        update_buf, update_addr = build_native_msg_buffer(WM_CLIPBOARDUPDATE, 0, window=0x1234)
+        assert update_buf is not None
+        assert extract_clipboard_update_window(update_addr) == 0x1234
+
+        hotkey_buf, hotkey_addr = build_native_msg_buffer(WM_HOTKEY, 7)
+        assert hotkey_buf is not None
+        assert extract_clipboard_update_window(hotkey_addr) is None

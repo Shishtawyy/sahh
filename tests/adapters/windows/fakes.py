@@ -199,3 +199,53 @@ class FakeInputApi:
 
     def is_key_down(self, virtual_key: int) -> bool:
         return virtual_key in self.held
+
+
+@dataclass
+class FakeClipboardListenerApi:
+    """Clipboard listener registry with formats that a test marks as present."""
+
+    fail_window: bool = False
+    fail_listener: bool = False
+    fail_register: set[str] = field(default_factory=set)
+    available: set[int] = field(default_factory=set)
+    windows: set[int] = field(default_factory=set)
+    listeners: set[int] = field(default_factory=set)
+    destroyed: list[int] = field(default_factory=list)
+    registered: dict[str, int] = field(default_factory=dict)
+    _next_window: int = 0x5000
+
+    def create_listener_window(self) -> int:
+        if self.fail_window:
+            return 0
+        self._next_window += 1
+        self.windows.add(self._next_window)
+        return self._next_window
+
+    def destroy_window(self, window: int) -> bool:
+        self.windows.discard(window)
+        self.destroyed.append(window)
+        return True
+
+    def add_clipboard_format_listener(self, window: int) -> bool:
+        if self.fail_listener or window not in self.windows:
+            return False
+        self.listeners.add(window)
+        return True
+
+    def remove_clipboard_format_listener(self, window: int) -> bool:
+        if window not in self.listeners:
+            return False
+        self.listeners.remove(window)
+        return True
+
+    def register_clipboard_format(self, name: str) -> int:
+        if name in self.fail_register:
+            return 0
+        return self.registered.setdefault(name, FIRST_REGISTERED_FORMAT + len(self.registered))
+
+    def is_clipboard_format_available(self, format_id: int) -> bool:
+        return format_id in self.available
+
+    def mark(self, name: str) -> None:
+        self.available.add(self.register_clipboard_format(name))
