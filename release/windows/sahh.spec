@@ -96,7 +96,7 @@ version_resource = build_version_resource()
 shared = {
     "pathex": [str(ROOT / "src")],
     "hiddenimports": collect_submodules("sahh"),
-    "datas": [
+    "datas": [  # codespell:ignore datas
         *copy_metadata("sahh"),
         *collect_data_files("sahh"),
         (str(ICON_DIRECTORY), ICON_DESTINATION),
@@ -118,7 +118,7 @@ def without_unused(entries):
 # Symlinks to a library, which PyInstaller adds on POSIX hosts, sit with the data entries.
 for analysis in (tray_analysis, cli_analysis):
     analysis.binaries = without_unused(analysis.binaries)
-    analysis.datas = without_unused(analysis.datas)
+    analysis.datas = without_unused(analysis.datas)  # codespell:ignore datas
 MERGE(
     (tray_analysis, "entry_tray", "sahh-tray"),
     (cli_analysis, "entry_cli", "sahh"),
@@ -150,10 +150,10 @@ cli_executable = EXE(
 COLLECT(
     tray_executable,
     tray_analysis.binaries,
-    tray_analysis.datas,
+    tray_analysis.datas,  # codespell:ignore datas
     cli_executable,
     cli_analysis.binaries,
-    cli_analysis.datas,
+    cli_analysis.datas,  # codespell:ignore datas
     name=COLLECT_NAME,
     upx=False,
 )
