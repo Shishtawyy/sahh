@@ -10,6 +10,7 @@ from sahh.adapters.windows.clipboard_formats import (
     TEXT_FORMATS,
     format_label,
     is_registered_format,
+    unrestorable_name_reason,
     unrestorable_reason,
 )
 
@@ -109,3 +110,19 @@ def test_a_label_names_a_predefined_format_by_its_constant_or_number(
 
 def test_a_label_falls_back_to_the_number_for_an_unnamed_registered_format() -> None:
     assert format_label(0xC123, None) == "0xC123"
+
+
+@pytest.mark.parametrize(
+    "name", ["DataObject", "Ole Private Data", "dataobject", "OLE PRIVATE DATA"]
+)
+def test_ole_bookkeeping_formats_cannot_be_restored_whatever_the_case(name: str) -> None:
+    reason = unrestorable_name_reason(name)
+    assert reason is not None
+    assert "OLE data object" in reason
+
+
+@pytest.mark.parametrize(
+    "name", [None, "", "PNG", "HTML Format", "Preferred DropEffect", "FileGroupDescriptorW"]
+)
+def test_other_registered_formats_are_not_excluded_by_name(name: str | None) -> None:
+    assert unrestorable_name_reason(name) is None

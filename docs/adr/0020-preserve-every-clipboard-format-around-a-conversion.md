@@ -46,6 +46,17 @@ It does not copy:
   `CF_BITMAP` is likewise derived from `CF_DIB` and `CF_DIBV5`, and is already excluded above.
 - **Sahh's own tags.** The origin tag and the three history exclusion formats are written again
   by every restore, so a snapshot of Sahh's own earlier write is its text alone.
+- **OLE bookkeeping formats.** The registered formats "DataObject" and "Ole Private Data"
+  describe the source's live OLE data object instead of carrying data: the first holds the
+  handle of the OLE clipboard window that owns it (NULL once the clipboard is flushed), the
+  second the `FORMATETC` list behind it. `OleGetClipboard` reads them to decide whether the
+  clipboard is OLE-owned and which media it offers. Restored under another owner they point at
+  an object that no longer exists or promise media that are not on the clipboard, so Office and
+  Explorer could fail to paste. Without them OLE builds its default data object from the plain
+  formats, as it does for a source that never used OLE. They are skipped by name, ignoring
+  case, and logged like the other skipped formats. The structure of both formats is taken from
+  the `OleGetClipboard` documentation and from the Wine ole32 implementation
+  (`dlls/ole32/clipboard.c`, `set_dataobject_format` and `ole_priv_data`).
 - **Formats with no data, no name or no readable memory.** A registered format whose name
   cannot be read could not be restored across sessions. A format that fails to lock is logged
   at `WARNING` and skipped; one unreadable format does not stop a conversion.
@@ -107,6 +118,9 @@ restores as an empty clipboard.
   produced its data on demand: the restored data is the bytes Sahh read. Clipboard content
   built by OLE with non-memory media, such as a file stream copied from a mail client, does
   not come back.
+- Content that came from an OLE source is restored without its OLE data object. Consumers see
+  the plain formats through a default data object, as they do for content from a source that
+  never used OLE; media that existed only behind the original object are not restored.
 - A clipboard above 64 MiB comes back as its text only. The log says what was dropped.
 - Reading every format of a clipboard whose owner renders on demand makes that owner render
   them, up to the limit, on every press.

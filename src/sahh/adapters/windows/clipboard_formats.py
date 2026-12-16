@@ -61,6 +61,20 @@ _UNRESTORABLE_REASONS = {
     CF_DSPTEXT: _OWNER_DISPLAY_REASON,
 }
 
+# OleSetClipboard adds two registered formats that describe the source's live OLE data object
+# instead of carrying data: "DataObject" holds the handle of the OLE clipboard window that owns
+# the object (NULL once the clipboard is flushed), and "Ole Private Data" holds the FORMATETC
+# list behind it. OleGetClipboard reads them to decide whether the clipboard is OLE-owned and
+# which media it offers. Written back under another owner they point at an object that no longer
+# exists or promise media that are not on the clipboard, whereas without them OLE builds its
+# default data object from the plain formats, as it does for a source that never used OLE.
+# References: OleGetClipboard,
+# https://learn.microsoft.com/windows/win32/api/ole2/nf-ole2-olegetclipboard, and the structure
+# of both formats in the Wine ole32 implementation, dlls/ole32/clipboard.c (set_dataobject_format
+# and ole_priv_data).
+_OLE_BOOKKEEPING_NAMES = frozenset({"dataobject", "ole private data"})
+_OLE_BOOKKEEPING_REASON = "it describes the source's live OLE data object, not data"
+
 _STANDARD_NAMES = {
     CF_TEXT: "CF_TEXT",
     CF_BITMAP: "CF_BITMAP",
@@ -116,6 +130,16 @@ def _fixed_reason(format_id: int) -> str:
     if CF_GDIOBJFIRST <= format_id <= CF_GDIOBJLAST:
         return _GDI_RANGE_REASON
     return _UNKNOWN_REASON
+
+
+def unrestorable_name_reason(name: str | None) -> str | None:
+    """Return why a snapshot cannot carry the registered format ``name``, or ``None`` if it can.
+
+    Registered names are case-insensitive, so the comparison ignores case.
+    """
+    if name and name.casefold() in _OLE_BOOKKEEPING_NAMES:
+        return _OLE_BOOKKEEPING_REASON
+    return None
 
 
 def format_label(format_id: int, name: str | None) -> str:
