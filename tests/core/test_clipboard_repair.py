@@ -487,3 +487,62 @@ def test_a_clipboard_that_cannot_be_saved_is_left_unfixed() -> None:
     assert harness.prompt.current is None
     assert len(harness.notifier.messages) == 1
     assert "4242" in harness.notifier.messages[0]
+
+
+def test_changes_while_suspended_are_never_handled() -> None:
+    harness = _harness(ClipboardMode.AUTO_FIX)
+
+    with harness.service.suspended():
+        harness.copy(CERTAIN)
+    # The notification queued during the suspension arrives after it.
+    harness.watcher.emit()
+
+    assert harness.clipboard.read_text() == CERTAIN
+    assert harness.prompt.shown == []
+    assert len(harness.history) == 0
+
+
+def test_a_change_after_a_suspension_is_handled() -> None:
+    harness = _harness(ClipboardMode.AUTO_FIX)
+    with harness.service.suspended():
+        harness.copy(DOUBTFUL)
+
+    harness.copy(CERTAIN)
+
+    assert harness.clipboard.read_text() == CERTAIN.upper()
+
+
+def test_the_manual_fix_does_nothing_while_suspended() -> None:
+    harness = _harness(ClipboardMode.OFF)
+    harness.clipboard.copy_from_another_application(CERTAIN)
+
+    with harness.service.suspended():
+        changed = harness.service.fix_clipboard()
+
+    assert not changed
+    assert harness.clipboard.read_text() == CERTAIN
+    assert harness.notifier.messages == []
+
+
+def test_prompt_buttons_do_nothing_while_suspended() -> None:
+    harness = _harness()
+    harness.copy(CERTAIN)
+    with harness.service.suspended():
+        harness.prompt.click()
+    assert harness.clipboard.read_text() == CERTAIN
+
+    harness.settings.settings = AppSettings(clipboard_mode=ClipboardMode.AUTO_FIX)
+    harness.copy(CERTAIN)
+    with harness.service.suspended():
+        harness.prompt.click()
+    assert harness.clipboard.read_text() == CERTAIN.upper()
+
+
+def test_a_suspension_ends_when_its_block_raises() -> None:
+    harness = _harness(ClipboardMode.AUTO_FIX)
+
+    with pytest.raises(ClipboardHeldError), harness.service.suspended():
+        raise ClipboardHeldError(owner_pid=4242)
+    harness.copy(CERTAIN)
+
+    assert harness.clipboard.read_text() == CERTAIN.upper()

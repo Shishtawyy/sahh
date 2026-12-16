@@ -267,7 +267,12 @@ if sys.platform == "win32":
         )
 
         def run_trigger() -> None:
-            fix_service.trigger(controller.active_hotkey)
+            if repair is None:
+                fix_service.trigger(controller.active_hotkey)
+                return
+            # The conversion's own clipboard changes are not copies to repair (docs/adr/0021).
+            with repair.service.suspended():
+                fix_service.trigger(controller.active_hotkey)
 
         controller = LayoutHotkeyController(
             backend=hotkey_backend,
