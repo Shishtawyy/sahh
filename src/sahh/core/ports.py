@@ -1,6 +1,7 @@
 """Interfaces the core expects from platform adapters and the user interface."""
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from sahh.core.clipboard_snapshot import ClipboardSnapshot
@@ -69,6 +70,63 @@ class ClipboardBackend(Protocol):
 
     def sequence_number(self) -> int:
         """Return the operating system's clipboard change counter without opening the clipboard."""
+        ...
+
+
+@runtime_checkable
+class ClipboardWatcher(Protocol):
+    """Notification of clipboard changes as they happen, without polling."""
+
+    def start(self, on_change: Callable[[], None]) -> None:
+        """Call ``on_change`` on the user interface thread after each clipboard change.
+
+        Content its source marks as private, such as a password manager's, is not reported.
+
+        Raises:
+            ClipboardUnavailableError: If the operating system refuses to report changes.
+        """
+        ...
+
+    def stop(self) -> None:
+        """Stop reporting changes; stopping a watcher that is not running does nothing."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class RepairNotice:
+    """What a clipboard repair prompt may show: never the clipboard content (docs/adr/0006).
+
+    Attributes:
+        fixer_id: Identifier of the fixer that found the defect.
+        confidence: Detection confidence in ``[0, 1]``.
+        reason: The detection's human-readable summary of the evidence.
+        length: Number of characters of the copied text.
+    """
+
+    fixer_id: str
+    confidence: float
+    reason: str
+    length: int
+
+
+@runtime_checkable
+class RepairPrompt(Protocol):
+    """Small prompt near the tray that offers a clipboard repair or its undo.
+
+    The prompt never takes focus and expires on its own; expiry and dismissal have no side
+    effects. At most one prompt is shown, and a new one replaces the previous one.
+    """
+
+    def offer_fix(self, notice: RepairNotice, on_fix: Callable[[], None]) -> None:
+        """Offer to repair the clipboard; call ``on_fix`` if the user accepts."""
+        ...
+
+    def offer_undo(self, notice: RepairNotice, on_undo: Callable[[], None]) -> None:
+        """Report a repair of the clipboard; call ``on_undo`` if the user asks to undo it."""
+        ...
+
+    def dismiss(self) -> None:
+        """Close the prompt if one is shown, without calling its callback."""
         ...
 
 
