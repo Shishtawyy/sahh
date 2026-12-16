@@ -108,7 +108,7 @@ def test_qt_tray_view_renders_menu_without_standalone_change_hotkey_and_triggers
         assert [action.text() for action in items] == [
             "Sahh 0.1.0",
             "Wrong-layout fix: Ctrl+\u0630",
-            "Clipboard repair (coming soon)",
+            "Fix clipboard",
             "Recent fixes",
             "Settings\u2026",
             "Quit",
@@ -117,14 +117,14 @@ def test_qt_tray_view_renders_menu_without_standalone_change_hotkey_and_triggers
         (
             header_action,
             status_action,
-            placeholder_action,
+            fix_clipboard_action,
             recent_action,
             settings_action,
             quit_action,
         ) = items
         assert not header_action.isEnabled()
         assert not status_action.isEnabled()
-        assert not placeholder_action.isEnabled()
+        assert not fix_clipboard_action.isEnabled()
         assert recent_action.isEnabled()
         assert recent_action.menu() is view.recent_fixes_menu
         assert settings_action.isEnabled()
@@ -574,3 +574,27 @@ def test_obtain_application_reuses_or_creates_instance(qapp: QApplication) -> No
     assert created == []
     assert obtain_application(["sahh-tray"], current=lambda: None, create=fake_create) is qapp
     assert created == [["sahh-tray"]]
+
+
+@pytest.mark.usefixtures("qapp")
+def test_fix_clipboard_action_shows_the_hotkey_and_runs_the_repair() -> None:
+    view = QtTrayView()
+    calls: list[str] = []
+    presenter = TrayPresenter(
+        view=view,
+        theme_source=FakeThemeSource(SystemTheme.LIGHT),
+        on_quit=lambda: None,
+    )
+    presenter.configure_fix_clipboard(lambda: calls.append("fix"))
+    view.set_fix_clipboard_handler(presenter.request_fix_clipboard)
+    presenter.configure_hotkey(TrayHotkeyBinding())
+    presenter.start()
+    presenter.set_clipboard_hotkey(Hotkey(Modifier.CTRL | Modifier.ALT, "Backquote"))
+    try:
+        action = next(item for item in view.menu.actions() if item.text().startswith("Fix"))
+        assert action.text() == "Fix clipboard\tCtrl+Alt+Backquote"
+        assert action.isEnabled()
+        action.trigger()
+        assert calls == ["fix"]
+    finally:
+        view.close()

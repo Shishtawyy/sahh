@@ -17,7 +17,9 @@ PRODUCT_NAME = "Sahh"
 HOTKEY_LABEL_PREFIX = "Wrong-layout fix"
 HOTKEY_NOT_SET_TEXT = f"{HOTKEY_LABEL_PREFIX}: not set"
 HOTKEY_UNAVAILABLE_TEXT = f"{HOTKEY_LABEL_PREFIX}: unavailable on this platform"
-PLACEHOLDER_TEXT = "Clipboard repair (coming soon)"
+FIX_CLIPBOARD_TEXT = "Fix clipboard"
+# Qt menus show the text after a tab in the shortcut column.
+SHORTCUT_SEPARATOR = "\t"
 SETTINGS_TEXT = "Settings\u2026"
 QUIT_TEXT = "Quit"
 
@@ -71,7 +73,7 @@ class TrayViewModel:
     icon_variant: TrayIconVariant
     header_item: MenuItemViewModel
     hotkey_status_item: MenuItemViewModel
-    placeholder_item: MenuItemViewModel
+    fix_clipboard_item: MenuItemViewModel
     recent_fixes_item: MenuItemViewModel
     settings_item: MenuItemViewModel
     quit_item: MenuItemViewModel
@@ -118,6 +120,8 @@ class TrayPresenter:
         self._theme_source = theme_source
         self._on_quit = on_quit
         self._on_open_settings = on_open_settings
+        self._on_fix_clipboard: Callable[[], None] | None = None
+        self._clipboard_hotkey: Hotkey | None = None
         self._header_text = (
             version_label if version_label is not None else format_version_label(PRODUCT_NAME)
         )
@@ -140,6 +144,20 @@ class TrayPresenter:
         self._active_hotkey = hotkey
         self._render_for_theme(self._current_theme)
 
+    def configure_fix_clipboard(self, on_fix_clipboard: Callable[[], None]) -> None:
+        """Enable Fix clipboard before ``start``; without it the item stays disabled."""
+        self._on_fix_clipboard = on_fix_clipboard
+
+    def set_clipboard_hotkey(self, hotkey: Hotkey | None) -> None:
+        """Update the clipboard repair hotkey shown beside Fix clipboard and re-render."""
+        self._clipboard_hotkey = hotkey
+        self._render_for_theme(self._current_theme)
+
+    def request_fix_clipboard(self) -> None:
+        """Handle the Fix clipboard menu action."""
+        if self._on_fix_clipboard is not None:
+            self._on_fix_clipboard()
+
     def request_open_settings(self) -> None:
         """Handle the Settings menu action."""
         if self._on_open_settings is not None:
@@ -157,12 +175,20 @@ class TrayPresenter:
             icon_variant=icon_for_theme(theme),
             header_item=MenuItemViewModel(text=self._header_text, enabled=False),
             hotkey_status_item=MenuItemViewModel(text=self._hotkey_status_text(), enabled=False),
-            placeholder_item=MenuItemViewModel(text=PLACEHOLDER_TEXT, enabled=False),
+            fix_clipboard_item=MenuItemViewModel(
+                text=self._fix_clipboard_text(), enabled=self._on_fix_clipboard is not None
+            ),
             recent_fixes_item=MenuItemViewModel(text=RECENT_FIXES_TEXT, enabled=True),
             settings_item=MenuItemViewModel(text=SETTINGS_TEXT, enabled=True),
             quit_item=MenuItemViewModel(text=QUIT_TEXT, enabled=True),
         )
         self._view.render(model)
+
+    def _fix_clipboard_text(self) -> str:
+        if self._clipboard_hotkey is None:
+            return FIX_CLIPBOARD_TEXT
+        formatted = self._clipboard_hotkey.format_for_layout(self._hotkey_binding.display_layout)
+        return f"{FIX_CLIPBOARD_TEXT}{SHORTCUT_SEPARATOR}{formatted}"
 
     def _hotkey_status_text(self) -> str:
         if not self._hotkey_binding.supported:

@@ -101,6 +101,7 @@ class QtTrayView:
         self._icon_dir = icon_dir
         self._quit_handler: Callable[[], None] | None = None
         self._settings_handler: Callable[[], None] | None = None
+        self._fix_clipboard_handler: Callable[[], None] | None = None
         self._history_handlers: HistoryHandlers | None = None
         self._current_icon_path: Path | None = None
         # QSystemTrayIcon.setContextMenu does not take ownership of the QMenu, so the view
@@ -109,7 +110,8 @@ class QtTrayView:
         self._header_action: QAction = self._menu.addAction("")
         self._menu.addSeparator()
         self._hotkey_status_action: QAction = self._menu.addAction("")
-        self._placeholder_action: QAction = self._menu.addAction("")
+        self._fix_clipboard_action: QAction = self._menu.addAction("")
+        self._fix_clipboard_action.triggered.connect(self._handle_fix_clipboard)
         self._menu.addSeparator()
         self._recent_fixes_menu = QMenu(RECENT_FIXES_TEXT, self._menu)
         self._recent_fixes_menu.aboutToShow.connect(self._handle_recent_fixes_about_to_show)
@@ -153,6 +155,10 @@ class QtTrayView:
         """Set the callback invoked when the Settings action triggers."""
         self._settings_handler = handler
 
+    def set_fix_clipboard_handler(self, handler: Callable[[], None]) -> None:
+        """Set the callback invoked when the Fix clipboard action triggers."""
+        self._fix_clipboard_handler = handler
+
     def set_history_handlers(self, handlers: HistoryHandlers) -> None:
         """Set the callbacks invoked when the Recent fixes submenu opens or runs an action."""
         self._history_handlers = handlers
@@ -168,8 +174,8 @@ class QtTrayView:
         self._header_action.setEnabled(model.header_item.enabled)
         self._hotkey_status_action.setText(model.hotkey_status_item.text)
         self._hotkey_status_action.setEnabled(model.hotkey_status_item.enabled)
-        self._placeholder_action.setText(model.placeholder_item.text)
-        self._placeholder_action.setEnabled(model.placeholder_item.enabled)
+        self._fix_clipboard_action.setText(_escape_mnemonic(model.fix_clipboard_item.text))
+        self._fix_clipboard_action.setEnabled(model.fix_clipboard_item.enabled)
         self._recent_fixes_menu.setTitle(_escape_mnemonic(model.recent_fixes_item.text))
         self._recent_fixes_action.setEnabled(model.recent_fixes_item.enabled)
         self._settings_action.setText(model.settings_item.text)
@@ -259,6 +265,10 @@ class QtTrayView:
     def _handle_copy_fixed(self, index: int) -> None:
         if self._history_handlers is not None:
             self._history_handlers.on_copy_fixed(index)
+
+    def _handle_fix_clipboard(self) -> None:
+        if self._fix_clipboard_handler is not None:
+            self._fix_clipboard_handler()
 
     def _handle_open_settings(self) -> None:
         if self._settings_handler is not None:
