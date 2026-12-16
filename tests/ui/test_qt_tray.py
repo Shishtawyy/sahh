@@ -222,6 +222,26 @@ def test_recent_fixes_submenu_refreshes_on_open_escapes_mnemonics_and_runs_undo_
 
         copy_original_action.trigger()
         assert clipboard.read_text() == "old-1"
+
+        # Repeated refreshes and clearing history must not accumulate orphaned child QMenus.
+        view.recent_fixes_menu.aboutToShow.emit()
+        view.recent_fixes_menu.aboutToShow.emit()
+        assert (
+            len(
+                view.recent_fixes_menu.findChildren(
+                    QMenu, options=Qt.FindChildOption.FindDirectChildrenOnly
+                )
+            )
+            == 2
+        )
+        history.clear()
+        view.recent_fixes_menu.aboutToShow.emit()
+        assert (
+            view.recent_fixes_menu.findChildren(
+                QMenu, options=Qt.FindChildOption.FindDirectChildrenOnly
+            )
+            == []
+        )
     finally:
         view.close()
 

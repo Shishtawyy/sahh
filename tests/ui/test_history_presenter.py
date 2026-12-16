@@ -182,7 +182,7 @@ def test_actions_operate_on_refreshed_snapshot_through_undo_service_without_logg
         assert clipboard.read_text() == "secret-orig-1"
         assert notifier.messages == []
 
-        # Clipboard now holds secret-orig-1 rather than secret-fixed-1, so restoring again
+        # Clipboard holds secret-orig-1 rather than secret-fixed-1, so restoring again
         # leaves clipboard untouched and notifies the user.
         assert not presenter.restore_original(1)
         assert clipboard.read_text() == "secret-orig-1"

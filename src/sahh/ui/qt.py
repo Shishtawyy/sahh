@@ -186,6 +186,13 @@ class QtTrayView:
         """Rebuild the Recent fixes submenu from ``model``."""
         self._recent_fixes_menu.setTitle(_escape_mnemonic(model.title))
         self._recent_fixes_menu.clear()
+        # QMenu.clear() removes submenu actions without destroying child QMenu widgets; detaching
+        # and deleting them releases menu resources and evicted preview text immediately.
+        for child_menu in self._recent_fixes_menu.findChildren(
+            QMenu, options=Qt.FindChildOption.FindDirectChildrenOnly
+        ):
+            child_menu.setParent(None)
+            child_menu.deleteLater()
         if not model.entries:
             empty_action = self._recent_fixes_menu.addAction(
                 _escape_mnemonic(model.empty_text or EMPTY_HISTORY_TEXT)
