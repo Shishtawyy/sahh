@@ -49,6 +49,9 @@ Arabic-script languages follow as language packs.
   managers, are never inspected.
 - Clipboard writes made by Sahh are tagged so they never trigger detection again, and are
   kept out of the operating system's clipboard history and cloud clipboard.
+- The wrong-layout fix puts the clipboard back as it found it, in every format it can copy
+  (images, files, rich text, tables) up to a size bound, so converting a word never discards
+  what the user copied earlier (ADR 0020).
 
 ### 2.3 Wrong-layout fix
 
