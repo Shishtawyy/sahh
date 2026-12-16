@@ -13,6 +13,7 @@ from sahh.bootstrap import (
     select_rtl_display_layout,
 )
 from sahh.core.layout import KeyboardLayout
+from sahh.core.settings import AppSettings
 
 PACK_TOML = """\
 schema_version = 1
@@ -78,6 +79,9 @@ def test_build_desktop_runtime_starts_without_hotkey_on_non_windows(
     try:
         assert runtime.hotkey_controller is None
         assert runtime.dispatch_native_message is None
+        assert runtime.undo_service is None
+        assert len(runtime.history) == 0
+        assert runtime.settings_store.load() == AppSettings()
         assert runtime.display_layout is not None
         assert runtime.display_layout.layout_id == "ar-101"
         assert any("linux" in record.message for record in caplog.records)
@@ -98,6 +102,9 @@ def test_build_desktop_runtime_wires_windows_adapters_on_win32(tmp_path: Path) -
     runtime = build_desktop_runtime(services, hooks)
     try:
         assert runtime.hotkey_controller is not None
+        assert runtime.undo_service is not None
+        assert len(runtime.history) == 0
+        assert runtime.settings_store.load() == AppSettings()
         assert runtime.dispatch_native_message is not None
         assert not runtime.dispatch_native_message(0)
     finally:

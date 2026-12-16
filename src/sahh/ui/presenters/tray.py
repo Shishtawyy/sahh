@@ -8,6 +8,7 @@ from typing import Protocol
 
 from sahh.core.hotkey import Hotkey
 from sahh.core.layout import KeyboardLayout
+from sahh.ui.presenters.history import RECENT_FIXES_TEXT
 from sahh.version import format_version_label
 
 logger = logging.getLogger(__name__)
@@ -16,8 +17,8 @@ PRODUCT_NAME = "Sahh"
 HOTKEY_LABEL_PREFIX = "Wrong-layout fix"
 HOTKEY_NOT_SET_TEXT = f"{HOTKEY_LABEL_PREFIX}: not set"
 HOTKEY_UNAVAILABLE_TEXT = f"{HOTKEY_LABEL_PREFIX}: unavailable on this platform"
-CHANGE_HOTKEY_TEXT = "Change hotkey\u2026"
 PLACEHOLDER_TEXT = "Clipboard repair (coming soon)"
+SETTINGS_TEXT = "Settings\u2026"
 QUIT_TEXT = "Quit"
 
 
@@ -70,19 +71,19 @@ class TrayViewModel:
     icon_variant: TrayIconVariant
     header_item: MenuItemViewModel
     hotkey_status_item: MenuItemViewModel
-    change_hotkey_item: MenuItemViewModel
     placeholder_item: MenuItemViewModel
+    recent_fixes_item: MenuItemViewModel
+    settings_item: MenuItemViewModel
     quit_item: MenuItemViewModel
 
 
 @dataclass(frozen=True, slots=True)
 class TrayHotkeyBinding:
-    """Configuration connecting ``TrayPresenter`` to global-hotkey display and rebinding."""
+    """Configuration connecting ``TrayPresenter`` to global-hotkey status display."""
 
     supported: bool = True
     initial_hotkey: Hotkey | None = None
     display_layout: KeyboardLayout | None = None
-    on_change_hotkey: Callable[[], Hotkey | None] | None = None
 
 
 class TrayView(Protocol):
@@ -94,13 +95,14 @@ class TrayView(Protocol):
 
 
 class TrayPresenter:
-    """Coordinates system theme updates, menu state, hotkey rebinding and quit requests."""
+    """Coordinates system theme updates, menu state, settings opening and quit requests."""
 
     def __init__(
         self,
         view: TrayView,
         theme_source: ThemeSource,
         on_quit: Callable[[], None],
+        on_open_settings: Callable[[], None] | None = None,
         version_label: str | None = None,
     ) -> None:
         """Create a presenter for the system tray.
@@ -109,11 +111,13 @@ class TrayPresenter:
             view: Target tray view.
             theme_source: Desktop colour-scheme observer.
             on_quit: Callback invoked when the user chooses Quit.
+            on_open_settings: Callback invoked when the user chooses Settings.
             version_label: Header text override; defaults to ``Sahh <version>``.
         """
         self._view = view
         self._theme_source = theme_source
         self._on_quit = on_quit
+        self._on_open_settings = on_open_settings
         self._header_text = (
             version_label if version_label is not None else format_version_label(PRODUCT_NAME)
         )
@@ -122,7 +126,7 @@ class TrayPresenter:
         self._current_theme = SystemTheme.LIGHT
 
     def configure_hotkey(self, binding: TrayHotkeyBinding) -> None:
-        """Attach hotkey status and rebinding hooks before ``start``."""
+        """Attach hotkey status formatting before ``start``."""
         self._hotkey_binding = binding
         self._active_hotkey = binding.initial_hotkey
 
@@ -136,14 +140,10 @@ class TrayPresenter:
         self._active_hotkey = hotkey
         self._render_for_theme(self._current_theme)
 
-    def request_change_hotkey(self) -> None:
-        """Open the hotkey recorder flow and refresh the menu label with the result."""
-        if not self._hotkey_binding.supported or self._hotkey_binding.on_change_hotkey is None:
-            return
-        updated = self._hotkey_binding.on_change_hotkey()
-        if updated is not None:
-            self._active_hotkey = updated
-            self._render_for_theme(self._current_theme)
+    def request_open_settings(self) -> None:
+        """Handle the Settings menu action."""
+        if self._on_open_settings is not None:
+            self._on_open_settings()
 
     def request_quit(self) -> None:
         """Handle the Quit menu action."""
@@ -157,14 +157,9 @@ class TrayPresenter:
             icon_variant=icon_for_theme(theme),
             header_item=MenuItemViewModel(text=self._header_text, enabled=False),
             hotkey_status_item=MenuItemViewModel(text=self._hotkey_status_text(), enabled=False),
-            change_hotkey_item=MenuItemViewModel(
-                text=CHANGE_HOTKEY_TEXT,
-                enabled=(
-                    self._hotkey_binding.supported
-                    and self._hotkey_binding.on_change_hotkey is not None
-                ),
-            ),
             placeholder_item=MenuItemViewModel(text=PLACEHOLDER_TEXT, enabled=False),
+            recent_fixes_item=MenuItemViewModel(text=RECENT_FIXES_TEXT, enabled=True),
+            settings_item=MenuItemViewModel(text=SETTINGS_TEXT, enabled=True),
             quit_item=MenuItemViewModel(text=QUIT_TEXT, enabled=True),
         )
         self._view.render(model)

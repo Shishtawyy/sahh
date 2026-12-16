@@ -19,19 +19,22 @@ from sahh.bootstrap import (
     build_services,
 )
 from sahh.core.hotkey import Hotkey
-from sahh.core.hotkey_manager import LayoutHotkeyController
-from sahh.core.layout import KeyboardLayout
 from sahh.errors import SahhError
-from sahh.ui.hotkey_dialog import QtHotkeyDialog
 from sahh.ui.icons import app_icon_path
 from sahh.ui.logging_setup import APP_DATA_DIR_NAME, configure_tray_logging
+from sahh.ui.presenters.history import HistoryMenuPresenter
+from sahh.ui.presenters.settings import (
+    SettingsWindowPresenter,
+    WrongLayoutSectionPresenter,
+)
 from sahh.ui.presenters.tray import (
     PRODUCT_NAME,
     ThemeSource,
     TrayHotkeyBinding,
     TrayPresenter,
 )
-from sahh.ui.qt import QtNativeHotkeyFilter, QtThemeSource, QtTrayView
+from sahh.ui.qt import HistoryHandlers, QtNativeHotkeyFilter, QtThemeSource, QtTrayView
+from sahh.ui.settings_window import QtSettingsWindow, QtWrongLayoutSection
 from sahh.ui.single_instance import SingleInstanceGuard
 from sahh.ui.target_popup import QtTargetLayoutPicker
 
@@ -40,8 +43,6 @@ logger = logging.getLogger(__name__)
 EXIT_OK = 0
 EXIT_ERROR = 1
 SETTINGS_FILENAME = "settings.toml"
-
-HotkeyPrompt = Callable[[Hotkey | None, KeyboardLayout | None], Hotkey | None]
 
 
 def default_settings_path(base_dir: str | None = None) -> Path:
@@ -57,14 +58,6 @@ def default_settings_path(base_dir: str | None = None) -> Path:
     return directory / SETTINGS_FILENAME
 
 
-def _prompt_hotkey_dialog(
-    current: Hotkey | None, display_layout: KeyboardLayout | None
-) -> Hotkey | None:
-    dialog = QtHotkeyDialog(initial_hotkey=current, display_layout=display_layout)
-    dialog.exec()
-    return dialog.chosen_hotkey()
-
-
 @dataclass(frozen=True, slots=True)
 class TrayOptions:
     """Injectable runtime dependencies for ``run_tray``."""
@@ -75,7 +68,6 @@ class TrayOptions:
     run_loop: Callable[[QApplication], int] | None = None
     services_factory: Callable[[], Services] = build_services
     runtime_factory: Callable[[Services, DesktopHooks], DesktopRuntime] = build_desktop_runtime
-    prompt_hotkey: HotkeyPrompt = _prompt_hotkey_dialog
     is_tray_available: Callable[[], bool] = QSystemTrayIcon.isSystemTrayAvailable
     platform: str = sys.platform
 
@@ -152,15 +144,55 @@ def _run_configured_shell(
     )
     if native_filter is not None:
         application.installNativeEventFilter(native_filter)
+    settings_window: QtSettingsWindow | None = None
     try:
+        wrong_layout_section = QtWrongLayoutSection(display_layout=runtime.display_layout)
+        settings_window = QtSettingsWindow(sections=(wrong_layout_section,))
+
+        presenter: TrayPresenter | None = None
+
+        def sync_tray_hotkey(hotkey: Hotkey | None) -> None:
+            if presenter is not None:
+                presenter.set_active_hotkey(hotkey)
+
+        wrong_layout_presenter = WrongLayoutSectionPresenter(
+            view=wrong_layout_section,
+            settings_store=runtime.settings_store,
+            hotkey_rebinder=runtime.hotkey_controller,
+            display_layout=runtime.display_layout,
+            on_hotkey_changed=sync_tray_hotkey,
+        )
+        wrong_layout_section.bind_presenter(wrong_layout_presenter)
+        settings_presenter = SettingsWindowPresenter(
+            window=settings_window,
+            sections=(wrong_layout_presenter,),
+        )
+
+        history_presenter = HistoryMenuPresenter(
+            view=view,
+            history=runtime.history,
+            undo_service=runtime.undo_service,
+            notifier=view,
+        )
+
         presenter = TrayPresenter(
             view=view,
             theme_source=active_theme_source,
             on_quit=application.quit,
+            on_open_settings=settings_presenter.open,
         )
-        presenter.configure_hotkey(_build_hotkey_binding(runtime, active.prompt_hotkey))
+        presenter.configure_hotkey(_build_hotkey_binding(runtime))
         view.set_quit_handler(presenter.request_quit)
-        view.set_change_hotkey_handler(presenter.request_change_hotkey)
+        view.set_settings_handler(presenter.request_open_settings)
+        view.set_history_handlers(
+            HistoryHandlers(
+                on_about_to_show=history_presenter.refresh,
+                on_restore_original=history_presenter.restore_original,
+                on_copy_original=history_presenter.copy_original,
+                on_copy_fixed=history_presenter.copy_fixed,
+            )
+        )
+        history_presenter.refresh()
         presenter.start()
         view.show()
         # Register the startup hotkey only after the tray icon is visible so any registration
@@ -175,33 +207,20 @@ def _run_configured_shell(
         if native_filter is not None:
             application.removeNativeEventFilter(native_filter)
         runtime.close()
+        if settings_window is not None:
+            settings_window.close()
+            settings_window.deleteLater()
         view.close()
         if qt_theme_source is not None:
             qt_theme_source.close()
 
 
-def _build_hotkey_binding(runtime: DesktopRuntime, prompt: HotkeyPrompt) -> TrayHotkeyBinding:
-    controller = runtime.hotkey_controller
-    if controller is None:
-        return TrayHotkeyBinding(supported=False, display_layout=runtime.display_layout)
+def _build_hotkey_binding(runtime: DesktopRuntime) -> TrayHotkeyBinding:
     return TrayHotkeyBinding(
-        supported=True,
+        supported=runtime.hotkey_controller is not None,
         initial_hotkey=None,
         display_layout=runtime.display_layout,
-        on_change_hotkey=lambda: _rebind_hotkey(controller, runtime.display_layout, prompt),
     )
-
-
-def _rebind_hotkey(
-    controller: LayoutHotkeyController,
-    display_layout: KeyboardLayout | None,
-    prompt: HotkeyPrompt,
-) -> Hotkey | None:
-    chosen = prompt(controller.active_hotkey, display_layout)
-    if chosen is None:
-        return controller.active_hotkey
-    controller.change_hotkey(chosen)
-    return controller.active_hotkey
 
 
 def obtain_application(

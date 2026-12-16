@@ -5,7 +5,9 @@ import pytest
 
 from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey, Modifier
 from sahh.core.layout import KeyboardLayout, KeyStroke
+from sahh.ui.presenters.history import RECENT_FIXES_TEXT
 from sahh.ui.presenters.tray import (
+    SETTINGS_TEXT,
     SystemTheme,
     TrayHotkeyBinding,
     TrayIconVariant,
@@ -25,7 +27,7 @@ def test_dark_theme_chooses_white_tray_icon() -> None:
     assert icon_for_theme(SystemTheme.DARK) is TrayIconVariant.WHITE
 
 
-def test_start_renders_version_header_disabled_placeholder_and_quit() -> None:
+def test_start_renders_version_header_recent_fixes_settings_and_quit() -> None:
     view = FakeTrayView()
     theme_source = FakeThemeSource(SystemTheme.LIGHT)
     presenter = TrayPresenter(
@@ -45,6 +47,10 @@ def test_start_renders_version_header_disabled_placeholder_and_quit() -> None:
     assert not model.header_item.enabled
     assert model.placeholder_item.text
     assert not model.placeholder_item.enabled
+    assert model.recent_fixes_item.text == RECENT_FIXES_TEXT
+    assert model.recent_fixes_item.enabled
+    assert model.settings_item.text == SETTINGS_TEXT
+    assert model.settings_item.enabled
     assert model.quit_item.text == "Quit"
     assert model.quit_item.enabled
 
@@ -70,23 +76,41 @@ def test_theme_change_updates_rendered_icon_variant_live() -> None:
     ]
 
 
-def test_request_quit_invokes_quit_callback(caplog: pytest.LogCaptureFixture) -> None:
+def test_request_quit_and_request_open_settings_invoke_callbacks(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     quit_calls = 0
+    settings_calls = 0
 
     def record_quit() -> None:
         nonlocal quit_calls
         quit_calls += 1
 
+    def record_settings() -> None:
+        nonlocal settings_calls
+        settings_calls += 1
+
     presenter = TrayPresenter(
         view=FakeTrayView(),
         theme_source=FakeThemeSource(),
         on_quit=record_quit,
+        on_open_settings=record_settings,
         version_label="Sahh 0.1.0",
     )
+    presenter.request_open_settings()
+    assert settings_calls == 1
+
     with caplog.at_level(logging.INFO, logger="sahh.ui.presenters.tray"):
         presenter.request_quit()
     assert quit_calls == 1
     assert any("quit" in record.message.lower() for record in caplog.records)
+
+    # Without an on_open_settings callback, requesting settings is a safe no-op.
+    TrayPresenter(
+        view=FakeTrayView(),
+        theme_source=FakeThemeSource(),
+        on_quit=lambda: None,
+    ).request_open_settings()
 
 
 def test_presenter_defaults_version_label_from_package_metadata(
@@ -103,7 +127,7 @@ def test_presenter_defaults_version_label_from_package_metadata(
     assert view.latest.header_item.text == "Sahh 2.4.0"
 
 
-def test_displays_arabic_hotkey_and_updates_when_rebound() -> None:
+def test_displays_arabic_hotkey_and_updates_when_set_active_hotkey_is_called() -> None:
     view = FakeTrayView()
     rebound = Hotkey(Modifier.CTRL | Modifier.ALT, "K")
     presenter = TrayPresenter(
@@ -117,17 +141,14 @@ def test_displays_arabic_hotkey_and_updates_when_rebound() -> None:
             supported=True,
             initial_hotkey=DEFAULT_LAYOUT_SWAP_HOTKEY,
             display_layout=ARABIC_LAYOUT,
-            on_change_hotkey=lambda: rebound,
         )
     )
     presenter.start()
 
     assert view.latest.hotkey_status_item.text == "Wrong-layout fix: Ctrl+\u0630"
     assert not view.latest.hotkey_status_item.enabled
-    assert view.latest.change_hotkey_item.text == "Change hotkey\u2026"
-    assert view.latest.change_hotkey_item.enabled
 
-    presenter.request_change_hotkey()
+    presenter.set_active_hotkey(rebound)
     assert view.latest.hotkey_status_item.text == "Wrong-layout fix: Ctrl+Alt+K"
 
     presenter.set_active_hotkey(None)
@@ -141,18 +162,10 @@ def test_handles_unset_or_unsupported_platform_hotkey_states() -> None:
         theme_source=FakeThemeSource(),
         on_quit=lambda: None,
     )
-    unset_presenter.configure_hotkey(
-        TrayHotkeyBinding(
-            supported=True,
-            initial_hotkey=None,
-            on_change_hotkey=lambda: None,
-        )
-    )
+    unset_presenter.configure_hotkey(TrayHotkeyBinding(supported=True, initial_hotkey=None))
     unset_presenter.start()
     assert "not set" in unset_view.latest.hotkey_status_item.text
-    assert unset_view.latest.change_hotkey_item.enabled
-    unset_presenter.request_change_hotkey()
-    assert "not set" in unset_view.latest.hotkey_status_item.text
+    assert unset_view.latest.settings_item.enabled
 
     linux_view = FakeTrayView()
     linux_presenter = TrayPresenter(
@@ -163,5 +176,4 @@ def test_handles_unset_or_unsupported_platform_hotkey_states() -> None:
     linux_presenter.configure_hotkey(TrayHotkeyBinding(supported=False))
     linux_presenter.start()
     assert "unavailable" in linux_view.latest.hotkey_status_item.text
-    assert not linux_view.latest.change_hotkey_item.enabled
-    linux_presenter.request_change_hotkey()
+    assert linux_view.latest.settings_item.enabled

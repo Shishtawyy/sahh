@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from sahh.core.fixer import Fixer
     from sahh.core.language_pack import LanguagePack
     from sahh.core.layout import KeyboardLayout
-    from sahh.core.ports import Notifier, TargetLayoutPicker
+    from sahh.core.ports import Notifier, SettingsStore, TargetLayoutPicker
 
 from sahh.adapters.settings import TomlSettingsStore
 from sahh.core.fixer_registry import FixerRegistry
@@ -84,8 +84,11 @@ class DesktopHooks:
 
 @dataclass(frozen=True, slots=True)
 class DesktopRuntime:
-    """Wired desktop hotkey controller, native message dispatcher and teardown hook."""
+    """Wired desktop services, hotkey controller, message dispatcher and teardown hook."""
 
+    settings_store: SettingsStore
+    history: FixHistory
+    undo_service: UndoService | None
     hotkey_controller: LayoutHotkeyController | None
     display_layout: KeyboardLayout | None
     dispatch_native_message: Callable[[int], bool] | None
@@ -123,13 +126,18 @@ def _convert_between_layouts(source: KeyboardLayout, target: KeyboardLayout, tex
 
 
 def _unsupported_desktop_runtime(
-    platform_name: str, display_layout: KeyboardLayout | None
+    platform_name: str,
+    display_layout: KeyboardLayout | None,
+    settings_path: Path,
 ) -> DesktopRuntime:
     logger.info(
         "wrong-layout global hotkey is not supported on platform %s; starting without hotkey",
         platform_name,
     )
     return DesktopRuntime(
+        settings_store=TomlSettingsStore(settings_path),
+        history=FixHistory(),
+        undo_service=None,
         hotkey_controller=None,
         display_layout=display_layout,
         dispatch_native_message=None,
@@ -211,6 +219,9 @@ if sys.platform == "win32":
             clipboard.close()
 
         return DesktopRuntime(
+            settings_store=settings_store,
+            history=history,
+            undo_service=undo_service,
             hotkey_controller=controller,
             display_layout=display_layout,
             dispatch_native_message=dispatch_native_message,
@@ -224,12 +235,12 @@ else:
         display_layout: KeyboardLayout | None,
     ) -> DesktopRuntime:
         del services
-        return _unsupported_desktop_runtime(hooks.platform, display_layout)
+        return _unsupported_desktop_runtime(hooks.platform, display_layout, hooks.settings_path)
 
 
 def build_desktop_runtime(services: Services, hooks: DesktopHooks) -> DesktopRuntime:
     """Wire the wrong-layout hotkey flow on Windows, or disable it cleanly elsewhere."""
     display_layout = select_rtl_display_layout(services)
     if hooks.platform != "win32":
-        return _unsupported_desktop_runtime(hooks.platform, display_layout)
+        return _unsupported_desktop_runtime(hooks.platform, display_layout, hooks.settings_path)
     return _build_platform_desktop_runtime(services, hooks, display_layout)
