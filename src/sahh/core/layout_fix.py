@@ -7,6 +7,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TypeVar
 
+from sahh.core.clipboard_snapshot import ClipboardSnapshot
 from sahh.core.history import DEFAULT_HISTORY_CAPACITY, FixHistory, FixRecord
 from sahh.core.hotkey import Hotkey
 from sahh.core.layout import KeyboardLayout
@@ -190,7 +191,7 @@ class LayoutFixService:
         active_id = self._deps.layout_provider.active_layout_id()
         access_timeout = self._deps.timing.clipboard_access_timeout_seconds
         previous_clipboard = self._with_clipboard_retry(
-            self._deps.clipboard.read_text,
+            self._deps.clipboard.snapshot,
             access_timeout,
         )
 
@@ -354,7 +355,7 @@ class LayoutFixService:
         remaining = [layout for layout in others if layout.layout_id != self._last_target_id]
         return [*preferred, *remaining]
 
-    def _paste_and_restore(self, replacement: str, previous_clipboard: str | None) -> None:
+    def _paste_and_restore(self, replacement: str, previous_clipboard: ClipboardSnapshot) -> None:
         access_timeout = self._deps.timing.clipboard_access_timeout_seconds
         self._with_clipboard_retry(
             lambda: self._deps.clipboard.write_text(replacement),
@@ -364,15 +365,11 @@ class LayoutFixService:
         self._deps.sleep(self._deps.timing.paste_settle_seconds)
         self._restore_clipboard(previous_clipboard)
 
-    def _restore_clipboard(self, previous_clipboard: str | None) -> None:
-        access_timeout = self._deps.timing.clipboard_access_timeout_seconds
-        if previous_clipboard is not None:
-            self._with_clipboard_retry(
-                lambda: self._deps.clipboard.write_text(previous_clipboard),
-                access_timeout,
-            )
-        else:
-            self._with_clipboard_retry(self._deps.clipboard.clear, access_timeout)
+    def _restore_clipboard(self, previous_clipboard: ClipboardSnapshot) -> None:
+        self._with_clipboard_retry(
+            lambda: self._deps.clipboard.restore(previous_clipboard),
+            self._deps.timing.clipboard_access_timeout_seconds,
+        )
 
 
 def _layout_characters(layout: KeyboardLayout) -> frozenset[str]:
