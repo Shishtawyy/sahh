@@ -1,6 +1,6 @@
 [project]
 name = "sahh"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Offline desktop toolkit that repairs broken Arabic-script text."
 readme = "README.md"
 license = "MIT"
@@ -9,7 +9,7 @@ requires-python = ">=3.11"
 authors = [{ name = "Shishtawyy" }]
 keywords = ["arabic", "rtl", "bidi", "text-repair", "keyboard-layout", "reshaping"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: End Users/Desktop",
     "Natural Language :: Arabic",
@@ -150,7 +150,15 @@ python_version = "3.11"
 strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
-files = ["src", "tests", "tools/benchmarks", "tools/brand", "tools/letter_order", "tools/unicode"]
+files = [
+    "src",
+    "tests",
+    "tools/benchmarks",
+    "tools/brand",
+    "tools/letter_order",
+    "tools/release",
+    "tools/unicode",
+]
 
 [[tool.mypy.overrides]]
 # Neither library ships type information. python-bidi is confined to sahh.fixers.common.bidi;

@@ -1,0 +1,74 @@
+"""Command line of the release tooling.
+
+Usage:
+    uv run python -m tools.release version
+    uv run python -m tools.release check-tag TAG
+    uv run python -m tools.release package FOLDER OUTPUT_DIR
+    uv run python -m tools.release checksums -o FILE FILE...
+"""
+
+import argparse
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import TextIO
+
+from tools.release.archive import build_archive
+from tools.release.checksums import checksum_lines
+from tools.release.errors import ReleaseError
+from tools.release.version import check_tag, project_version
+
+EXIT_OK = 0
+EXIT_FAILURE = 1
+CHECKSUM_ENCODING = "utf-8"
+
+Handler = Callable[[argparse.Namespace, TextIO], int]
+
+
+def main(argv: Sequence[str], out: TextIO, err: TextIO) -> int:
+    """Run one command and return the process exit status."""
+    arguments = _parser().parse_args(argv)
+    handler: Handler = arguments.handler
+    try:
+        return handler(arguments, out)
+    except ReleaseError as error:
+        err.write(f"release: error: {error}\n")
+        return EXIT_FAILURE
+
+
+def _version(_arguments: argparse.Namespace, out: TextIO) -> int:
+    out.write(f"{project_version()}\n")
+    return EXIT_OK
+
+
+def _check_tag(arguments: argparse.Namespace, _out: TextIO) -> int:
+    check_tag(arguments.tag, project_version())
+    return EXIT_OK
+
+
+def _package(arguments: argparse.Namespace, out: TextIO) -> int:
+    out.write(f"{build_archive(arguments.folder, arguments.output_dir, project_version())}\n")
+    return EXIT_OK
+
+
+def _checksums(arguments: argparse.Namespace, _out: TextIO) -> int:
+    lines = checksum_lines(arguments.files)
+    arguments.output.write_text(lines, encoding=CHECKSUM_ENCODING, newline="\n")
+    return EXIT_OK
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m tools.release", description=__doc__)
+    commands = parser.add_subparsers(required=True, metavar="COMMAND")
+    commands.add_parser("version", help="print the project version").set_defaults(handler=_version)
+    check = commands.add_parser("check-tag", help="fail unless TAG names the project version")
+    check.add_argument("tag")
+    check.set_defaults(handler=_check_tag)
+    package = commands.add_parser("package", help="zip a one-folder build")
+    package.add_argument("folder", type=Path)
+    package.add_argument("output_dir", type=Path)
+    package.set_defaults(handler=_package)
+    checksums = commands.add_parser("checksums", help="write SHA-256 checksums")
+    checksums.add_argument("-o", "--output", type=Path, required=True)
+    checksums.add_argument("files", nargs="+", type=Path)
+    checksums.set_defaults(handler=_checksums)
+    return parser
