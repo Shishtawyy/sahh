@@ -68,6 +68,11 @@ fixtures = [
     "pypdf>=7.3.0",
     "reportlab>=5.1.3",
 ]
+release = [
+    # Builds the Windows one-folder application (docs/adr/0022). Not part of the default
+    # groups, so ordinary installs and CI jobs do not fetch it.
+    "pyinstaller>=6.22.3,<7",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]
@@ -135,6 +140,8 @@ convention = "google"
 # Tests carry Arabic samples, which the confusable-character rule misreads as Latin, and draw
 # seeded pseudo-random corpora, which hold no secrets.
 "tests/**" = ["D", "ANN401", "PLR2004", "S101", "S311", "FBT", "RUF001"]
+# The frozen-build tests run the executable they are pointed at.
+"tests/release/**" = ["S603"]
 "tools/**" = ["D", "T20", "S603", "S607"]
 # Seeded generators make the held-out splits reproducible; nothing depends on unpredictability.
 "tools/letter_order/**" = ["S311"]
@@ -153,6 +160,7 @@ enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 files = [
     "src",
     "tests",
+    "release",
     "tools/benchmarks",
     "tools/brand",
     "tools/letter_order",
@@ -317,5 +325,7 @@ forbidden_modules = [
 ]
 
 [tool.codespell]
-skip = "uv.lock,./tests/fixtures/*,./tests/benchmarks/data/*,./.git,./.venv"
+skip = "uv.lock,./tests/fixtures/*,./tests/benchmarks/data/*,./.git,./.venv,./build,./dist"
 check-hidden = true
+# PyInstaller names the data files of a build "datas" in its specification files.
+ignore-words-list = "datas"
