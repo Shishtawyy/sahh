@@ -55,16 +55,21 @@ class HotkeyRecorderPresenter:
 
     def start(self) -> None:
         """Render the initial shortcut and prompt."""
+        self.set_hotkey(self._recorded)
+
+    def set_hotkey(self, hotkey: Hotkey | None, status_text: str = PROMPT_STATUS) -> None:
+        """Set the active ``hotkey`` and render it with ``status_text``."""
+        self._recorded = hotkey
         text = (
-            self._recorded.format_for_layout(self._display_layout)
-            if self._recorded is not None
+            hotkey.format_for_layout(self._display_layout)
+            if hotkey is not None
             else UNSET_HOTKEY_TEXT
         )
         self._view.apply_view_model(
             HotkeyRecorderViewModel(
                 hotkey_text=text,
-                status_text=PROMPT_STATUS,
-                can_save=self._recorded is not None,
+                status_text=status_text,
+                can_save=hotkey is not None,
             )
         )
 
