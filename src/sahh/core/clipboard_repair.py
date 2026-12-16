@@ -1,6 +1,8 @@
 """Qt-free clipboard repair: watches copies, then offers, applies or undoes a fix."""
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from sahh.core.clipboard_snapshot import ClipboardSnapshot
@@ -84,6 +86,7 @@ class ClipboardRepairService:
         self._handled_sequence: int | None = None
         # Only the newest fix keeps its snapshot, which can run to the snapshot size limit.
         self._last_fix: _AppliedFix | None = None
+        self._suspensions = 0
 
     def start(self) -> None:
         """Start reacting to clipboard changes.
@@ -98,8 +101,26 @@ class ClipboardRepairService:
         self._deps.watcher.stop()
         self._withdraw()
 
+    @contextmanager
+    def suspended(self) -> Iterator[None]:
+        """Leave the clipboard alone while the block runs; its changes are never inspected.
+
+        A wrong-layout conversion copies the selection and later puts the previous content
+        back. Its target picker runs a nested event loop, in which queued change notifications,
+        the hotkey and the prompt's buttons would otherwise act on the copied selection.
+        """
+        self._suspensions += 1
+        try:
+            yield
+        finally:
+            self._suspensions -= 1
+            if not self._suspensions:
+                self._handled_sequence = self._deps.clipboard.sequence_number()
+
     def handle_clipboard_change(self) -> None:
         """Inspect new clipboard content and offer or apply a fix as the mode calls for."""
+        if self._suspensions:
+            return
         sequence = self._deps.clipboard.sequence_number()
         # Several queued notifications can describe one change.
         if sequence == self._handled_sequence:
@@ -134,6 +155,12 @@ class ClipboardRepairService:
         Pressed again on Sahh's own output of a clipboard fix, it restores the original. Text
         below the Ask first threshold is left unchanged, as the fixer's evidence is too weak.
         """
+        if self._suspensions:
+            logger.info("skipped a manual clipboard fix during a wrong-layout conversion")
+            return False
+        return self._fix_now()
+
+    def _fix_now(self) -> bool:
         self._withdraw()
         text = self._read_text(report=True)
         if text is None:
@@ -171,7 +198,7 @@ class ClipboardRepairService:
         )
 
     def _accept(self, offer: _Offer) -> None:
-        if offer is not self._offer:
+        if offer is not self._offer or self._suspensions:
             return
         self._offer = None
         text = self._read_text(report=True)
@@ -217,6 +244,9 @@ class ClipboardRepairService:
         return True
 
     def _undo(self, applied: _AppliedFix) -> None:
+        if self._suspensions:
+            logger.info("skipped undoing a clipboard fix during a wrong-layout conversion")
+            return
         try:
             restored = self._restore_copied(applied)
         except PlatformError as error:

@@ -26,9 +26,12 @@ action always reported that the clipboard had changed.
   documentation says the message is posted, and Wine's `server/clipboard.c` does the same with
   `post_message`. Posted messages pass through Qt's event loop, so the existing native event
   filter hands the message's window to the watcher, as it does for `WM_HOTKEY`. Nothing polls.
-- Posted messages stay queued while a wrong-layout conversion waits, since that wait delivers only
-  sent messages (ADR 0019). The changes a conversion makes are therefore handled after it, when
-  the clipboard holds the restored, tagged content.
+- A wrong-layout conversion copies the selection and puts the previous content back. Its waits
+  deliver only sent messages (ADR 0019), but the target picker runs a nested Qt event loop, in
+  which the queued change notification, the clipboard hotkey or a prompt button would act on the
+  copied selection. The conversion therefore runs inside `ClipboardRepairService.suspended()`:
+  changes, the manual fix and the prompt's actions are ignored, and the changes the conversion
+  made are marked handled when it ends.
 - One change can be reported more than once; the service handles a clipboard sequence number once.
 - **Alternatives rejected.** Polling `GetClipboardSequenceNumber` breaks the event-driven
   principle of design section 3. The `SetClipboardViewer` chain depends on every viewer passing
