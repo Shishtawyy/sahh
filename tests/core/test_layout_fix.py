@@ -6,6 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from sahh.core.clipboard_snapshot import ClipboardEntry, ClipboardSnapshot
 from sahh.core.history import FixHistory, FixRecord
 from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey
 from sahh.core.layout import KeyboardLayout, KeyStroke
@@ -18,13 +19,14 @@ from sahh.core.layout_fix import (
     LayoutFixDependencies,
     LayoutFixService,
     LayoutFixTiming,
+    LayoutTextConverter,
     detect_source_layout,
 )
 from sahh.core.settings import AppSettings
 from sahh.core.undo import UndoService
 from sahh.errors import ClipboardHeldError, InputInjectionError
 from sahh.fixers.layout_swap import LayoutConversion
-from tests.core.fakes import FakeClipboard
+from tests.core.fakes import FakeClipboard, text_entry
 
 LATIN_LAYOUT = KeyboardLayout(
     "lat",
@@ -117,6 +119,9 @@ class SimulatedClipboard(FakeClipboard):
         self.held_sequence_polls = 0
         self.held_reads = 0
         self.held_writes = 0
+        self.held_snapshots = 0
+        self.held_restores = 0
+        self.snapshot_calls = 0
         self.read_calls = 0
 
     def sequence_number(self) -> int:
@@ -131,6 +136,22 @@ class SimulatedClipboard(FakeClipboard):
             self.held_reads -= 1
             raise ClipboardHeldError(owner_pid=self.owner_pid, owner_window=self.owner_window)
         return super().read_text()
+
+    def snapshot(self) -> ClipboardSnapshot:
+        self.snapshot_calls += 1
+        if self.held_snapshots > 0:
+            self.held_snapshots -= 1
+            raise ClipboardHeldError(owner_pid=self.owner_pid, owner_window=self.owner_window)
+        return super().snapshot()
+
+    def restore(self, snapshot: ClipboardSnapshot) -> None:
+        if self.held_restores > 0:
+            self.held_restores -= 1
+            raise ClipboardHeldError(owner_pid=self.owner_pid, owner_window=self.owner_window)
+        if self.held_writes > 0:
+            self.held_writes -= 1
+            raise ClipboardHeldError(owner_pid=self.owner_pid, owner_window=self.owner_window)
+        super().restore(snapshot)
 
     def peek_text(self) -> str | None:
         return super().read_text()
@@ -306,6 +327,7 @@ class HarnessExtras:
 
     key_state: FakeKeyState = field(default_factory=FakeKeyState)
     settings: FakeSettingsStore = field(default_factory=FakeSettingsStore)
+    converter: LayoutTextConverter = _convert
 
 
 @dataclass
@@ -361,7 +383,7 @@ def _build_harness(
         notifier=notifier,
         history=history,
         undo_service=undo,
-        converter=_convert,
+        converter=configured.converter,
         key_state=configured.key_state,
         layout_switcher=layout_provider,
         settings_store=configured.settings,
@@ -530,8 +552,9 @@ def test_waits_for_delayed_sequence_change_before_reading_clipboard() -> None:
     assert service.trigger()
     assert injector.document == "\u0636\u0635\u0634\u0633"
     assert injector.clock.now() == pytest.approx(0.35)
-    # Only two reads occur: the previous-clipboard snapshot and one read after the sequence change.
-    assert clipboard.read_calls == 2
+    # The previous content is a snapshot; the only text read is the one after the sequence change.
+    assert clipboard.snapshot_calls == 1
+    assert clipboard.read_calls == 1
     assert clipboard.read_text() == "qwas"
     assert clipboard.holds_own_text()
     assert notifier.messages == []
@@ -786,3 +809,142 @@ def test_conversion_leaves_the_caret_after_the_pasted_text_with_nothing_selected
     assert injector.selection == ""
     assert injector.active == len(injector.document)
     assert not any(event.startswith("extend:") for event in injector.events)
+
+
+SCREENSHOT = ClipboardEntry(8, None, b"dib pixels")
+FILE_LIST = ClipboardEntry(15, None, b"hdrop files")
+PNG_IMAGE = ClipboardEntry(0xC0DE, "PNG", b"\x89PNG data")
+THREE_LAYOUTS = ("00000409", "00000401", "00000408")
+
+
+def _identity(source: KeyboardLayout, target: KeyboardLayout, text: str) -> str:
+    del source, target
+    return text
+
+
+def test_a_screenshot_on_the_clipboard_survives_a_conversion() -> None:
+    service, clipboard, injector, *_ = _build_harness(selection="qwas", previous_clipboard=None)
+    clipboard.copy_formats_from_another_application(SCREENSHOT)
+
+    assert service.trigger()
+
+    assert injector.document == "\u0636\u0635\u0634\u0633"
+    assert clipboard.snapshot() == ClipboardSnapshot((SCREENSHOT,))
+    assert clipboard.holds_own_text()
+
+
+def test_every_format_and_their_order_survive_a_conversion() -> None:
+    service, clipboard, *_ = _build_harness(selection="qwas", previous_clipboard=None)
+    original = (text_entry("a copied cell"), FILE_LIST, PNG_IMAGE, SCREENSHOT)
+    clipboard.copy_formats_from_another_application(*original)
+
+    assert service.trigger()
+
+    assert clipboard.snapshot() == ClipboardSnapshot(original)
+
+
+def test_the_clipboard_is_restored_after_a_conversion_and_after_its_revert() -> None:
+    service, clipboard, injector, *_ = _build_harness(selection="qwas", previous_clipboard=None)
+    clipboard.copy_formats_from_another_application(FILE_LIST)
+    assert service.trigger()
+    assert clipboard.snapshot() == ClipboardSnapshot((FILE_LIST,))
+
+    injector.select_all()
+    assert service.trigger()
+
+    assert injector.document == "qwas"
+    assert clipboard.snapshot() == ClipboardSnapshot((FILE_LIST,))
+
+
+TWO_LAYOUTS = ("00000409", "00000401")
+
+
+@dataclass(frozen=True)
+class AbandonedConversion:
+    """A press that ends without pasting, with what makes it end that way."""
+
+    selection: str
+    installed: tuple[str, ...] = TWO_LAYOUTS
+    active_layout: str | None = "00000409"
+    picker_choices: tuple[str | None, ...] = ()
+    converts_nothing: bool = False
+    copy_empties_clipboard: bool = False
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        pytest.param(AbandonedConversion(""), id="no-selection"),
+        pytest.param(AbandonedConversion("", copy_empties_clipboard=True), id="non-text-copy"),
+        pytest.param(AbandonedConversion("111"), id="no-source"),
+        pytest.param(AbandonedConversion("q\u0636", active_layout=None), id="tie"),
+        pytest.param(
+            AbandonedConversion("qw", installed=THREE_LAYOUTS, picker_choices=(None,)),
+            id="picker-cancelled",
+        ),
+        pytest.param(AbandonedConversion("qw", converts_nothing=True), id="unchanged"),
+    ],
+)
+def test_an_abandoned_conversion_leaves_the_clipboard_formats_as_they_were(
+    scenario: AbandonedConversion,
+) -> None:
+    extras = HarnessExtras(converter=_identity if scenario.converts_nothing else _convert)
+    service, clipboard, injector, *_ = _build_harness(
+        selection=scenario.selection,
+        previous_clipboard=None,
+        layouts=FakeLayoutProvider(installed=scenario.installed, active=scenario.active_layout),
+        choices=list(scenario.picker_choices),
+        extras=extras,
+    )
+    original = ClipboardSnapshot((text_entry("kept"), FILE_LIST, SCREENSHOT))
+    clipboard.copy_formats_from_another_application(*original.entries)
+    injector.copy_clears_clipboard = scenario.copy_empties_clipboard
+
+    assert not service.trigger()
+
+    assert injector.document == scenario.selection
+    assert clipboard.snapshot() == original
+
+
+def test_an_empty_clipboard_is_empty_after_a_conversion() -> None:
+    service, clipboard, injector, *_ = _build_harness(selection="qwas", previous_clipboard=None)
+
+    assert service.trigger()
+
+    assert injector.document == "\u0636\u0635\u0634\u0633"
+    assert clipboard.snapshot().is_empty
+    assert not clipboard.holds_own_text()
+
+
+def test_a_held_clipboard_is_retried_when_taking_the_snapshot_and_restoring_it() -> None:
+    service, clipboard, injector, _focus, _picker, notifier, _history = _build_harness(
+        selection="qwas", previous_clipboard=None
+    )
+    clipboard.copy_formats_from_another_application(SCREENSHOT)
+    clipboard.held_snapshots = 3
+    clipboard.held_restores = 3
+
+    assert service.trigger()
+
+    assert clipboard.snapshot_calls == 4
+    assert injector.document == "\u0636\u0635\u0634\u0633"
+    assert clipboard.snapshot() == ClipboardSnapshot((SCREENSHOT,))
+    assert notifier.messages == []
+
+
+def test_a_clipboard_held_past_the_timeout_during_the_snapshot_sends_nothing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service, clipboard, injector, _focus, _picker, notifier, _history = _build_harness(
+        selection="qwas", previous_clipboard=None
+    )
+    clipboard.copy_formats_from_another_application(SCREENSHOT)
+    clipboard.held_snapshots = 10_000
+
+    with caplog.at_level(logging.WARNING, logger="sahh.core.layout_fix"):
+        assert not service.trigger()
+
+    assert "copy" not in injector.events
+    assert injector.document == "qwas"
+    assert len(notifier.messages) == 1
+    assert any("4880" in record.message for record in caplog.records)
