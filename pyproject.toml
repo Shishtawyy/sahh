@@ -276,6 +276,8 @@ forbidden_modules = [
     "shiboken6",
     "sahh.ui.qt",
     "sahh.ui.hotkey_dialog",
+    "sahh.ui.hotkey_recorder",
+    "sahh.ui.settings_window",
     "sahh.ui.target_popup",
     "sahh.ui.app",
     "sahh.ui.single_instance",
