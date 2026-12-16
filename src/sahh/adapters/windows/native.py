@@ -32,6 +32,7 @@ if sys.platform == "win32":
     KEYEVENTF_KEYUP = 0x0002
     KEY_DOWN_BIT = 0x8000
     WM_HOTKEY = 0x0312
+    WM_CLIPBOARDUPDATE = 0x031D
     WM_INPUTLANGCHANGEREQUEST = 0x0050
     HEXADECIMAL = 16
     KLID_LENGTH = 8
@@ -91,6 +92,12 @@ if sys.platform == "win32":
         wintypes.LPVOID,
     )
     _destroy_window = _bind(_user32, "DestroyWindow", wintypes.BOOL, wintypes.HWND)
+    _add_clipboard_format_listener = _bind(
+        _user32, "AddClipboardFormatListener", wintypes.BOOL, wintypes.HWND
+    )
+    _remove_clipboard_format_listener = _bind(
+        _user32, "RemoveClipboardFormatListener", wintypes.BOOL, wintypes.HWND
+    )
     _global_alloc = _bind(
         _kernel32, "GlobalAlloc", wintypes.HGLOBAL, wintypes.UINT, ctypes.c_size_t
     )
@@ -327,6 +334,37 @@ if sys.platform == "win32":
             _get_window_thread_process_id(window, ctypes.byref(process_id))
             return int(process_id.value)
 
+    class Win32ClipboardListenerApi:
+        """``ClipboardListenerApi`` over user32."""
+
+        def create_listener_window(self) -> int:
+            """Create a message-only window."""
+            return _handle(
+                _create_window(
+                    0, STATIC_WINDOW_CLASS, None, 0, 0, 0, 0, 0, HWND_MESSAGE, None, None, None
+                )
+            )
+
+        def destroy_window(self, window: int) -> bool:
+            """DestroyWindow."""
+            return bool(_destroy_window(window))
+
+        def add_clipboard_format_listener(self, window: int) -> bool:
+            """AddClipboardFormatListener."""
+            return bool(_add_clipboard_format_listener(window))
+
+        def remove_clipboard_format_listener(self, window: int) -> bool:
+            """RemoveClipboardFormatListener."""
+            return bool(_remove_clipboard_format_listener(window))
+
+        def register_clipboard_format(self, name: str) -> int:
+            """RegisterClipboardFormatW."""
+            return int(_register_format(name))
+
+        def is_clipboard_format_available(self, format_id: int) -> bool:
+            """IsClipboardFormatAvailable."""
+            return bool(_is_format_available(format_id))
+
     class Win32HotkeyApi:
         """``HotkeyApi`` over user32, for hotkeys posted to the calling thread."""
 
@@ -477,9 +515,27 @@ if sys.platform == "win32":
             return int(msg.wParam)
         return None
 
-    def build_native_msg_buffer(message_id: int, w_param: int) -> tuple[object, int]:
-        """Allocate an in-memory ``MSG`` structure for testing ``extract_wm_hotkey_id``."""
-        msg = _Msg(hwnd=None, message=message_id, wParam=w_param, lParam=0, time=0, pt=_Point(0, 0))
+    def extract_clipboard_update_window(message_address: int) -> int | None:
+        """Return ``hwnd`` if ``message_address`` points to a ``WM_CLIPBOARDUPDATE`` ``MSG``."""
+        if message_address == 0:
+            return None
+        msg = _Msg.from_address(message_address)
+        if int(msg.message) == WM_CLIPBOARDUPDATE:
+            return _handle(msg.hwnd)
+        return None
+
+    def build_native_msg_buffer(
+        message_id: int, w_param: int, window: int = 0
+    ) -> tuple[object, int]:
+        """Allocate an in-memory ``MSG`` structure for testing the message extractors."""
+        msg = _Msg(
+            hwnd=window or None,
+            message=message_id,
+            wParam=w_param,
+            lParam=0,
+            time=0,
+            pt=_Point(0, 0),
+        )
         return msg, ctypes.addressof(msg)
 
     def _keyboard_input(event: KeyEvent) -> _Input:
