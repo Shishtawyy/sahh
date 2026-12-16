@@ -2,7 +2,14 @@
 
 from dataclasses import dataclass
 
-from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey
+from sahh.core.detection import validate_unit_interval
+from sahh.core.hotkey import DEFAULT_CLIPBOARD_REPAIR_HOTKEY, DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey
+from sahh.core.policy import (
+    DEFAULT_AUTO_FIX_THRESHOLD,
+    DEFAULT_CONFIDENCE_THRESHOLD,
+    ClipboardMode,
+    ConfidencePolicy,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,7 +20,28 @@ class AppSettings:
         layout_swap_hotkey: Global shortcut that triggers wrong-layout conversion.
         switch_layout_after_conversion: Whether the foreground window switches to the target
             layout after a conversion, and back to the source layout after a revert.
+        clipboard_mode: How copied text with a detected defect is handled (design 2.2).
+        clipboard_ask_threshold: Lowest confidence at which Ask first offers a fix.
+        clipboard_auto_fix_threshold: Lowest confidence at which Auto-fix applies a fix.
+        clipboard_repair_hotkey: Global shortcut that repairs the clipboard in any mode.
+
+    Raises:
+        InvalidConfidenceError: If a threshold is outside ``[0, 1]``.
     """
 
     layout_swap_hotkey: Hotkey = DEFAULT_LAYOUT_SWAP_HOTKEY
     switch_layout_after_conversion: bool = True
+    clipboard_mode: ClipboardMode = ClipboardMode.ASK_FIRST
+    clipboard_ask_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD
+    clipboard_auto_fix_threshold: float = DEFAULT_AUTO_FIX_THRESHOLD
+    clipboard_repair_hotkey: Hotkey = DEFAULT_CLIPBOARD_REPAIR_HOTKEY
+
+    def __post_init__(self) -> None:
+        validate_unit_interval(self.clipboard_ask_threshold, "clipboard_ask_threshold")
+        validate_unit_interval(self.clipboard_auto_fix_threshold, "clipboard_auto_fix_threshold")
+
+    def confidence_policy(self) -> ConfidencePolicy:
+        """Return the clipboard policy these settings describe."""
+        return ConfidencePolicy(
+            self.clipboard_mode, self.clipboard_ask_threshold, self.clipboard_auto_fix_threshold
+        )
