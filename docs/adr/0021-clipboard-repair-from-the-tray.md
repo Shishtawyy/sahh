@@ -61,6 +61,11 @@ action always reported that the clipboard had changed.
 - **Auto-fix** writes the fix at once, tagged, and shows *Undo*. An accepted Ask-first fix shows
   *Undo* too, so every fix is reversible from the prompt. *Undo* restores the original only while
   the clipboard still holds the fix's output; otherwise a tray message points to Recent fixes.
+- A fix writes text alone, so the rich text, cells or images copied with the text are replaced.
+  Before writing, the service takes a `ClipboardSnapshot` (ADR 0020), and *Undo* restores it, so
+  the copied content comes back in every format. Only the newest fix keeps its snapshot, which can
+  reach the snapshot size limit; *Restore original* in Recent fixes restores the text alone. A
+  clipboard that cannot be saved is left unfixed.
 - **The prompt** is a frameless tool window with `WindowDoesNotAcceptFocus` and
   `WA_ShowWithoutActivating`; its buttons take no focus. It sits beside the tray icon's geometry,
   opening towards the middle of the screen, or in the bottom-right corner of the available screen
@@ -73,7 +78,8 @@ action always reported that the clipboard had changed.
 - *Fix clipboard* in the tray and a global hotkey run the repair in every mode. The fix still
   needs the Ask-first threshold, because a fixer's evidence below it is too weak to change text
   (design section 3, "Never corrupt text"). Pressed again on Sahh's own output of a clipboard fix,
-  it restores the original, as design section 2.2 asks of a fixer's hotkey.
+  it restores the original, as design section 2.2 asks of a fixer's hotkey, in every copied format
+  for the newest fix.
 - The default is `Ctrl+Alt+Backquote` (`Ctrl+Alt+ذ` in the menu): the wrong-layout key with Alt.
   `Ctrl+Shift+Backquote` opens a new terminal in VS Code and `Ctrl+Alt+V` is Paste Special in
   Office. On layouts where AltGr equals Ctrl+Alt and types a character on that key, the hotkey
