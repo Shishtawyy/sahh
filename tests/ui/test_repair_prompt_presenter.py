@@ -91,6 +91,12 @@ def test_ignoring_dismissing_and_expiry_have_no_side_effects() -> None:
     assert not view.visible
 
 
+def test_the_timeout_can_be_shortened() -> None:
+    view = FakePromptView()
+    RepairPromptPresenter(view, timeout_milliseconds=20).offer_fix(NOTICE, Calls())
+    assert view.shown[-1].timeout_milliseconds == 20
+
+
 def test_a_new_prompt_replaces_the_previous_one_and_its_late_expiry_is_ignored() -> None:
     view = FakePromptView()
     presenter = RepairPromptPresenter(view)

@@ -58,9 +58,12 @@ class RepairPromptView(Protocol):
 class RepairPromptPresenter:
     """``RepairPrompt`` that formats notices and runs the chosen action once."""
 
-    def __init__(self, view: RepairPromptView) -> None:
-        """Create a presenter driving ``view``."""
+    def __init__(
+        self, view: RepairPromptView, timeout_milliseconds: int = PROMPT_TIMEOUT_MILLISECONDS
+    ) -> None:
+        """Create a presenter driving ``view``, whose prompts expire after the timeout."""
         self._view = view
+        self._timeout = timeout_milliseconds
         self._action: Callable[[], None] | None = None
         self._prompt_id = 0
 
@@ -114,6 +117,6 @@ class RepairPromptPresenter:
                 detail=notice.reason,
                 action_text=action_text,
                 dismiss_text=dismiss_text,
-                timeout_milliseconds=PROMPT_TIMEOUT_MILLISECONDS,
+                timeout_milliseconds=self._timeout,
             )
         )
