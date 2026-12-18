@@ -181,11 +181,13 @@ Microsoft Store package sees the same paths, but Windows keeps the files it crea
 
 The Windows build is described in [ADR 0022](adr/0022-windows-release-packaging.md) and its
 installer in [ADR 0023](adr/0023-installer-startup-and-links-without-network-code.md), the
-Microsoft Store package in [ADR 0025](adr/0025-microsoft-store-msix-package.md).
+Microsoft Store package in [ADR 0025](adr/0025-microsoft-store-msix-package.md), and the files
+left out of the build and the update channel of each copy in
+[ADR 0026](adr/0026-lighter-build-and-store-update-channel.md).
 
 | Path | Responsibility |
 |---|---|
-| `release/windows/sahh.spec` | PyInstaller spec: one folder holding the windowed `sahh-tray` and the console `sahh`, with the distribution metadata, the language packs and the icons |
+| `release/windows/sahh.spec` | PyInstaller spec: one folder holding the windowed `sahh-tray` and the console `sahh`, with the distribution metadata, the language packs and the icons, and without the Qt files a Widgets application never loads |
 | `release/windows/entry_tray.py`, `entry_cli.py` | Entry scripts that call `sahh.ui.app.main` and `sahh.cli.main.main` |
 | `release/windows/sahh.iss` | Inno Setup script: per-user installer, Start menu shortcut, Apps entry, stop of a running Sahh, removal of the startup entry |
 | `release/windows/smoke-test-installer.ps1` | Silent install and uninstall checks run by the release workflow |
@@ -195,7 +197,7 @@ Microsoft Store package in [ADR 0025](adr/0025-microsoft-store-msix-package.md).
 | `release/windows/release-notes.md` | Notes attached to the draft release: install, SmartScreen and checksum verification |
 | `tools/release` | Version single source (`pyproject.toml`), tag check, installer, file and package version names, the Store package layout, the sources of its resource index and its family name, and `SHA256SUMS.txt`, run as `python -m tools.release` |
 | `tests/release` | Unit tests for the helpers, the workflow, the installer script and the issue forms, and the frozen-build tests that run when `SAHH_FROZEN_DIST` names a built folder |
-| `.github/workflows/release.yml` | Runs on a pushed `v*` tag: the gate, the build, the installer, the silent install and uninstall, a draft release, and the Store MSIX packed, registered, removed and uploaded as a workflow artifact |
+| `.github/workflows/release.yml` | Runs on a pushed `v*` tag: the gate, the build, the installer, the silent install and uninstall, a draft release, and the Store MSIX packed, registered, removed and uploaded as a workflow artifact; the run summary reports the sizes |
 | `.github/ISSUE_TEMPLATE` | Bug and feature issue forms; blank issues are off |
 
 `sahh fixers list` prints every discovered fixer with its compatible packs, so a frozen build can
