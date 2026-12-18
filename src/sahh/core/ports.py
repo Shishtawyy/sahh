@@ -270,3 +270,12 @@ class StartupRegistry(Protocol):
             StartupRegistrationError: If the entry cannot be deleted.
         """
         ...
+
+
+@runtime_checkable
+class UrlOpener(Protocol):
+    """Hands an address to the user's default browser; the application requests nothing itself."""
+
+    def open_url(self, url: str) -> bool:
+        """Open ``url`` in the default browser; return whether the system accepted it."""
+        ...
