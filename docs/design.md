@@ -112,7 +112,7 @@ script letters. Details and known limitations are recorded in ADR 0008.
 | Lightweight | Event-driven, no polling. Targets: idle CPU near zero, under 80 MB RAM, under 60 MB download, start-up under 1.5 s. |
 | Bilingual UI | The interface follows the OS language: Arabic with right-to-left layout on Arabic systems, English otherwise. |
 | Accessible | Every action is reachable by keyboard; every control carries an accessible name in both languages; verified with NVDA and Orca. |
-| Distribution | Portable executable, installer, winget and Scoop on Windows; AppImage, pipx and Flathub on Linux. |
+| Distribution | Portable executable, installer, Microsoft Store (MSIX, ADR 0025), winget and Scoop on Windows; AppImage, pipx and Flathub on Linux. |
 | Signed binaries | Windows builds are signed through the SignPath Foundation programme for open-source projects. |
 
 ## 4. Architecture
