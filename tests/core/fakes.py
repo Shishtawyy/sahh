@@ -179,3 +179,29 @@ class FakeRepairPrompt:
     def _show(self, prompt: ShownPrompt) -> None:
         self.shown.append(prompt)
         self.current = prompt
+
+
+class FakeStartupRegistry:
+    """In-memory startup entry that records every write."""
+
+    def __init__(self, stored: str | None = None, error: Exception | None = None) -> None:
+        self.stored = stored
+        self.error = error
+        self.writes: list[str | None] = []
+
+    def command(self) -> str | None:
+        return self.stored
+
+    def set_command(self, command: str) -> None:
+        self._fail_if_asked()
+        self.stored = command
+        self.writes.append(command)
+
+    def remove(self) -> None:
+        self._fail_if_asked()
+        self.stored = None
+        self.writes.append(None)
+
+    def _fail_if_asked(self) -> None:
+        if self.error is not None:
+            raise self.error

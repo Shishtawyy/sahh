@@ -151,6 +151,8 @@ def test_a_file_without_the_clipboard_repair_settings_keeps_their_defaults(
         ("clipboard_auto_fix_threshold = nan", "clipboard_auto_fix_threshold"),
         ("clipboard_repair_hotkey = 'Hyper+V'", "clipboard_repair_hotkey"),
         ("clipboard_repair_hotkey = 7", "clipboard_repair_hotkey"),
+        ("start_with_windows = 'yes'", "start_with_windows"),
+        ("start_with_windows = 1", "start_with_windows"),
     ],
 )
 def test_an_invalid_clipboard_setting_falls_back_to_its_own_default_alone(
@@ -163,6 +165,7 @@ def test_an_invalid_clipboard_setting_falls_back_to_its_own_default_alone(
         "clipboard_ask_threshold = 0.5",
         "clipboard_auto_fix_threshold = 0.9",
         "clipboard_repair_hotkey = 'Ctrl+Shift+F9'",
+        "start_with_windows = false",
     ]
     lines = [entry for entry in valid_lines if not entry.startswith(f"{key} = ")] + [line]
     path = tmp_path / "settings.toml"
@@ -177,9 +180,21 @@ def test_an_invalid_clipboard_setting_falls_back_to_its_own_default_alone(
         clipboard_ask_threshold=0.5,
         clipboard_auto_fix_threshold=0.9,
         clipboard_repair_hotkey=Hotkey(Modifier.CTRL | Modifier.SHIFT, "F9"),
+        start_with_windows=False,
     )
     assert loaded == replace(expected, **{key: getattr(AppSettings(), key)})
     assert key in caplog.text
+
+
+def test_start_with_windows_is_on_by_default() -> None:
+    assert AppSettings().start_with_windows is True
+
+
+def test_a_file_without_the_startup_setting_keeps_its_default(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text("schema_version = 1\nlayout_swap_hotkey = 'Ctrl+Backquote'\n", encoding="utf-8")
+
+    assert TomlSettingsStore(path).load().start_with_windows is True
 
 
 def test_an_integer_threshold_is_read_as_a_number(tmp_path: Path) -> None:
@@ -211,6 +226,7 @@ UNIT = st.floats(min_value=0.0, max_value=1.0, allow_nan=False)
         clipboard_ask_threshold=UNIT,
         clipboard_auto_fix_threshold=UNIT,
         clipboard_repair_hotkey=HOTKEYS,
+        start_with_windows=st.booleans(),
     )
 )
 def test_every_setting_survives_a_save_and_a_load(settings: AppSettings) -> None:

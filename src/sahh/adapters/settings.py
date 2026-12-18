@@ -24,7 +24,8 @@ CLIPBOARD_MODE_KEY = "clipboard_mode"
 ASK_THRESHOLD_KEY = "clipboard_ask_threshold"
 AUTO_FIX_THRESHOLD_KEY = "clipboard_auto_fix_threshold"
 CLIPBOARD_HOTKEY_KEY = "clipboard_repair_hotkey"
-# The layout switch and clipboard repair settings were added within schema 1; files written
+START_WITH_WINDOWS_KEY = "start_with_windows"
+# The layout switch, clipboard repair and startup settings were added within schema 1; files written
 # before them omit the keys and keep their defaults.
 _ALLOWED_KEYS = frozenset(
     {
@@ -35,6 +36,7 @@ _ALLOWED_KEYS = frozenset(
         ASK_THRESHOLD_KEY,
         AUTO_FIX_THRESHOLD_KEY,
         CLIPBOARD_HOTKEY_KEY,
+        START_WITH_WINDOWS_KEY,
     }
 )
 
@@ -106,6 +108,7 @@ class TomlSettingsStore:
             f"{ASK_THRESHOLD_KEY} = {settings.clipboard_ask_threshold!r}\n"
             f"{AUTO_FIX_THRESHOLD_KEY} = {settings.clipboard_auto_fix_threshold!r}\n"
             f'{CLIPBOARD_HOTKEY_KEY} = "{settings.clipboard_repair_hotkey}"\n'
+            f"{START_WITH_WINDOWS_KEY} = {str(settings.start_with_windows).lower()}\n"
         )
         temporary = self._path.with_name(f"{self._path.name}.tmp")
         temporary.write_text(content, encoding="utf-8")
@@ -156,6 +159,9 @@ class TomlSettingsStore:
             ),
             clipboard_repair_hotkey=self._optional(
                 data, CLIPBOARD_HOTKEY_KEY, defaults.clipboard_repair_hotkey, _hotkey
+            ),
+            start_with_windows=self._optional(
+                data, START_WITH_WINDOWS_KEY, defaults.start_with_windows, _boolean
             ),
         )
 

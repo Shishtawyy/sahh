@@ -24,6 +24,7 @@ class AppSettings:
         clipboard_ask_threshold: Lowest confidence at which Ask first offers a fix.
         clipboard_auto_fix_threshold: Lowest confidence at which Auto-fix applies a fix.
         clipboard_repair_hotkey: Global shortcut that repairs the clipboard in any mode.
+        start_with_windows: Whether the tray application starts when the user signs in.
 
     Raises:
         InvalidConfidenceError: If a threshold is outside ``[0, 1]``.
@@ -35,6 +36,7 @@ class AppSettings:
     clipboard_ask_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD
     clipboard_auto_fix_threshold: float = DEFAULT_AUTO_FIX_THRESHOLD
     clipboard_repair_hotkey: Hotkey = DEFAULT_CLIPBOARD_REPAIR_HOTKEY
+    start_with_windows: bool = True
 
     def __post_init__(self) -> None:
         validate_unit_interval(self.clipboard_ask_threshold, "clipboard_ask_threshold")
