@@ -6,10 +6,11 @@ import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from platform import platform as describe_platform
 
 from PySide6.QtCore import QCoreApplication, QStandardPaths
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QWidget
 
 from sahh.bootstrap import (
     DesktopHooks,
@@ -19,11 +20,14 @@ from sahh.bootstrap import (
     build_services,
 )
 from sahh.core.hotkey import Hotkey
+from sahh.core.ports import UrlOpener
 from sahh.errors import PlatformError, SahhError, StartupRegistrationError
+from sahh.ui.about_window import QtAboutWindow
 from sahh.ui.clipboard_settings_section import QtClipboardRepairSection
 from sahh.ui.general_settings_section import QtGeneralSection
 from sahh.ui.icons import app_icon_path
 from sahh.ui.logging_setup import APP_DATA_DIR_NAME, configure_tray_logging
+from sahh.ui.presenters.about import AboutPresenter, BugReportPresenter
 from sahh.ui.presenters.clipboard_settings import ClipboardRepairSectionPresenter
 from sahh.ui.presenters.general_settings import GeneralSectionPresenter
 from sahh.ui.presenters.history import HistoryMenuPresenter
@@ -43,6 +47,8 @@ from sahh.ui.repair_prompt import QtRepairPrompt
 from sahh.ui.settings_window import QtSettingsWindow, QtWrongLayoutSection
 from sahh.ui.single_instance import SingleInstanceGuard
 from sahh.ui.target_popup import QtTargetLayoutPicker
+from sahh.ui.url_opener import QtUrlOpener
+from sahh.version import installed_version
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +82,8 @@ class TrayOptions:
     runtime_factory: Callable[[Services, DesktopHooks], DesktopRuntime] = build_desktop_runtime
     is_tray_available: Callable[[], bool] = QSystemTrayIcon.isSystemTrayAvailable
     platform: str = sys.platform
+    url_opener: UrlOpener | None = None
+    windows_version: Callable[[], str] = describe_platform
 
 
 def main() -> None:
@@ -147,6 +155,7 @@ def _run_configured_shell(
     if native_filter is not None:
         application.installNativeEventFilter(native_filter)
     settings_window: QtSettingsWindow | None = None
+    about_window: QtAboutWindow | None = None
     try:
         presenter: TrayPresenter | None = None
 
@@ -177,17 +186,10 @@ def _run_configured_shell(
         )
         presenter.configure_hotkey(_build_hotkey_binding(runtime))
         _connect_fix_clipboard(runtime, presenter, view)
+        about_window = _connect_about_and_bug_report(presenter, view, active)
         view.set_quit_handler(presenter.request_quit)
         view.set_settings_handler(presenter.request_open_settings)
-        view.set_history_handlers(
-            HistoryHandlers(
-                on_about_to_show=history_presenter.refresh,
-                on_restore_original=history_presenter.restore_original,
-                on_copy_original=history_presenter.copy_original,
-                on_copy_fixed=history_presenter.copy_fixed,
-            )
-        )
-        history_presenter.refresh()
+        _connect_history(view, history_presenter)
         presenter.start()
         view.show()
         # Register the startup hotkey only after the tray icon is visible so any registration
@@ -206,12 +208,17 @@ def _run_configured_shell(
         runtime.close()
         prompt_view.close()
         prompt_view.deleteLater()
-        if settings_window is not None:
-            settings_window.close()
-            settings_window.deleteLater()
+        _discard(settings_window)
+        _discard(about_window)
         view.close()
         if qt_theme_source is not None:
             qt_theme_source.close()
+
+
+def _discard(window: QWidget | None) -> None:
+    if window is not None:
+        window.close()
+        window.deleteLater()
 
 
 def _theme_sources(
@@ -269,6 +276,34 @@ def _build_settings_window(
         sections=(wrong_layout_presenter, clipboard_presenter, general_presenter),
     )
     return settings_window, settings_presenter
+
+
+def _connect_history(view: QtTrayView, history_presenter: HistoryMenuPresenter) -> None:
+    view.set_history_handlers(
+        HistoryHandlers(
+            on_about_to_show=history_presenter.refresh,
+            on_restore_original=history_presenter.restore_original,
+            on_copy_original=history_presenter.copy_original,
+            on_copy_fixed=history_presenter.copy_fixed,
+        )
+    )
+    history_presenter.refresh()
+
+
+def _connect_about_and_bug_report(
+    presenter: TrayPresenter, view: QtTrayView, active: TrayOptions
+) -> QtAboutWindow:
+    opener = active.url_opener if active.url_opener is not None else QtUrlOpener()
+    version = installed_version()
+    about_window = QtAboutWindow()
+    about_presenter = AboutPresenter(about_window, opener, view, version)
+    about_window.bind_presenter(about_presenter)
+    bug_presenter = BugReportPresenter(opener, view, version, active.windows_version())
+    presenter.configure_about(about_presenter.open)
+    presenter.configure_report_bug(bug_presenter.open_form)
+    view.set_about_handler(presenter.request_about)
+    view.set_report_bug_handler(presenter.request_report_bug)
+    return about_window
 
 
 def _connect_fix_clipboard(
