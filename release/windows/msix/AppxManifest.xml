@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifest of the Microsoft Store package (docs/adr/0025). tools.release msix-layout fills in
+  the version and writes it beside the PyInstaller build; MakeAppx validates it against the
+  schema when it packs. The identity is the one the Store reserved for Sahh.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity
+    Name="Shishtawy.Sahh"
+    Publisher="CN=9743A341-1F21-4640-B65C-5FCF540AF089"
+    Version="$version"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Sahh</DisplayName>
+    <PublisherDisplayName>Shishtawy</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <!-- 1903 is the first release that merges files a packaged app creates under AppData into
+       the real folders, which the settings and log paths rely on. -->
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.18362.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Sahh" Executable="sahh-tray.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Sahh"
+        Description="Repairs Arabic-script text offline, from the system tray."
+        BackgroundColor="#1E2A5A"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+          ShortName="Sahh"
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square71x71Logo="Assets\SmallTile.png"
+          Square310x310Logo="Assets\LargeTile.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#1E2A5A" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Off until Sahh turns it on for the Start with Windows setting; the user can turn it
+             off again in Settings or in Task Manager, and Windows keeps that choice. -->
+        <desktop:Extension Category="windows.startupTask" Executable="sahh-tray.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="SahhStartup" Enabled="false" DisplayName="Sahh" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- A desktop application runs outside the app container; the Store asks why at submission. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

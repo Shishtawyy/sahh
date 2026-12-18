@@ -91,3 +91,26 @@ def test_msix_version_prints_the_package_version() -> None:
 
 def test_msix_name_prints_the_package_the_workflow_uploads() -> None:
     assert _run("msix-name") == (EXIT_OK, f"{msix_name(project_version())}\n", "")
+
+
+def test_msix_layout_writes_the_folder_makeappx_packs(tmp_path: Path) -> None:
+    source = tmp_path / "sahh"
+    source.mkdir()
+    (source / "sahh-tray.exe").write_bytes(b"MZ")
+    layout = tmp_path / "layout"
+
+    status, out, err = _run("msix-layout", "--source", str(source), "--output", str(layout))
+
+    assert (status, err) == (EXIT_OK, "")
+    assert str(layout) in out
+    manifest = (layout / "AppxManifest.xml").read_text(encoding="utf-8")
+    assert f'Version="{msix_version(project_version())}"' in manifest
+
+
+def test_msix_layout_of_a_missing_build_fails_and_says_why(tmp_path: Path) -> None:
+    status, _, err = _run(
+        "msix-layout", "--source", str(tmp_path / "none"), "--output", str(tmp_path / "out")
+    )
+
+    assert status == EXIT_FAILURE
+    assert "sahh-tray.exe" in err

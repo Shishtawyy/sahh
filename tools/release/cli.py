@@ -7,6 +7,7 @@ Usage:
     uv run python -m tools.release installer-name
     uv run python -m tools.release msix-version
     uv run python -m tools.release msix-name
+    uv run python -m tools.release msix-layout --source DIR --output DIR
     uv run python -m tools.release checksums -o FILE FILE...
 """
 
@@ -17,6 +18,7 @@ from typing import TextIO
 
 from tools.release.checksums import checksum_lines
 from tools.release.errors import ReleaseError
+from tools.release.msix import build_layout
 from tools.release.version import (
     check_tag,
     installer_name,
@@ -74,6 +76,12 @@ def _msix_name(_arguments: argparse.Namespace, out: TextIO) -> int:
     return EXIT_OK
 
 
+def _msix_layout(arguments: argparse.Namespace, out: TextIO) -> int:
+    build_layout(arguments.source, arguments.output, msix_version(project_version()))
+    out.write(f"{arguments.output}\n")
+    return EXIT_OK
+
+
 def _checksums(arguments: argparse.Namespace, _out: TextIO) -> int:
     lines = checksum_lines(arguments.files)
     arguments.output.write_text(lines, encoding=CHECKSUM_ENCODING, newline="\n")
@@ -99,6 +107,10 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("msix-name", help="print the MSIX package file name").set_defaults(
         handler=_msix_name
     )
+    layout = commands.add_parser("msix-layout", help="write the folder MakeAppx packs")
+    layout.add_argument("--source", type=Path, required=True, help="the PyInstaller build")
+    layout.add_argument("--output", type=Path, required=True, help="an empty or new folder")
+    layout.set_defaults(handler=_msix_layout)
     checksums = commands.add_parser("checksums", help="write SHA-256 checksums")
     checksums.add_argument("-o", "--output", type=Path, required=True)
     checksums.add_argument("files", nargs="+", type=Path)
