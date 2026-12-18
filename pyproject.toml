@@ -299,6 +299,8 @@ forbidden_modules = [
     "sahh.ui.general_settings_section",
     "sahh.ui.about_window",
     "sahh.ui.url_opener",
+    "sahh.ui.input_box",
+    "sahh.ui.input_box_settings_section",
     "sahh.ui.app",
     "sahh.ui.single_instance",
     "sahh.ui.logging_setup",
