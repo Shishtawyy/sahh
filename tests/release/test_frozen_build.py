@@ -27,6 +27,12 @@ TRAY_POLL_SECONDS = 0.5
 PACKS_DIRECTORY = REPOSITORY_ROOT / "src" / "sahh" / "packs" / "languages"
 ICON_SOURCE_DIRECTORY = REPOSITORY_ROOT / "assets" / "brand" / "ico"
 NETWORK_LIBRARY_MARKERS = ("qt6network", "qtnetwork")
+# Software OpenGL and the Direct3D shader compiler serve Qt Quick and OpenGL rendering, which a
+# Qt Widgets application never loads; Qt's own translations are unused while the interface is
+# English only (docs/adr/0026).
+UNUSED_QT_FILE_MARKERS = ("opengl32sw", "d3dcompiler")
+UNUSED_QT_FOLDERS = ("translations", "iconengines", "tls", "networkinformation")
+ICO_PLUGIN_MARKER = "qico"
 SENTENCE = "ذهب الطلاب إلى المكتبة لاستعارة الكتب"
 BAKED = str(get_display(arabic_reshaper.reshape(SENTENCE)))
 
@@ -121,6 +127,33 @@ def test_the_build_carries_no_qt_network_library(dist: Path) -> None:
     names = [path.name.lower() for path in dist.rglob("*") if path.is_file() or path.is_symlink()]
 
     assert not [name for name in names if any(marker in name for marker in NETWORK_LIBRARY_MARKERS)]
+
+
+def _qt_files(dist: Path) -> list[Path]:
+    return [
+        path
+        for path in dist.rglob("*")
+        if (path.is_file() or path.is_symlink()) and "pyside6" in (p.lower() for p in path.parts)
+    ]
+
+
+def test_the_build_leaves_out_qt_files_a_widgets_application_never_loads(dist: Path) -> None:
+    files = _qt_files(dist)
+
+    leftovers = [
+        path
+        for path in files
+        if any(marker in path.name.lower() for marker in UNUSED_QT_FILE_MARKERS)
+        or any(folder in (part.lower() for part in path.parts) for folder in UNUSED_QT_FOLDERS)
+    ]
+    assert leftovers == []
+
+
+def test_the_build_keeps_only_the_ico_image_format_the_tray_icons_need(dist: Path) -> None:
+    image_formats = [path for path in _qt_files(dist) if path.parent.name == "imageformats"]
+
+    assert image_formats
+    assert all(ICO_PLUGIN_MARKER in path.name.lower() for path in image_formats)
 
 
 def test_the_build_holds_both_executables(dist: Path) -> None:
