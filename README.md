@@ -46,6 +46,33 @@ and the [known limitations](docs/adr/0008-baked-text-repair-pipeline.md#known-li
 Every repair is checked before it is applied: detection returns a confidence, and text below
 the threshold is left untouched.
 
+## What sets Sahh apart
+
+- **It repairs unshaped, reversed lines.** Text from a PDF often arrives with plain letters in
+  visual order. The letter-order model reads their order from Arabic letter statistics
+  ([ADR 0015](docs/adr/0015-letter-order-model-for-plain-visual-lines.md)) and changes a line
+  only when the evidence is strong. On 11,719 held-out lines it changed no clean line, restored
+  55.84 percent of the visual ones (91.80 percent of lines of eight words or more) and was right
+  on 99.89 percent of the lines it changed; the confirmation set of 6,269 lines gives 55.78
+  and 99.86 percent. The method, the data and the lines it gets wrong are in the
+  [benchmark](docs/benchmarks/plain-order-repair.md).
+- **Ask first, with an Undo that restores everything.** Copied text is never changed until the
+  user accepts, or chooses Auto-fix. Undo puts back every format that was on the clipboard, such
+  as images, copied files and rich text, and so does a wrong-layout conversion
+  ([ADR 0020](docs/adr/0020-preserve-every-clipboard-format-around-a-conversion.md)).
+- **Layouts are data.** Keyboard layouts live in language packs, not in code
+  ([ADR 0009](docs/adr/0009-keyboard-layouts-as-pack-data.md)), so a pack adds a language without
+  a change to Sahh.
+- **It finds the layout pair itself.** The pair is detected from the layouts installed in
+  Windows, and the window's layout is switched to the one the text is now in.
+- **Its own writes stay out of clipboard history.** Sahh marks what it puts on the clipboard so
+  that Windows clipboard history and the cloud clipboard skip it, and it ignores its own writes.
+- **No network code, and a test says so.** An import contract and an architecture test fail the
+  build if the package imports a network module or library
+  ([ADR 0007](docs/adr/0007-no-network-code.md)).
+- **No clipboard text in logs.** The log records fixers, confidence values and lengths, never
+  text ([ADR 0006](docs/adr/0006-in-memory-fix-history.md)).
+
 ## Features
 
 | Feature | Status |
@@ -58,41 +85,45 @@ the threshold is left untouched.
 | Tray application for Windows with clipboard repair: ask first by default, auto-fix on request | Available |
 | Undo of every fix, and a history of the last 20 fixes, kept in memory only | Available |
 | Wrong-layout fix between the Arabic (101) and US English layouts, by hotkey | Available |
-| Settings window for the modes, thresholds and hotkeys | Available |
+| Settings window for the modes, thresholds and hotkeys, and Start with Windows | Available |
+| Per-user Windows installer, with an entry in Settings, Apps and an uninstaller | Available |
+| About with a link to the releases page, and Report a bug with the versions filled in | Available |
 | Pre-shaping for games and applications without Arabic support | Planned |
 | Tray application for Linux (X11 and Wayland) | Planned |
-| Code-signed Windows builds | Planned |
+| Code-signed Windows builds, through the SignPath Foundation program | Planned |
 | Persian and Urdu language packs | Planned |
 
 ## Install
 
 ### Windows
 
-The release is a zip of a one-folder application for 64-bit Windows 10 and 11. Nothing is
-installed and nothing leaves the machine.
+The release is an installer for 64-bit Windows 10 and 11. It installs for the current user, so
+it asks for no administrator rights, and it puts Sahh in `%LOCALAPPDATA%\Programs\Sahh` with a
+Start menu shortcut and an entry in Settings, Apps. Nothing leaves the machine.
 
-1. Download `Sahh-0.1.0-windows-x64.zip` and `SHA256SUMS.txt` from the
+1. Download `Sahh-0.1.0-setup.exe` and `SHA256SUMS.txt` from the
    [latest release](https://github.com/Shishtawyy/sahh/releases/latest).
-2. Check the download. `SHA256SUMS.txt` lists the SHA-256 checksum of the zip; the checksum that
-   PowerShell prints for the file must be the same:
+2. Check the download. `SHA256SUMS.txt` lists the SHA-256 checksum of the installer; the checksum
+   that PowerShell prints for the file must be the same:
 
    ```powershell
-   Get-FileHash .\Sahh-0.1.0-windows-x64.zip -Algorithm SHA256
+   Get-FileHash .\Sahh-0.1.0-setup.exe -Algorithm SHA256
    ```
 
-3. Unzip the file and run `sahh-tray.exe` from the `Sahh` folder. The icon appears in the
+3. Run the installer and keep **Start Sahh** ticked on the last page. The icon appears in the
    notification area.
 
-The build is not code-signed yet. On the first start Windows SmartScreen shows "Windows
-protected your PC". Choose **More info**, then **Run anyway**. The checksum from step 2 is what
-shows that the file is the one published on the release page.
+**Version 0.1.0 is not code-signed yet.** When the installer starts, Windows SmartScreen shows
+"Windows protected your PC". Choose **More info**, then **Run anyway**. The checksum from step 2
+is what shows that the file is the one published on the release page. Signing through the
+[SignPath Foundation](https://signpath.org/) program is planned once the repository is public.
 
-Sahh does not start with Windows by itself. To start it at sign-in, put a shortcut to
-`sahh-tray.exe` in the folder that `shell:startup` opens (Win+R). To remove it, quit it from the
-tray menu and delete the folder; its settings and log stay in the per-user application data
-folder, under `Sahh`.
+Sahh starts with Windows by default, which can be turned off in Settings, General. To remove it,
+use Settings, Apps, Sahh in Windows. The uninstaller stops a running Sahh and removes the Start
+with Windows entry; the settings and the log stay in the per-user application data folder, under
+`Sahh`.
 
-The `Sahh` folder also holds `sahh.exe`, the [command-line tool](#command-line) described below.
+The installation also holds `sahh.exe`, the [command-line tool](#command-line) described below.
 
 ### From source
 
@@ -116,7 +147,7 @@ On Windows, `uv run sahh-tray` starts the tray application from a source checkou
 ## Using the tray application
 
 The tray menu holds the version, the wrong-layout hotkey, **Fix clipboard**, **Recent fixes**,
-**Settings** and **Quit**.
+**Settings**, **About**, **Report a bug** and **Quit**.
 
 ### Wrong-layout fix
 
@@ -157,8 +188,32 @@ in memory and is cleared when Sahh quits.
 ### Settings
 
 **Settings** opens a window with one section per feature: the wrong-layout hotkey and whether
-the layout is switched after a conversion, and the clipboard repair mode, both thresholds and
-the Fix clipboard hotkey. Changes apply at once.
+the layout is switched after a conversion, the clipboard repair mode, both thresholds and the
+Fix clipboard hotkey, and under General whether Sahh starts with Windows. Changes apply at once.
+
+### Start with Windows
+
+Sahh starts when you sign in, unless **Start Sahh with Windows** is cleared in Settings, General.
+The entry is the per-user `Run` value `Sahh`, and Sahh checks it at every start, so it points to
+the copy that is running even if the folder was moved or reinstalled. A run from a source checkout
+never writes it. The uninstaller removes it.
+
+### About and updates
+
+**About** shows the version. **Check for updates** there opens the
+[releases page](https://github.com/Shishtawyy/sahh/releases) in your default browser, where you
+compare the version and download a newer installer. Sahh itself makes no network request and
+never checks for updates in the background
+([ADR 0023](docs/adr/0023-installer-startup-and-links-without-network-code.md)).
+
+### Report a bug
+
+**Report a bug** opens the bug form of the issue tracker in your browser with the Sahh version
+and the Windows version already filled in. Nothing is sent until you submit the form on the
+site, and the form asks for the installed keyboard layouts, the steps and the expected and actual
+results. The log is never attached for you. If it helps, you can attach
+`%LOCALAPPDATA%\Sahh\sahh-tray.log` yourself; it records fixers, confidence values and lengths,
+never the text you copy or select.
 
 ## Command line
 
@@ -237,15 +292,15 @@ network libraries, and CI runs both on every pull request and push to `main`. Th
 and writes only the files and streams named on its command line. The tray application reads the
 clipboard text and the selected text, and writes only the clipboard and the pasted text. Its
 history of fixes stays in memory and is cleared when it quits, and its log records fixers,
-confidence and lengths, never text. The application never checks for updates: a new version
-is a new release that the user chooses to download.
+confidence and lengths, never text. The application never checks for updates by itself. The
+About window and Report a bug only hand an address to your default browser; Sahh opens no
+connection of its own, and a new version is a new release that you choose to download.
 
 ## Roadmap
 
-Release 0.1 brings the Windows tray application. Next come pre-shaping for games and
-applications without Arabic support, the tray application on Linux, code-signed Windows builds
-with an installer and package-manager manifests, then Persian and Urdu packs and a command
-palette. The full plan, with scope and delivery order, is in
+Release 0.1 brings the Windows tray application and its installer. Next come pre-shaping for
+games and applications without Arabic support, the tray application on Linux, code-signed
+Windows builds and package-manager manifests, then Persian and Urdu packs and a command palette. The full plan, with scope and delivery order, is in
 [`docs/design.md`](docs/design.md).
 
 ## How Sahh is built
@@ -275,20 +330,20 @@ from the Unicode Character Database into the Arabic pack
 
 ## Similar tools
 
-Facts are taken from each project's own repository or page. "Planned" marks a Sahh feature
-that does not exist yet.
+Facts are taken from each project's own repository or page. "Planned" marks a Sahh feature that
+does not exist yet.
 
 | Tool | Platforms | What it does | What Sahh adds |
 |---|---|---|---|
-| [arafix](https://github.com/bio-colab/arafix) | Python library, tested on Linux, Windows and macOS; browser playground | Recovers Arabic text extracted from PDFs: reversed words, presentation forms, numbers | Language packs as data files; clipboard repair from the tray, with undo |
-| [python-arabic-reshaper](https://github.com/mpcabd/python-arabic-reshaper) | Python 3 library | Replaces Arabic letters with their contextual forms for software without Arabic support | Repair of text that was already shaped and reordered; pre-shaping from the tray (planned) |
-| [Arabic / Persian Text Shaper](https://github.com/KKING-ar/Arabic-Reshaper) | Offline HTML and JavaScript app | Shapes and reverses Arabic and Persian text for game engines, with harakat and line wrapping to a box width | Repair of broken PDF text; system-wide pre-shaping from the clipboard (planned) |
-| [Arabic Keyboard Layout Fixer](https://github.com/ramensoftware/windhawk-mods/blob/main/mods/arabic-keyboard-layout-fixer.wh.cpp) | Windows, as a Windhawk mod | Converts text mistyped between Arabic and English layouts with a hotkey, in any application | Repair of broken PDF text; layouts defined as language-pack data |
-| [Hawwel](https://github.com/ashrafabdulmn3m/Hawwel) | macOS, Windows, Linux | Converts selected text typed with the wrong layout between English and Arabic, by shortcut | Repair of broken PDF text; pre-shaping (planned) |
-| [Baddel](https://github.com/Mahmood83367/baddel) | macOS 13 or later, Windows 10 and 11, Linux (X11 prototype) | Fixes Arabic and English text typed with the wrong layout, in place, by shortcut, with undo | Repair of broken PDF text; pre-shaping (planned) |
-| [arabic-layout-fixer](https://github.com/Aelassal/arabic_english_layout_fixer) | Windows, macOS, Linux | Replaces selected text typed in the wrong Arabic or English layout, by hotkey, with undo | Repair of broken PDF text; pre-shaping (planned) |
-| [Kright](https://github.com/walteryaron/Kright) | macOS 13 or later, Windows | Fixes text typed in the wrong layout for installed non-Latin and Latin layout pairs, by global hotkey | Repair of broken PDF text; pre-shaping (planned) |
-| [PolterType](https://github.com/Just-Code-NET/PolterType) | Windows, macOS, Linux (Wayland and X11) | Notices typing in the wrong layout, switches the layout and retypes the last word; Arabic is among its languages | Repair of text that is already written, such as copied PDF text |
+| [arafix](https://github.com/bio-colab/arafix) | Python 3.9 or later library and command line; browser demo | Repairs Arabic text extracted from PDFs in visual order, encoded as presentation forms or damaged by encoding errors, and reads native PDFs | Clipboard repair from the tray in any application, with Ask first and Undo |
+| [python-arabic-reshaper](https://github.com/mpcabd/python-arabic-reshaper) | Python 3 library, pure Python | Replaces Arabic letters with their presentation forms for software that cannot shape Arabic, usually with python-bidi for the order | Shaping and reordering from the tray in any application (planned), and repair of text that was already shaped and reversed |
+| [Kright](https://github.com/walteryaron/Kright) | macOS 13 or later and Windows 10 or later, tray application | Fixes text typed in the wrong keyboard layout, in place, by global hotkey, using the installed layouts | Arabic as a first-class pair, and restoring every clipboard format, images and files included |
+
+Several other tools fix wrong-layout typing as well, among them
+[Hawwel](https://github.com/ashrafabdulmn3m/Hawwel),
+[Baddel](https://github.com/Mahmood83367/baddel),
+[arabic-layout-fixer](https://github.com/Aelassal/arabic_english_layout_fixer) and
+[PolterType](https://github.com/Just-Code-NET/PolterType).
 
 ## License
 
@@ -305,10 +360,11 @@ that does not exist yet.
 تجهيز النص متصل الحروف للألعاب والبرامج التي لا تدعم العربية قيد التخطيط. لا يُطبَّق الإصلاح إلا
 عند ثقة كافية.
 
-النسخة 0.1 متاحة لنظام ويندوز: نزّل ملف zip من صفحة الإصدارات في GitHub، وفُكَّ ضغطه، ثم شغّل
-`sahh-tray.exe`. النسخة غير موقّعة رقميًا بعد، لذلك قد تعرض ويندوز رسالة «Windows protected your
-PC»؛ اختر More info ثم Run anyway، وتحقق من الملف بمجموع SHA-256 المنشور مع الإصدار. للتثبيت من
-المصدر اتبع قسم Install أعلاه، والمساهمات مرحّب بها، ولا سيما نماذج النصوص المعطوبة من برامج
-حقيقية.
+النسخة 0.1 متاحة لنظام ويندوز: نزّل ملف التثبيت `Sahh-0.1.0-setup.exe` من صفحة الإصدارات في
+GitHub وشغّله؛ يُثبَّت للمستخدم الحالي دون صلاحيات المسؤول، ويبدأ مع ويندوز ما لم تُلغِ ذلك من
+الإعدادات. النسخة غير موقّعة رقميًا بعد، لذلك قد تعرض ويندوز رسالة «Windows protected your PC»؛
+اختر More info ثم Run anyway، وتحقق من الملف بمجموع SHA-256 المنشور مع الإصدار. التوقيع الرقمي عبر
+برنامج SignPath Foundation مخطَّط له حين يصبح المستودع عامًا. للتثبيت من المصدر اتبع قسم Install
+أعلاه، والمساهمات مرحّب بها، ولا سيما نماذج النصوص المعطوبة من برامج حقيقية.
 
 </div>
