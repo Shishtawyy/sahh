@@ -71,7 +71,9 @@ def test_inno_setup_is_pinned_to_one_version_and_checked_after_the_install() -> 
 
     assert re.search(r'^\s+INNO_SETUP_VERSION: "\d+\.\d+\.\d+"$', text, re.MULTILINE)
     assert "choco install innosetup --version $env:INNO_SETUP_VERSION" in text
-    assert text.count("Test-Pinned") >= 3
+    # The installed version is read before the install, when it is skipped, and again after it.
+    assert text.count("Get-InnoSetup") >= 3
+    assert text.count("$inno.Version -ne $env:INNO_SETUP_VERSION") >= 2
 
 
 def test_the_installer_is_installed_tested_and_uninstalled_before_the_draft_is_created() -> None:
