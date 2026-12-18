@@ -30,6 +30,7 @@ from sahh.core.pack_registry import (
     entry_point_pack_sources,
 )
 from sahh.core.script import TextDirection
+from sahh.core.startup import StartupService
 from sahh.core.undo import UndoService
 from sahh.errors import PackSelectionError, SahhError
 from sahh.fixers.layout_swap import LayoutConversion
@@ -98,6 +99,7 @@ class DesktopRuntime:
     close: Callable[[], None]
     clipboard_repair: ClipboardRepairService | None = None
     clipboard_hotkey_controller: ClipboardRepairHotkeyController | None = None
+    startup: StartupService | None = None
 
 
 def build_services(pack_directories: Sequence[Path] = ()) -> Services:
@@ -178,11 +180,14 @@ if sys.platform == "win32":
         Win32InputApi,
         Win32LayoutApi,
         Win32MessageWaitApi,
+        Win32RunKeyApi,
         extract_clipboard_update_window,
         extract_wm_hotkey_id,
     )
+    from sahh.adapters.windows.startup import WindowsStartupRegistry
     from sahh.adapters.windows.waiting import SentMessagePumpingSleeper
     from sahh.core.clipboard_repair import ClipboardRepairDependencies
+    from sahh.core.startup import launch_command
 
     @dataclass(frozen=True, slots=True)
     class _ClipboardRepairParts:
@@ -311,6 +316,11 @@ if sys.platform == "win32":
             close=close,
             clipboard_repair=None if repair is None else repair.service,
             clipboard_hotkey_controller=None if repair is None else repair.controller,
+            startup=StartupService(
+                WindowsStartupRegistry(Win32RunKeyApi()),
+                # PyInstaller sets sys.frozen; a source run would register the interpreter.
+                launch_command(sys.executable, frozen=bool(getattr(sys, "frozen", False))),
+            ),
         )
 else:
 

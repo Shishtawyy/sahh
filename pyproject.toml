@@ -296,6 +296,7 @@ forbidden_modules = [
     "sahh.ui.target_popup",
     "sahh.ui.repair_prompt",
     "sahh.ui.clipboard_settings_section",
+    "sahh.ui.general_settings_section",
     "sahh.ui.app",
     "sahh.ui.single_instance",
     "sahh.ui.logging_setup",
