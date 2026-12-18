@@ -19,11 +19,13 @@ from sahh.bootstrap import (
     build_services,
 )
 from sahh.core.hotkey import Hotkey
-from sahh.errors import PlatformError, SahhError
+from sahh.errors import PlatformError, SahhError, StartupRegistrationError
 from sahh.ui.clipboard_settings_section import QtClipboardRepairSection
+from sahh.ui.general_settings_section import QtGeneralSection
 from sahh.ui.icons import app_icon_path
 from sahh.ui.logging_setup import APP_DATA_DIR_NAME, configure_tray_logging
 from sahh.ui.presenters.clipboard_settings import ClipboardRepairSectionPresenter
+from sahh.ui.presenters.general_settings import GeneralSectionPresenter
 from sahh.ui.presenters.history import HistoryMenuPresenter
 from sahh.ui.presenters.repair_prompt import RepairPromptPresenter
 from sahh.ui.presenters.settings import (
@@ -193,6 +195,7 @@ def _run_configured_shell(
         if runtime.hotkey_controller is not None:
             presenter.set_active_hotkey(runtime.hotkey_controller.start())
         _start_clipboard_repair(runtime, presenter, view)
+        _apply_startup_setting(runtime)
         logger.info("sahh-tray started")
 
         runner = active.run_loop if active.run_loop is not None else _exec_application
@@ -235,7 +238,10 @@ def _build_settings_window(
 ) -> tuple[QtSettingsWindow, SettingsWindowPresenter]:
     wrong_layout_section = QtWrongLayoutSection(display_layout=runtime.display_layout)
     clipboard_section = QtClipboardRepairSection(display_layout=runtime.display_layout)
-    settings_window = QtSettingsWindow(sections=(wrong_layout_section, clipboard_section))
+    general_section = QtGeneralSection()
+    settings_window = QtSettingsWindow(
+        sections=(wrong_layout_section, clipboard_section, general_section)
+    )
     wrong_layout_presenter = WrongLayoutSectionPresenter(
         view=wrong_layout_section,
         settings_store=runtime.settings_store,
@@ -252,9 +258,15 @@ def _build_settings_window(
         on_hotkey_changed=on_clipboard_hotkey_changed,
     )
     clipboard_section.bind_presenter(clipboard_presenter)
+    general_presenter = GeneralSectionPresenter(
+        view=general_section,
+        settings_store=runtime.settings_store,
+        startup=runtime.startup,
+    )
+    general_section.bind_presenter(general_presenter)
     settings_presenter = SettingsWindowPresenter(
         window=settings_window,
-        sections=(wrong_layout_presenter, clipboard_presenter),
+        sections=(wrong_layout_presenter, clipboard_presenter, general_presenter),
     )
     return settings_window, settings_presenter
 
@@ -285,6 +297,17 @@ def _start_clipboard_repair(
         # The manual action and its hotkey still work without the watcher.
         logger.warning("cannot watch the clipboard: %s", error)
         view.notify(PRODUCT_NAME, f"Copied text will not be checked: {error}")
+
+
+def _apply_startup_setting(runtime: DesktopRuntime) -> None:
+    if runtime.startup is None:
+        return
+    enabled = runtime.settings_store.load().start_with_windows
+    try:
+        runtime.startup.apply(enabled=enabled)
+    except StartupRegistrationError as error:
+        # A sign-in entry that cannot change is not worth stopping the tray for.
+        logger.warning("cannot update the sign-in entry: %s", error)
 
 
 def _build_hotkey_binding(runtime: DesktopRuntime) -> TrayHotkeyBinding:

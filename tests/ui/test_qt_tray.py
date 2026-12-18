@@ -36,6 +36,7 @@ from sahh.ui.app import (
     run_tray,
 )
 from sahh.ui.clipboard_settings_section import QtClipboardRepairSection
+from sahh.ui.general_settings_section import QtGeneralSection
 from sahh.ui.presenters.history import HistoryMenuPresenter
 from sahh.ui.presenters.tray import SystemTheme, TrayHotkeyBinding, TrayPresenter
 from sahh.ui.qt import HistoryHandlers, QtThemeSource, QtTrayView, color_scheme_to_theme
@@ -713,6 +714,7 @@ def test_run_tray_wires_clipboard_repair_into_the_tray_prompt_and_settings(
         assert [type(section) for section in window.sections] == [
             QtWrongLayoutSection,
             QtClipboardRepairSection,
+            QtGeneralSection,
         ]
         return EXIT_OK
 
