@@ -10,6 +10,7 @@ if sys.platform == "win32":
     import struct
     import threading
     import time
+    import uuid
     from collections.abc import Iterator, Sequence
     from ctypes import wintypes
 
@@ -37,6 +38,7 @@ if sys.platform == "win32":
         Win32InputApi,
         Win32LayoutApi,
         Win32MessageWaitApi,
+        Win32RunKeyApi,
         build_native_msg_buffer,
         extract_clipboard_update_window,
         extract_wm_hotkey_id,
@@ -362,3 +364,20 @@ if sys.platform == "win32":
         hotkey_buf, hotkey_addr = build_native_msg_buffer(WM_HOTKEY, 7)
         assert hotkey_buf is not None
         assert extract_clipboard_update_window(hotkey_addr) is None
+
+    def test_the_run_key_round_trips_a_value_and_forgets_it() -> None:
+        # A throwaway name keeps the user's real startup entry out of the test.
+        name = f"SahhTest-{uuid.uuid4().hex}"
+        api = Win32RunKeyApi()
+        command = r'"C:\Test Folder\sahh-tray.exe"'
+        try:
+            assert api.read_value(name) is None
+            api.write_value(name, command)
+            assert api.read_value(name) == command
+            api.delete_value(name)
+            assert api.read_value(name) is None
+        finally:
+            api.delete_value(name)
+
+    def test_deleting_a_missing_run_value_is_not_an_error() -> None:
+        Win32RunKeyApi().delete_value(f"SahhTest-{uuid.uuid4().hex}")

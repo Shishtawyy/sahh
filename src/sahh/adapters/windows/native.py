@@ -40,6 +40,7 @@ if sys.platform == "win32":
     MAX_FORMAT_NAME_LENGTH = 255
     KEYBOARD_LAYOUTS_REG_PATH = r"SYSTEM\CurrentControlSet\Control\Keyboard Layouts"
     LAYOUT_ID_VALUE_NAME = "Layout Id"
+    RUN_KEY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
     # These virtual keys sit on the extended part of the keyboard; without the flag the
     # system reads them as their left-hand or numeric-keypad twins.
     EXTENDED_KEYS = frozenset({VK_LWIN, VK_RWIN, VK_RCONTROL, VK_RMENU})
@@ -470,6 +471,37 @@ if sys.platform == "win32":
             return int(raw, HEXADECIMAL)
         except ValueError:
             return None
+
+    class Win32RunKeyApi:
+        """``RunKeyApi`` over the Run key of ``HKEY_CURRENT_USER``."""
+
+        def read_value(self, name: str) -> str | None:
+            """Return the string value ``name``, or ``None`` if it is missing or not a string."""
+            try:
+                with winreg.OpenKey(
+                    winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_QUERY_VALUE
+                ) as key:
+                    data, _ = winreg.QueryValueEx(key, name)
+            except FileNotFoundError:
+                return None
+            return data if isinstance(data, str) else None
+
+        def write_value(self, name: str, data: str) -> None:
+            """Create or replace the string value ``name``."""
+            with winreg.CreateKeyEx(
+                winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_SET_VALUE
+            ) as key:
+                winreg.SetValueEx(key, name, 0, winreg.REG_SZ, data)
+
+        def delete_value(self, name: str) -> None:
+            """Delete the value ``name``; nothing happens if it is missing."""
+            try:
+                with winreg.OpenKey(
+                    winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_SET_VALUE
+                ) as key:
+                    winreg.DeleteValue(key, name)
+            except FileNotFoundError:
+                return
 
     class Win32FocusApi:
         """``FocusApi`` over user32."""
