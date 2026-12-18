@@ -158,6 +158,22 @@ jobs:
             release/windows/sahh.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
           if (-not (Test-Path "dist/release/$env:INSTALLER_NAME")) { throw "$env:INSTALLER_NAME was not built" }
+      # Sizes are reported, never enforced: a run summary shows when a change makes the download
+      # heavier, without failing a build over runner noise.
+      - name: Report sizes
+        shell: pwsh
+        run: |
+          function Megabytes([long] $bytes) { '{0:N1} MB' -f ($bytes / 1MB) }
+          $folder = (Get-ChildItem dist/sahh -Recurse -File | Measure-Object Length -Sum).Sum
+          $installer = (Get-Item "dist/release/$env:INSTALLER_NAME").Length
+          $package = (Get-Item "dist/msix/$env:MSIX_NAME").Length
+          @(
+            '| Artifact | Size |',
+            '| --- | --- |',
+            "| Application folder | $(Megabytes $folder) |",
+            "| $env:INSTALLER_NAME | $(Megabytes $installer) |",
+            "| $env:MSIX_NAME | $(Megabytes $package) |"
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - name: Checksums
         run: uv run --group release python -m tools.release checksums -o dist/release/SHA256SUMS.txt "dist/release/$INSTALLER_NAME"
       - name: Silent install

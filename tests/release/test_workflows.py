@@ -174,3 +174,12 @@ def test_the_msix_smoke_test_uses_the_reserved_package_name() -> None:
     assert "LocalCache\\Local\\Sahh\\sahh-tray.log" in text
     assert "Add-AppxPackage -Register" in text
     assert "Remove-AppxPackage" in text
+
+
+def test_the_release_job_reports_artifact_sizes_without_enforcing_them() -> None:
+    text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    report = text[text.index("- name: Report sizes") : text.index("- name: Checksums")]
+
+    assert "GITHUB_STEP_SUMMARY" in report
+    assert "throw" not in report
+    assert "exit 1" not in report
