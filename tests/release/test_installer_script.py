@@ -92,3 +92,8 @@ def test_an_installation_can_start_sahh_but_never_silently(script: str) -> None:
     assert run is not None
     assert "postinstall" in run.group("body")
     assert "skipifsilent" in run.group("body")
+
+
+def test_the_apps_list_names_the_application_without_a_version(script: str) -> None:
+    # The smoke test expects DisplayName "Sahh"; the version has its own column.
+    assert re.search(r"^UninstallDisplayName=\{#AppName\}$", script, re.MULTILINE)
