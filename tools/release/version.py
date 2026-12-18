@@ -11,6 +11,8 @@ PROJECT_FILE = REPOSITORY_ROOT / "pyproject.toml"
 PRODUCT_NAME = "Sahh"
 TAG_PREFIX = "v"
 FILE_VERSION_PARTS = 4
+# Each part of a package version is a 16-bit number.
+MSIX_PART_LIMIT = 65535
 _NUMERIC_VERSION = re.compile(r"\d+(?:\.\d+){0,3}")
 
 
@@ -46,6 +48,11 @@ def installer_name(version: str) -> str:
     return f"{PRODUCT_NAME}-{version}-setup.exe"
 
 
+def msix_name(version: str) -> str:
+    """Return the file name of the MSIX package of ``version``."""
+    return f"{PRODUCT_NAME}-{version}.msix"
+
+
 def check_tag(tag: str, version: str) -> None:
     """Fail unless ``tag`` is exactly the tag of ``version``.
 
@@ -77,3 +84,22 @@ def windows_file_version(version: str) -> tuple[int, int, int, int]:
     parts += [0] * (FILE_VERSION_PARTS - len(parts))
     first, second, third, fourth = parts
     return first, second, third, fourth
+
+
+def msix_version(version: str) -> str:
+    """Return ``version`` as a package version for the Microsoft Store.
+
+    A package version has four 16-bit parts, and the Store requires the fourth to be 0, since it
+    keeps that part for its own use. A pre-release suffix is dropped, as for the file version.
+
+    Raises:
+        ReleaseError: If ``version`` has a non-zero fourth part or a part above 65535.
+    """
+    parts = windows_file_version(version)
+    if parts[-1] != 0:
+        message = f"version {version!r} sets the fourth part, which the Store reserves"
+        raise ReleaseError(message)
+    if any(part > MSIX_PART_LIMIT for part in parts):
+        message = f"version {version!r} has a part above {MSIX_PART_LIMIT}"
+        raise ReleaseError(message)
+    return ".".join(str(part) for part in parts)

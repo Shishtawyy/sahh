@@ -5,6 +5,8 @@ Usage:
     uv run python -m tools.release check-tag TAG
     uv run python -m tools.release file-version
     uv run python -m tools.release installer-name
+    uv run python -m tools.release msix-version
+    uv run python -m tools.release msix-name
     uv run python -m tools.release checksums -o FILE FILE...
 """
 
@@ -18,6 +20,8 @@ from tools.release.errors import ReleaseError
 from tools.release.version import (
     check_tag,
     installer_name,
+    msix_name,
+    msix_version,
     project_version,
     windows_file_version,
 )
@@ -60,6 +64,16 @@ def _installer_name(_arguments: argparse.Namespace, out: TextIO) -> int:
     return EXIT_OK
 
 
+def _msix_version(_arguments: argparse.Namespace, out: TextIO) -> int:
+    out.write(f"{msix_version(project_version())}\n")
+    return EXIT_OK
+
+
+def _msix_name(_arguments: argparse.Namespace, out: TextIO) -> int:
+    out.write(f"{msix_name(project_version())}\n")
+    return EXIT_OK
+
+
 def _checksums(arguments: argparse.Namespace, _out: TextIO) -> int:
     lines = checksum_lines(arguments.files)
     arguments.output.write_text(lines, encoding=CHECKSUM_ENCODING, newline="\n")
@@ -78,6 +92,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands.add_parser("installer-name", help="print the installer file name").set_defaults(
         handler=_installer_name
+    )
+    commands.add_parser("msix-version", help="print the four-part package version").set_defaults(
+        handler=_msix_version
+    )
+    commands.add_parser("msix-name", help="print the MSIX package file name").set_defaults(
+        handler=_msix_name
     )
     checksums = commands.add_parser("checksums", help="write SHA-256 checksums")
     checksums.add_argument("-o", "--output", type=Path, required=True)
