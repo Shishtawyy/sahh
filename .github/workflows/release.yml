@@ -1,7 +1,7 @@
 name: Release
 
-# A pushed v* tag runs the gate, builds the Windows archive, tests the build and creates a draft
-# release. The draft is published by hand. A manual run does everything except create the draft,
+# A pushed v* tag runs the gate, builds the Windows installer, tests a silent install and
+# uninstall and creates a draft release. The draft is published by hand. A manual run does everything except create the draft,
 # which checks the build on a runner before a tag is pushed.
 on:
   push:
@@ -65,6 +65,10 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # The runner image carries an Inno Setup of its own; the step below uses it only if it is
+      # this version and installs this one otherwise, so a changed image cannot change the build.
+      INNO_SETUP_VERSION: "6.7.1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,35 +79,70 @@ jobs:
           enable-cache: true
       - name: Install
         run: uv sync --locked --group release
-      - name: Build
-        run: uv run --group release pyinstaller --noconfirm --clean release/windows/sahh.spec
-      - name: Package
-        run: uv run --group release python -m tools.release package dist/sahh dist/release
-      - name: Checksums
-        run: uv run --group release python -m tools.release checksums -o dist/release/SHA256SUMS.txt dist/release/*.zip
-      - name: Unpack the archive
+      - name: Names derived from the project version
+        run: |
+          {
+            echo "VERSION=$(uv run --group release python -m tools.release version)"
+            echo "FILE_VERSION=$(uv run --group release python -m tools.release file-version)"
+            echo "INSTALLER_NAME=$(uv run --group release python -m tools.release installer-name)"
+          } >> "$GITHUB_ENV"
+      - name: Pin Inno Setup
         shell: pwsh
-        run: Expand-Archive -Path (Get-Item dist/release/*.zip).FullName -DestinationPath dist/unpacked
-      # The tests start the executables of the unpacked archive, which is what users receive: the
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          $pinned = "(^|\D)$([regex]::Escape($env:INNO_SETUP_VERSION))(\D|$)"
+          function Test-Pinned {
+            if (-not (Test-Path $iscc)) { return $false }
+            $banner = & $iscc '/?' 2>&1 | Out-String
+            $file = (Get-Item $iscc).VersionInfo
+            return ($banner -match $pinned) -or ($file.ProductVersion -match $pinned) -or ($file.FileVersion -match $pinned)
+          }
+          if (-not (Test-Pinned)) {
+            choco install innosetup --version $env:INNO_SETUP_VERSION --no-progress --yes
+            if ($LASTEXITCODE -ne 0) { throw "choco could not install Inno Setup $env:INNO_SETUP_VERSION" }
+          }
+          if (-not (Test-Pinned)) { throw "Inno Setup $env:INNO_SETUP_VERSION is not the installed version" }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build the application
+        run: uv run --group release pyinstaller --noconfirm --clean release/windows/sahh.spec
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/release | Out-Null
+          & $env:ISCC "/DAppVersion=$env:VERSION" "/DAppFileVersion=$env:FILE_VERSION" `
+            "/DSourceDir=$((Resolve-Path dist/sahh).Path)" "/DOutputDir=$((Resolve-Path dist/release).Path)" `
+            release/windows/sahh.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "dist/release/$env:INSTALLER_NAME")) { throw "$env:INSTALLER_NAME was not built" }
+      - name: Checksums
+        run: uv run --group release python -m tools.release checksums -o dist/release/SHA256SUMS.txt "dist/release/$INSTALLER_NAME"
+      - name: Silent install
+        shell: pwsh
+        run: ./release/windows/smoke-test-installer.ps1 -Action Install -Installer (Resolve-Path "dist/release/$env:INSTALLER_NAME").Path -Version $env:VERSION
+      # The tests start the executables of the installed copy, which is what users run: the
       # version, every pack and fixer the entry points name, the bundled icons, and the tray
       # application staying up. Without SAHH_FROZEN_DIST they would be skipped, so the variable
       # is set here and the step lists any skip.
-      - name: Test the archive
-        env:
-          SAHH_FROZEN_DIST: ${{ github.workspace }}/dist/unpacked/Sahh
-        run: uv run --group release pytest tests/release/test_frozen_build.py --no-cov -rs -p no:cacheprovider
+      - name: Test the installed copy
+        shell: pwsh
+        run: |
+          $env:SAHH_FROZEN_DIST = Join-Path $env:LOCALAPPDATA 'Programs\Sahh'
+          uv run --group release pytest tests/release/test_frozen_build.py --no-cov -rs -p no:cacheprovider
+          if ($LASTEXITCODE -ne 0) { throw "the frozen-build tests failed" }
+      - name: Silent uninstall
+        shell: pwsh
+        run: ./release/windows/smoke-test-installer.ps1 -Action Uninstall -Installer (Resolve-Path "dist/release/$env:INSTALLER_NAME").Path -Version $env:VERSION
       - name: Create the draft release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          version="$(uv run --group release python -m tools.release version)"
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --draft \
             --verify-tag \
-            --title "Sahh $version" \
+            --title "Sahh $VERSION" \
             --notes-file release/windows/release-notes.md \
-            "dist/release/Sahh-$version-windows-x64.zip" \
+            "dist/release/$INSTALLER_NAME" \
             dist/release/SHA256SUMS.txt
