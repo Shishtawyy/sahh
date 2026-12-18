@@ -131,8 +131,20 @@ jobs:
       - name: Pack the Store package
         shell: pwsh
         run: |
-          $makeappx = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin\$env:WINDOWS_SDK_VERSION\x64\makeappx.exe"
-          if (-not (Test-Path $makeappx)) { throw "Windows SDK $env:WINDOWS_SDK_VERSION has no makeappx.exe on this runner" }
+          $sdk = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin\$env:WINDOWS_SDK_VERSION\x64"
+          $makepri = Join-Path $sdk 'makepri.exe'
+          $makeappx = Join-Path $sdk 'makeappx.exe'
+          foreach ($tool in $makepri, $makeappx) {
+            if (-not (Test-Path $tool)) { throw "Windows SDK $env:WINDOWS_SDK_VERSION has no $(Split-Path -Leaf $tool) on this runner" }
+          }
+          # The logos carry scale and target-size qualifiers; resources.pri maps the names in the
+          # manifest to them. MakePri indexes a copy of the manifest and logos only.
+          uv run --group release python -m tools.release msix-resource-sources --layout dist/msix-layout --output dist/msix-resources
+          if ($LASTEXITCODE -ne 0) { throw "the resource sources could not be written" }
+          & $makepri createconfig /cf dist/msix-priconfig.xml /dq en-US /pv 10.0.0 /o
+          if ($LASTEXITCODE -ne 0) { throw "MakePri createconfig failed with exit code $LASTEXITCODE" }
+          & $makepri new /pr dist/msix-resources /cf dist/msix-priconfig.xml /mn dist/msix-resources/AppxManifest.xml /of dist/msix-layout/resources.pri /o
+          if ($LASTEXITCODE -ne 0) { throw "MakePri new failed with exit code $LASTEXITCODE" }
           New-Item -ItemType Directory -Force dist/msix | Out-Null
           # Packing validates the manifest against the schema; the Store signs the package.
           & $makeappx pack /d dist/msix-layout /p "dist/msix/$env:MSIX_NAME" /o

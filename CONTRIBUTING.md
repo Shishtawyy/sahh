@@ -110,11 +110,24 @@ installer, tests a silent install and uninstall, and drafts the release, and the
 it by hand ([ADR 0022](docs/adr/0022-windows-release-packaging.md),
 [ADR 0023](docs/adr/0023-installer-startup-and-links-without-network-code.md)).
 
-The Microsoft Store package is packed from the same build with MakeAppx from the Windows SDK
-(10.0.26100.0 in the release workflow). Lay out the package folder, then pack it:
+The Microsoft Store package is packed from the same build with MakePri and MakeAppx from the
+Windows SDK (10.0.26100.0 in the release workflow). Lay out the package folder, index its logos
+into `resources.pri`, then pack it:
 
 ```bash
 uv run python -m tools.release msix-layout --source dist/sahh --output dist/msix-layout
+```
+
+```bash
+uv run python -m tools.release msix-resource-sources --layout dist/msix-layout --output dist/msix-resources
+```
+
+```bash
+makepri.exe createconfig /cf dist\msix-priconfig.xml /dq en-US /pv 10.0.0 /o
+```
+
+```bash
+makepri.exe new /pr dist\msix-resources /cf dist\msix-priconfig.xml /mn dist\msix-resources\AppxManifest.xml /of dist\msix-layout\resources.pri /o
 ```
 
 ```bash

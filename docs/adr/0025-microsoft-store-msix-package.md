@@ -24,6 +24,12 @@ Windows 10 1903 and later, files that already exist are changed in place.
   logos beside it. `python -m tools.release msix-layout` writes that folder from
   `release/windows/msix/AppxManifest.xml` and `release/windows/msix/Assets`; MakeAppx from the
   Windows SDK packs it to `Sahh-<version>.msix` and validates the manifest against the schema.
+- The manifest names each logo without qualifiers, and the files carry scale and target-size
+  qualifiers. Windows maps one to the other only through a package resource index, so MakePri
+  from the same SDK writes `resources.pri` into the layout before packing. It indexes a copy of
+  the manifest and the logos (`msix-resource-sources`) rather than the whole layout, because it
+  reads every folder name as a possible qualifier and the PyInstaller build holds folders it was
+  never meant to read.
 - The manifest declares the reserved identity, display name Sahh, x64, one application
   `Sahh` running `sahh-tray.exe` as `Windows.FullTrustApplication` with `rescap:runFullTrust`,
   and `Windows.Desktop` from 10.0.18362.0 (1903), the first release that merges created `AppData`
@@ -121,5 +127,5 @@ language.
   `Run` value of the installer stays until the installer is uninstalled.
 - The release job is longer and needs the Windows SDK of the runner image.
 - About's Check for updates still opens the GitHub releases page in the packaged copy.
-- Not verified on Windows: the MakeAppx run, registration in developer mode on the runner, the
+- Not verified on Windows: the MakePri and MakeAppx runs, registration in developer mode on the runner, the
   StartupTask calls through PyWinRT in the frozen build, and certification.

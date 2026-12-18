@@ -12,11 +12,13 @@ from tools.release.msix import (
     MANIFEST_NAME,
     PUBLISHER,
     PUBLISHER_DISPLAY_NAME,
+    RESOURCE_INDEX_NAME,
     STORE_ID,
     build_layout,
     package_family_name,
     publisher_id,
     render_manifest,
+    write_resource_sources,
 )
 from tools.release.version import msix_version, project_version
 
@@ -164,3 +166,37 @@ def test_a_layout_folder_that_is_not_empty_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(ReleaseError, match="not empty"):
         build_layout(source, layout, "0.1.0.0")
+
+
+def test_the_resource_index_is_named_as_windows_looks_it_up() -> None:
+    assert RESOURCE_INDEX_NAME == "resources.pri"
+
+
+def test_the_resource_sources_are_the_manifest_and_the_logos_only(tmp_path: Path) -> None:
+    layout = tmp_path / "layout"
+    build_layout(_build(tmp_path), layout, "0.1.0.0")
+    sources = tmp_path / "resources"
+
+    write_resource_sources(layout, sources)
+
+    assert sorted(path.name for path in sources.iterdir()) == sorted(["Assets", MANIFEST_NAME])
+    assert (sources / MANIFEST_NAME).read_bytes() == (layout / MANIFEST_NAME).read_bytes()
+    assert sorted(path.name for path in (sources / "Assets").iterdir()) == sorted(
+        path.name for path in ASSET_DIR.iterdir()
+    )
+
+
+def test_resource_sources_need_a_layout_with_a_manifest(tmp_path: Path) -> None:
+    with pytest.raises(ReleaseError, match=MANIFEST_NAME):
+        write_resource_sources(tmp_path / "layout", tmp_path / "resources")
+
+
+def test_a_resource_sources_folder_that_is_not_empty_is_refused(tmp_path: Path) -> None:
+    layout = tmp_path / "layout"
+    build_layout(_build(tmp_path), layout, "0.1.0.0")
+    sources = tmp_path / "resources"
+    sources.mkdir()
+    (sources / "left-over.txt").write_text("old", encoding="utf-8")
+
+    with pytest.raises(ReleaseError, match="not empty"):
+        write_resource_sources(layout, sources)
