@@ -140,6 +140,8 @@ Model-View-Presenter (ADR 0002, ADR 0016):
 | `presenters.tray` | Qt-free `TrayPresenter`, `TrayViewModel` and `ThemeSource` / `TrayView` protocols; maps light and dark themes to black and white tray icons, formats the active hotkey and runs Fix clipboard |
 | `presenters.history` | Qt-free `HistoryMenuPresenter` and view models formatting the last 20 fixes and invoking `UndoService` on demand; *Restore original* only for clipboard fixes |
 | `presenters.repair_prompt` | Qt-free `RepairPromptPresenter` implementing `RepairPrompt`: Fix and Ignore offers, Undo notices, expiry without side effects |
+| `presenters.about` | Qt-free `AboutPresenter` and `BugReportPresenter`: the version, and the releases and bug form addresses handed to a `UrlOpener` |
+| `presenters.general_settings` | Qt-free `GeneralSectionPresenter` saving Start with Windows immediately and applying it |
 | `presenters.clipboard_settings` | Qt-free `ClipboardRepairSectionPresenter` saving the clipboard mode, thresholds in percent and hotkey immediately |
 | `presenters.settings` | Qt-free `SettingsWindowPresenter` and `WrongLayoutSectionPresenter` applying settings immediately through `SettingsStore` |
 | `presenters.hotkey_recorder` | Qt-free `HotkeyRecorderPresenter` and view model validating captured key combinations |
@@ -148,6 +150,9 @@ Model-View-Presenter (ADR 0002, ADR 0016):
 | `hotkey_recorder` | Reusable `QtHotkeyRecorderWidget` reading physical virtual keys across layouts |
 | `settings_window` | Single-instance `QtSettingsWindow` and `QtWrongLayoutSection` structured as independent sections |
 | `clipboard_settings_section` | `QtClipboardRepairSection`: mode, Ask first and Auto-fix thresholds, and the Fix clipboard hotkey |
+| `general_settings_section` | `QtGeneralSection`: Start Sahh with Windows, applied through `StartupService` |
+| `about_window` | `QtAboutWindow`: version, Check for updates and Close |
+| `url_opener` | `QtUrlOpener` over `QDesktopServices.openUrl`; the only way Sahh reaches a web address |
 | `repair_prompt` | `QtRepairPrompt`: frameless, focus-free prompt beside the tray icon with an expiry timer |
 | `target_popup` | `QtTargetPopup` and `QtTargetLayoutPicker` popup list near the cursor for 3+ usable layouts |
 | `icons` | Resolves `sahh.ico`, `tray-black.ico` and `tray-white.ico` from wheel assets or the repository checkout |
@@ -164,16 +169,20 @@ and stores user preferences in `settings.toml` under the per-user configuration 
 
 ## Packaging and release
 
-The Windows build is described in [ADR 0022](adr/0022-windows-release-packaging.md).
+The Windows build is described in [ADR 0022](adr/0022-windows-release-packaging.md) and its
+installer in [ADR 0023](adr/0023-installer-startup-and-links-without-network-code.md).
 
 | Path | Responsibility |
 |---|---|
 | `release/windows/sahh.spec` | PyInstaller spec: one folder holding the windowed `sahh-tray` and the console `sahh`, with the distribution metadata, the language packs and the icons |
 | `release/windows/entry_tray.py`, `entry_cli.py` | Entry scripts that call `sahh.ui.app.main` and `sahh.cli.main.main` |
+| `release/windows/sahh.iss` | Inno Setup script: per-user installer, Start menu shortcut, Apps entry, stop of a running Sahh, removal of the startup entry |
+| `release/windows/smoke-test-installer.ps1` | Silent install and uninstall checks run by the release workflow |
 | `release/windows/release-notes.md` | Notes attached to the draft release: install, SmartScreen and checksum verification |
-| `tools/release` | Version single source (`pyproject.toml`), tag check, deterministic zip and `SHA256SUMS.txt` helpers, run as `python -m tools.release` |
-| `tests/release` | Unit tests for the helpers and the workflow, and the frozen-build tests that run when `SAHH_FROZEN_DIST` names a built folder |
-| `.github/workflows/release.yml` | Runs on a pushed `v*` tag: the gate, the build, the frozen-build tests, then a draft release |
+| `tools/release` | Version single source (`pyproject.toml`), tag check, installer and file version names, and `SHA256SUMS.txt`, run as `python -m tools.release` |
+| `tests/release` | Unit tests for the helpers, the workflow, the installer script and the issue forms, and the frozen-build tests that run when `SAHH_FROZEN_DIST` names a built folder |
+| `.github/workflows/release.yml` | Runs on a pushed `v*` tag: the gate, the build, the installer, the silent install and uninstall, then a draft release |
+| `.github/ISSUE_TEMPLATE` | Bug and feature issue forms; blank issues are off |
 
 `sahh fixers list` prints every discovered fixer with its compatible packs, so a frozen build can
 be checked against the entry points without importing Python.

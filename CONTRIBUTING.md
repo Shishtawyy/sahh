@@ -78,7 +78,9 @@ uv run coverage report --include="*/sahh/core/*" --fail-under=90
 
 ## Building the Windows application
 
-The release build uses PyInstaller from the `release` dependency group. Build on Windows:
+The release build uses PyInstaller and Inno Setup 6.7.1. PyInstaller comes from the `release`
+dependency group; install Inno Setup from [jrsoftware.org](https://jrsoftware.org/isdl.php) or with
+`choco install innosetup --version 6.7.1`. Build on Windows:
 
 ```bash
 uv sync --group release
@@ -94,9 +96,19 @@ The folder `dist/sahh` holds `sahh-tray` and `sahh`. Point the frozen-build test
 SAHH_FROZEN_DIST=dist/sahh uv run pytest tests/release/test_frozen_build.py --no-cov
 ```
 
-The version comes from `pyproject.toml` only. A release is a tag `vX.Y.Z` that matches it; the
-release workflow builds a draft release and the owner publishes it by hand
-([ADR 0022](docs/adr/0022-windows-release-packaging.md)).
+To build the installer, compile `release/windows/sahh.iss` with the version, the file version and
+the folder:
+
+```bash
+ISCC.exe /DAppVersion=0.1.0 /DAppFileVersion=0.1.0.0 /DSourceDir=dist\sahh /DOutputDir=dist\release release\windows\sahh.iss
+```
+
+The result is `dist/release/Sahh-0.1.0-setup.exe`. The version comes from `pyproject.toml` only;
+`python -m tools.release version`, `file-version` and `installer-name` print the values the
+workflow passes. A release is a tag `vX.Y.Z` that matches it; the release workflow builds the
+installer, tests a silent install and uninstall, and drafts the release, and the owner publishes
+it by hand ([ADR 0022](docs/adr/0022-windows-release-packaging.md),
+[ADR 0023](docs/adr/0023-installer-startup-and-links-without-network-code.md)).
 
 ## Language packs
 
