@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -14,7 +15,13 @@ if TYPE_CHECKING:
     from sahh.core.fixer import Fixer
     from sahh.core.language_pack import LanguagePack
     from sahh.core.layout import KeyboardLayout
-    from sahh.core.ports import Notifier, RepairPrompt, SettingsStore, TargetLayoutPicker
+    from sahh.core.ports import (
+        InputBox,
+        Notifier,
+        RepairPrompt,
+        SettingsStore,
+        TargetLayoutPicker,
+    )
 
 from sahh.adapters.settings import TomlSettingsStore
 from sahh.core.clipboard_hotkey import ClipboardRepairHotkeyController
@@ -22,6 +29,8 @@ from sahh.core.clipboard_repair import ClipboardRepairService
 from sahh.core.fixer_registry import FixerRegistry
 from sahh.core.history import FixHistory
 from sahh.core.hotkey_manager import LayoutHotkeyController
+from sahh.core.input_box import InputBoxDependencies, InputBoxService
+from sahh.core.input_box_hotkey import InputBoxHotkeyController
 from sahh.core.layout_fix import LayoutFixDependencies, LayoutFixService
 from sahh.core.pack_registry import (
     DirectoryPackSource,
@@ -30,10 +39,12 @@ from sahh.core.pack_registry import (
     entry_point_pack_sources,
 )
 from sahh.core.script import TextDirection
+from sahh.core.shaping import ShapingMode
 from sahh.core.startup import StartupService
 from sahh.core.undo import UndoService
 from sahh.errors import PackSelectionError, SahhError
 from sahh.fixers.layout_swap import LayoutConversion
+from sahh.fixers.preshape import PreshapeFactory
 
 logger = logging.getLogger(__name__)
 
@@ -61,8 +72,14 @@ class Services:
             FixerNotFoundError: If no fixer has identifier ``fixer_id``.
             CapabilityMismatchError: If the pack lacks the data the fixer needs.
         """
-        pack = self.packs.get(pack_id) if pack_id is not None else self._only_pack_for(fixer_id)
+        pack = self.select_pack(fixer_id, pack_id)
         return self.fixers.create(fixer_id, pack)
+
+    def select_pack(self, fixer_id: str, pack_id: str | None = None) -> LanguagePack:
+        """Return ``pack_id`` if given, or the single loaded pack compatible with ``fixer_id``."""
+        if pack_id is not None:
+            return self.packs.get(pack_id)
+        return self._only_pack_for(fixer_id)
 
     def _only_pack_for(self, fixer_id: str) -> LanguagePack:
         compatible = [
@@ -84,6 +101,7 @@ class DesktopHooks:
     target_picker: TargetLayoutPicker
     platform: str = sys.platform
     repair_prompt: RepairPrompt | None = None
+    input_box: InputBox | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +118,8 @@ class DesktopRuntime:
     clipboard_repair: ClipboardRepairService | None = None
     clipboard_hotkey_controller: ClipboardRepairHotkeyController | None = None
     startup: StartupService | None = None
+    input_box_service: InputBoxService | None = None
+    input_box_hotkey_controller: InputBoxHotkeyController | None = None
 
 
 def build_services(pack_directories: Sequence[Path] = ()) -> Services:
@@ -131,6 +151,7 @@ def select_rtl_display_layout(services: Services) -> KeyboardLayout | None:
 # The clipboard watcher offers only this fixer; the others report high confidence on any clean
 # text of their script (docs/architecture.md, "Adding a fixer").
 CLIPBOARD_FIXER_ID = "baked_repair"
+PRESHAPE_FIXER_ID = "preshape"
 
 
 def _clipboard_fixer(services: Services) -> Fixer | None:
@@ -138,6 +159,16 @@ def _clipboard_fixer(services: Services) -> Fixer | None:
         return services.create_fixer(CLIPBOARD_FIXER_ID)
     except SahhError as error:
         logger.warning("clipboard repair is off: %s", error)
+        return None
+
+
+def _preshape_fixers(services: Services) -> dict[ShapingMode, Fixer] | None:
+    try:
+        # The pack must declare the capability; each mode then gets its own fixer instance.
+        pack = services.select_pack(PRESHAPE_FIXER_ID)
+        return {mode: PreshapeFactory(mode).create(pack) for mode in ShapingMode}
+    except SahhError as error:
+        logger.warning("pre-shaping input box is off: %s", error)
         return None
 
 
@@ -236,6 +267,58 @@ if sys.platform == "win32":
         )
         return _ClipboardRepairWiring(service, watcher, controller)
 
+    @dataclass(frozen=True, slots=True)
+    class _InputBoxParts:
+        """Shared desktop objects the pre-shaping input box is built on."""
+
+        clipboard: WindowsClipboard
+        input_injector: WindowsInputInjector
+        focus_tracker: WindowsFocusTracker
+        history: FixHistory
+        settings_store: SettingsStore
+        hotkey_backend: WindowsHotkeyBackend
+        sleep: Callable[[float], None]
+
+    @dataclass(frozen=True, slots=True)
+    class _InputBoxWiring:
+        service: InputBoxService
+        controller: InputBoxHotkeyController
+
+    def _build_input_box(
+        services: Services,
+        hooks: DesktopHooks,
+        parts: _InputBoxParts,
+        repair: _ClipboardRepairWiring | None,
+    ) -> _InputBoxWiring | None:
+        if hooks.input_box is None:
+            return None
+        fixers = _preshape_fixers(services)
+        if fixers is None:
+            return None
+        service = InputBoxService(
+            InputBoxDependencies(
+                fixer_for_mode=fixers.__getitem__,
+                input_box=hooks.input_box,
+                clipboard=parts.clipboard,
+                input_injector=parts.input_injector,
+                focus_tracker=parts.focus_tracker,
+                notifier=hooks.notifier,
+                history=parts.history,
+                settings_store=parts.settings_store,
+                sleep=parts.sleep,
+                suspend_clipboard_repair=(
+                    nullcontext if repair is None else repair.service.suspended
+                ),
+            )
+        )
+        controller = InputBoxHotkeyController(
+            backend=parts.hotkey_backend,
+            settings_store=parts.settings_store,
+            notifier=hooks.notifier,
+            on_triggered=service.trigger,
+        )
+        return _InputBoxWiring(service, controller)
+
     def _build_platform_desktop_runtime(
         services: Services,
         hooks: DesktopHooks,
@@ -251,6 +334,7 @@ if sys.platform == "win32":
         settings_store = TomlSettingsStore(hooks.settings_path)
         history = FixHistory()
         undo_service = UndoService(history, clipboard)
+        sleep = SentMessagePumpingSleeper(Win32MessageWaitApi()).sleep
 
         fix_service = LayoutFixService(
             LayoutFixDependencies(
@@ -267,7 +351,7 @@ if sys.platform == "win32":
                 key_state=WindowsKeyStateReader(input_api),
                 layout_switcher=WindowsLayoutSwitcher(layout_api),
                 settings_store=settings_store,
-                sleep=SentMessagePumpingSleeper(Win32MessageWaitApi()).sleep,
+                sleep=sleep,
             )
         )
 
@@ -290,6 +374,20 @@ if sys.platform == "win32":
             hooks,
             _ClipboardRepairParts(clipboard, history, undo_service, settings_store, hotkey_backend),
         )
+        input_box = _build_input_box(
+            services,
+            hooks,
+            _InputBoxParts(
+                clipboard=clipboard,
+                input_injector=input_injector,
+                focus_tracker=focus_tracker,
+                history=history,
+                settings_store=settings_store,
+                hotkey_backend=hotkey_backend,
+                sleep=sleep,
+            ),
+            repair,
+        )
 
         def dispatch_native_message(address: int) -> bool:
             hotkey_id = extract_wm_hotkey_id(address)
@@ -300,6 +398,9 @@ if sys.platform == "win32":
             return window is not None and repair is not None and repair.watcher.dispatch(window)
 
         def close() -> None:
+            if input_box is not None:
+                input_box.controller.stop()
+                input_box.service.close()
             if repair is not None:
                 repair.controller.stop()
                 repair.service.stop()
@@ -321,6 +422,8 @@ if sys.platform == "win32":
                 # PyInstaller sets sys.frozen; a source run would register the interpreter.
                 launch_command(sys.executable, frozen=bool(getattr(sys, "frozen", False))),
             ),
+            input_box_service=None if input_box is None else input_box.service,
+            input_box_hotkey_controller=None if input_box is None else input_box.controller,
         )
 else:
 
