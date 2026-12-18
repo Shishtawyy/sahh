@@ -110,6 +110,23 @@ installer, tests a silent install and uninstall, and drafts the release, and the
 it by hand ([ADR 0022](docs/adr/0022-windows-release-packaging.md),
 [ADR 0023](docs/adr/0023-installer-startup-and-links-without-network-code.md)).
 
+The Microsoft Store package is packed from the same build with MakeAppx from the Windows SDK
+(10.0.26100.0 in the release workflow). Lay out the package folder, then pack it:
+
+```bash
+uv run python -m tools.release msix-layout --source dist/sahh --output dist/msix-layout
+```
+
+```bash
+makeappx.exe pack /d dist\msix-layout /p dist\msix\Sahh-0.1.0.msix /o
+```
+
+The package is unsigned; the Store signs it. To run it locally, turn on developer mode and
+register the folder with `Add-AppxPackage -Register dist\msix-layout\AppxManifest.xml`. After a
+change to the brand sources, regenerate its logos with `uv run python -m tools.brand.msix`
+([ADR 0025](docs/adr/0025-microsoft-store-msix-package.md),
+[publishing steps](docs/store/publishing.md)).
+
 ## Language packs
 
 A language is added with data files and tests only. The procedure is in
