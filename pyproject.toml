@@ -340,5 +340,6 @@ forbidden_modules = [
 ]
 
 [tool.codespell]
-skip = "uv.lock,./tests/fixtures/*,./tests/benchmarks/data/*,./.git,./.venv,./build,./dist"
+# Tool caches hold binary shards that codespell reads as text and flags at random.
+skip = "uv.lock,./tests/fixtures/*,./tests/benchmarks/data/*,./.git,./.venv,./build,./dist,./.ruff_cache,./.mypy_cache,./.pytest_cache,./.hypothesis"
 check-hidden = true
