@@ -11,6 +11,7 @@ from sahh.core.detection import MAX_CONFIDENCE, MIN_CONFIDENCE
 from sahh.core.hotkey import Hotkey
 from sahh.core.policy import ClipboardMode
 from sahh.core.settings import AppSettings
+from sahh.core.shaping import ShapingMode
 from sahh.errors import InvalidHotkeyError
 
 logger = logging.getLogger(__name__)
@@ -25,8 +26,10 @@ ASK_THRESHOLD_KEY = "clipboard_ask_threshold"
 AUTO_FIX_THRESHOLD_KEY = "clipboard_auto_fix_threshold"
 CLIPBOARD_HOTKEY_KEY = "clipboard_repair_hotkey"
 START_WITH_WINDOWS_KEY = "start_with_windows"
-# The layout switch, clipboard repair and startup settings were added within schema 1; files written
-# before them omit the keys and keep their defaults.
+INPUT_BOX_HOTKEY_KEY = "input_box_hotkey"
+INPUT_BOX_MODE_KEY = "input_box_mode"
+# The layout switch, clipboard repair, startup and input box settings were added within schema 1;
+# files written before them omit the keys and keep their defaults.
 _ALLOWED_KEYS = frozenset(
     {
         "schema_version",
@@ -37,6 +40,8 @@ _ALLOWED_KEYS = frozenset(
         AUTO_FIX_THRESHOLD_KEY,
         CLIPBOARD_HOTKEY_KEY,
         START_WITH_WINDOWS_KEY,
+        INPUT_BOX_HOTKEY_KEY,
+        INPUT_BOX_MODE_KEY,
     }
 )
 
@@ -48,6 +53,12 @@ def _boolean(value: object) -> bool | None:
 def _clipboard_mode(value: object) -> ClipboardMode | None:
     if isinstance(value, str) and value in ClipboardMode.__members__.values():
         return ClipboardMode(value)
+    return None
+
+
+def _shaping_mode(value: object) -> ShapingMode | None:
+    if isinstance(value, str) and value in ShapingMode.__members__.values():
+        return ShapingMode(value)
     return None
 
 
@@ -109,6 +120,8 @@ class TomlSettingsStore:
             f"{AUTO_FIX_THRESHOLD_KEY} = {settings.clipboard_auto_fix_threshold!r}\n"
             f'{CLIPBOARD_HOTKEY_KEY} = "{settings.clipboard_repair_hotkey}"\n'
             f"{START_WITH_WINDOWS_KEY} = {str(settings.start_with_windows).lower()}\n"
+            f'{INPUT_BOX_HOTKEY_KEY} = "{settings.input_box_hotkey}"\n'
+            f'{INPUT_BOX_MODE_KEY} = "{settings.input_box_mode.value}"\n'
         )
         temporary = self._path.with_name(f"{self._path.name}.tmp")
         temporary.write_text(content, encoding="utf-8")
@@ -162,6 +175,12 @@ class TomlSettingsStore:
             ),
             start_with_windows=self._optional(
                 data, START_WITH_WINDOWS_KEY, defaults.start_with_windows, _boolean
+            ),
+            input_box_hotkey=self._optional(
+                data, INPUT_BOX_HOTKEY_KEY, defaults.input_box_hotkey, _hotkey
+            ),
+            input_box_mode=self._optional(
+                data, INPUT_BOX_MODE_KEY, defaults.input_box_mode, _shaping_mode
             ),
         )
 

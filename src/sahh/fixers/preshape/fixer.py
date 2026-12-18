@@ -1,11 +1,11 @@
 """Pre-shaping of Arabic-script text into presentation forms, optionally in visual order."""
 
 import textwrap
-from enum import StrEnum
 
 from sahh.core.detection import Detection
 from sahh.core.language_pack import LanguagePack
 from sahh.core.script import Script
+from sahh.core.shaping import ShapingMode
 from sahh.errors import InvalidWrapWidthError, MissingShapingDataError
 from sahh.fixers.common.bidi import reorder_and_mirror
 from sahh.fixers.common.lines import split_line_ending, split_lines
@@ -14,16 +14,6 @@ from sahh.fixers.preshape.shaper import Shaper, move_marks_before_bases
 FIXER_ID = "preshape"
 REQUIRED_CAPABILITY = "preshape"
 DEFAULT_LINE_BREAK = "\n"
-
-
-class ShapingMode(StrEnum):
-    """How shaped text is laid out for the receiving application."""
-
-    SHAPE_AND_REVERSE = "shape_and_reverse"
-    """Visual order, for engines that implement neither shaping nor bidi."""
-
-    SHAPE_ONLY = "shape_only"
-    """Logical order, for engines that implement bidi but not shaping."""
 
 
 class PreshapeFixer:

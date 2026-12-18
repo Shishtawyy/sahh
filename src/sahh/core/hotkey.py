@@ -98,3 +98,6 @@ DEFAULT_LAYOUT_SWAP_HOTKEY = Hotkey(Modifier.CTRL, BACKQUOTE_KEY)
 # Same physical key as the wrong-layout fix, so both text repairs sit on one key. Ctrl+Shift on
 # it opens a new terminal in VS Code, and Ctrl+Alt+V is Paste Special in Office (docs/adr/0021).
 DEFAULT_CLIPBOARD_REPAIR_HOTKEY = Hotkey(Modifier.CTRL | Modifier.ALT, BACKQUOTE_KEY)
+# Keeps all three global shortcuts on physical key E00 without using Alt (which activates game
+# menu bars or GNOME's window switcher) or Win (reserved by the Windows shell; docs/adr/0022).
+DEFAULT_INPUT_BOX_HOTKEY = Hotkey(Modifier.CTRL | Modifier.SHIFT, BACKQUOTE_KEY)
