@@ -22,6 +22,9 @@ MSIX_DIR = REPOSITORY_ROOT / "release" / "windows" / "msix"
 MANIFEST_TEMPLATE = MSIX_DIR / MANIFEST_NAME
 ASSET_DIR = MSIX_DIR / "Assets"
 MANIFEST_ENCODING = "utf-8"
+# The logos carry scale and target-size qualifiers; Windows maps the unqualified names of the
+# manifest to them only through this index at the root of the package.
+RESOURCE_INDEX_NAME = "resources.pri"
 # Windows hashes the publisher to 64 bits, pads one zero bit and writes 13 groups of five bits
 # in Crockford's base32 without I, L, O and U.
 PUBLISHER_ID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
@@ -67,11 +70,39 @@ def build_layout(source: Path, layout: Path, version: str) -> None:
     if not (source / APP_EXECUTABLE).is_file():
         message = f"{source} holds no {APP_EXECUTABLE}; build the application first"
         raise ReleaseError(message)
-    if layout.exists() and any(layout.iterdir()):
-        message = f"{layout} is not empty; remove it or name a new folder"
-        raise ReleaseError(message)
+    _require_empty(layout)
     shutil.copytree(source, layout, dirs_exist_ok=True)
     shutil.copytree(ASSET_DIR, layout / ASSET_DIR.name, dirs_exist_ok=True)
     (layout / MANIFEST_NAME).write_text(
         render_manifest(version), encoding=MANIFEST_ENCODING, newline="\n"
     )
+
+
+def write_resource_sources(layout: Path, output: Path) -> None:
+    """Copy the manifest and the logos of ``layout`` into the folder MakePri indexes.
+
+    MakePri reads every folder name of its project as a possible qualifier, and the
+    PyInstaller build holds folders it was never meant to read; indexing a copy of the logos
+    alone keeps the index to them, with the same paths as in the package.
+
+    Args:
+        layout: The folder written by ``build_layout``.
+        output: An empty or missing folder to write into.
+
+    Raises:
+        ReleaseError: If ``layout`` has no manifest or ``output`` holds files.
+    """
+    manifest = layout / MANIFEST_NAME
+    if not manifest.is_file():
+        message = f"{layout} holds no {MANIFEST_NAME}; lay out the package first"
+        raise ReleaseError(message)
+    _require_empty(output)
+    output.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(manifest, output / MANIFEST_NAME)
+    shutil.copytree(layout / ASSET_DIR.name, output / ASSET_DIR.name)
+
+
+def _require_empty(folder: Path) -> None:
+    if folder.exists() and any(folder.iterdir()):
+        message = f"{folder} is not empty; remove it or name a new folder"
+        raise ReleaseError(message)

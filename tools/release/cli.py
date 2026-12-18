@@ -9,6 +9,7 @@ Usage:
     uv run python -m tools.release msix-name
     uv run python -m tools.release msix-family-name
     uv run python -m tools.release msix-layout --source DIR --output DIR
+    uv run python -m tools.release msix-resource-sources --layout DIR --output DIR
     uv run python -m tools.release checksums -o FILE FILE...
 """
 
@@ -19,7 +20,7 @@ from typing import TextIO
 
 from tools.release.checksums import checksum_lines
 from tools.release.errors import ReleaseError
-from tools.release.msix import build_layout, package_family_name
+from tools.release.msix import build_layout, package_family_name, write_resource_sources
 from tools.release.version import (
     check_tag,
     installer_name,
@@ -88,6 +89,12 @@ def _msix_layout(arguments: argparse.Namespace, out: TextIO) -> int:
     return EXIT_OK
 
 
+def _msix_resource_sources(arguments: argparse.Namespace, out: TextIO) -> int:
+    write_resource_sources(arguments.layout, arguments.output)
+    out.write(f"{arguments.output}\n")
+    return EXIT_OK
+
+
 def _checksums(arguments: argparse.Namespace, _out: TextIO) -> int:
     lines = checksum_lines(arguments.files)
     arguments.output.write_text(lines, encoding=CHECKSUM_ENCODING, newline="\n")
@@ -120,6 +127,12 @@ def _parser() -> argparse.ArgumentParser:
     layout.add_argument("--source", type=Path, required=True, help="the PyInstaller build")
     layout.add_argument("--output", type=Path, required=True, help="an empty or new folder")
     layout.set_defaults(handler=_msix_layout)
+    resources = commands.add_parser(
+        "msix-resource-sources", help="copy the manifest and logos MakePri indexes"
+    )
+    resources.add_argument("--layout", type=Path, required=True, help="the package layout")
+    resources.add_argument("--output", type=Path, required=True, help="an empty or new folder")
+    resources.set_defaults(handler=_msix_resource_sources)
     checksums = commands.add_parser("checksums", help="write SHA-256 checksums")
     checksums.add_argument("-o", "--output", type=Path, required=True)
     checksums.add_argument("files", nargs="+", type=Path)

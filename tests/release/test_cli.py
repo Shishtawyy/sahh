@@ -116,5 +116,23 @@ def test_msix_layout_of_a_missing_build_fails_and_says_why(tmp_path: Path) -> No
     assert "sahh-tray.exe" in err
 
 
+def test_msix_resource_sources_writes_the_folder_makepri_indexes(tmp_path: Path) -> None:
+    source = tmp_path / "sahh"
+    source.mkdir()
+    (source / "sahh-tray.exe").write_bytes(b"MZ")
+    layout = tmp_path / "layout"
+    _run("msix-layout", "--source", str(source), "--output", str(layout))
+    sources = tmp_path / "resources"
+
+    status, out, err = _run(
+        "msix-resource-sources", "--layout", str(layout), "--output", str(sources)
+    )
+
+    assert (status, err) == (EXIT_OK, "")
+    assert str(sources) in out
+    assert (sources / "AppxManifest.xml").is_file()
+    assert not (sources / "sahh-tray.exe").exists()
+
+
 def test_msix_family_name_prints_the_folder_name_windows_uses() -> None:
     assert _run("msix-family-name") == (EXIT_OK, "Shishtawy.Sahh_he0xfcvnwrxk6\n", "")

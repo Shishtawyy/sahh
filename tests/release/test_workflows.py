@@ -126,6 +126,24 @@ def test_the_msix_is_packed_with_makeappx_from_the_pinned_windows_sdk() -> None:
     assert "msix-layout --source dist/sahh --output dist/msix-layout" in text
 
 
+def test_the_msix_logos_are_indexed_with_makepri_before_packing() -> None:
+    text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    sources = text.index(
+        "msix-resource-sources --layout dist/msix-layout --output dist/msix-resources"
+    )
+    config = re.search(r"& \$makepri createconfig [^\n]*", text)
+    index = re.search(r"& \$makepri new [^\n]*", text)
+
+    assert "makepri.exe" in text
+    assert config is not None
+    assert index is not None
+    assert sources < config.start() < index.start() < text.index("& $makeappx pack")
+    assert "/dq en-US" in config.group()
+    assert "dist/msix-layout" not in config.group()
+    assert "/pr dist/msix-resources " in index.group()
+    assert "/of dist/msix-layout/resources.pri" in index.group()
+
+
 def test_the_msix_is_registered_tested_and_removed_in_windows_powershell() -> None:
     text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
     register = text.index("smoke-test-msix.ps1 -Action Register")
