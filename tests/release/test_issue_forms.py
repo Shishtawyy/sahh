@@ -1,5 +1,4 @@
 import re
-from pathlib import Path
 
 from sahh.core.links import BUG_REPORT_TEMPLATE, VERSION_FIELD, WINDOWS_FIELD
 from sahh.ui.logging_setup import LOG_FILENAME
