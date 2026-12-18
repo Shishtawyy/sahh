@@ -1,0 +1,70 @@
+name: Bug report
+description: Sahh does something it should not, or does not do what it should.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Do not paste private text here. Describe the problem, and
+        attach a file for text whose exact characters matter, so that the code points survive.
+        Report security problems privately, as described in the security policy.
+  - type: input
+    id: version
+    attributes:
+      label: Sahh version
+      description: Shown in the tray menu header and in About. Filled in by Report a bug.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Filled in by Report a bug. Otherwise run `winver`.
+      placeholder: "Windows 11 23H2"
+    validations:
+      required: true
+  - type: textarea
+    id: layouts
+    attributes:
+      label: Installed keyboard layouts
+      description: |
+        Listed under Settings, Time and language, Language and region, for each language.
+        Name the layout you were typing with and the one you wanted.
+      placeholder: "Arabic (101), English (United States)"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, in order, and in which application.
+      placeholder: |
+        1. Type a word with the Arabic layout active in Notepad.
+        2. Press Ctrl+ذ.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: |
+        Drag the log file into this box if it helps. Its path is
+        `%LOCALAPPDATA%\Sahh\sahh-tray.log`. The log records fixers, confidence values and
+        lengths, never the text you copy or select. Open it and check it before you attach it.
+        Report a bug never attaches it for you.
+    validations:
+      required: false
