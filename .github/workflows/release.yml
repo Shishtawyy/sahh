@@ -89,43 +89,34 @@ jobs:
       - name: Pin Inno Setup
         shell: pwsh
         run: |
-          # Recent Inno Setup 6 releases install as a 64-bit program, so the compiler can be under
-          # either Program Files folder; the uninstall entry names the folder the installer chose.
-          $pinned = "(^|\D)$([regex]::Escape($env:INNO_SETUP_VERSION))(\D|$)"
-          function Find-Iscc {
-            $folders = @(
-              (Join-Path $env:ProgramFiles 'Inno Setup 6'),
-              (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6')
-            )
-            $keys = @(
-              'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
-              'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1'
-            )
+          # ISCC.exe carries no version resource (0.0.0.0) and its banner names only the major
+          # version, so the pin is read from the DisplayVersion of the Inno Setup uninstall entry,
+          # which also records where the compiler was installed.
+          $keys = @(
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1'
+          )
+          function Get-InnoSetup {
             foreach ($key in $keys) {
-              $location = (Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).InstallLocation
-              if ($location) { $folders = @($location.TrimEnd('\')) + $folders }
-            }
-            foreach ($folder in $folders) {
-              $candidate = Join-Path $folder 'ISCC.exe'
-              if (Test-Path $candidate) { return $candidate }
+              $entry = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
+              if ($entry -and $entry.InstallLocation) {
+                $iscc = Join-Path $entry.InstallLocation.TrimEnd('\') 'ISCC.exe'
+                if (Test-Path $iscc) { return [pscustomobject]@{ Path = $iscc; Version = $entry.DisplayVersion } }
+              }
             }
             return $null
           }
-          function Test-Pinned([string] $iscc) {
-            if (-not $iscc) { return $false }
-            $file = (Get-Item $iscc).VersionInfo
-            $banner = & $iscc '/?' 2>&1 | Out-String
-            Write-Host "Found $iscc (product $($file.ProductVersion), file $($file.FileVersion))"
-            return ($banner -match $pinned) -or ($file.ProductVersion -match $pinned) -or ($file.FileVersion -match $pinned)
-          }
-          $iscc = Find-Iscc
-          if (-not (Test-Pinned $iscc)) {
+          $inno = Get-InnoSetup
+          Write-Host "Inno Setup found: $($inno.Path) $($inno.Version)"
+          if (-not $inno -or $inno.Version -ne $env:INNO_SETUP_VERSION) {
             choco install innosetup --version $env:INNO_SETUP_VERSION --no-progress --yes --force
             if ($LASTEXITCODE -ne 0) { throw "choco could not install Inno Setup $env:INNO_SETUP_VERSION" }
-            $iscc = Find-Iscc
+            $inno = Get-InnoSetup
           }
-          if (-not (Test-Pinned $iscc)) { throw "Inno Setup $env:INNO_SETUP_VERSION is not the installed version" }
-          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if (-not $inno -or $inno.Version -ne $env:INNO_SETUP_VERSION) {
+            throw "Inno Setup $env:INNO_SETUP_VERSION is not the installed version ($($inno.Version))"
+          }
+          "ISCC=$($inno.Path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Build the application
         run: uv run --group release pyinstaller --noconfirm --clean release/windows/sahh.spec
       - name: Build the installer
