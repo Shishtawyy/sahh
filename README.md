@@ -126,6 +126,16 @@ with Windows entry; the settings and the log stay in the per-user application da
 
 The installation also holds `sahh.exe`, the [command-line tool](#command-line) described below.
 
+### Microsoft Store
+
+Sahh is being submitted to the Microsoft Store as Store ID `9NZ1MNM1587S`. Once it passes
+certification it installs from its [Store page](https://apps.microsoft.com/detail/9NZ1MNM1587S),
+signed by Microsoft, so SmartScreen shows no warning, and the Store installs updates. The Store
+version is the same application; it differs in where Windows keeps its files and how it starts
+with Windows, as described below
+([ADR 0025](docs/adr/0025-microsoft-store-msix-package.md)). Use one version or the other, not
+both.
+
 ### From source
 
 Install from source with Python 3.11 or newer and [uv](https://docs.astral.sh/uv/):
@@ -208,9 +218,14 @@ Fix clipboard hotkey, the input box hotkey and mode, and under General whether S
 ### Start with Windows
 
 Sahh starts when you sign in, unless **Start Sahh with Windows** is cleared in Settings, General.
-The entry is the per-user `Run` value `Sahh`, and Sahh checks it at every start, so it points to
-the copy that is running even if the folder was moved or reinstalled. A run from a source checkout
-never writes it. The uninstaller removes it.
+For the installer version the entry is the per-user `Run` value `Sahh`, and Sahh checks it at
+every start, so it points to the copy that is running even if the folder was moved or
+reinstalled. A run from a source checkout never writes it. The uninstaller removes it.
+
+The Store version uses the startup task its package declares instead, which Windows lists in Task
+Manager, Startup apps, and in Settings, Apps, Startup. Turning it off there is your choice and
+Windows keeps it: Sahh does not turn it back on, and turning the setting on in Sahh then shows
+where to turn it on again. Uninstalling the Store version removes the startup task.
 
 ### About and updates
 
@@ -225,9 +240,15 @@ never checks for updates in the background
 **Report a bug** opens the bug form of the issue tracker in your browser with the Sahh version
 and the Windows version already filled in. Nothing is sent until you submit the form on the
 site, and the form asks for the installed keyboard layouts, the steps and the expected and actual
-results. The log is never attached for you. If it helps, you can attach
-`%LOCALAPPDATA%\Sahh\sahh-tray.log` yourself; it records fixers, confidence values and lengths,
-never the text you copy or select.
+results. The log is never attached for you. If it helps, you can attach it yourself; it records
+fixers, confidence values and lengths, never the text you copy or select. The installer version
+writes it to `%LOCALAPPDATA%\Sahh\sahh-tray.log`. The Store version writes it inside its package
+folder, at
+`%LOCALAPPDATA%\Packages\Shishtawy.Sahh_he0xfcvnwrxk6\LocalCache\Local\Sahh\sahh-tray.log`,
+because Windows keeps the files a Store app creates apart from other programs. If the installer
+version ran on the same account before, the Store version keeps using the existing
+`%LOCALAPPDATA%\Sahh` folder instead. The settings file, `settings.toml`, sits beside the log in
+both cases.
 
 ## Command line
 
@@ -308,7 +329,8 @@ clipboard text and the selected text, and writes only the clipboard and the past
 history of fixes stays in memory and is cleared when it quits, and its log records fixers,
 confidence and lengths, never text. The application never checks for updates by itself. The
 About window and Report a bug only hand an address to your default browser; Sahh opens no
-connection of its own, and a new version is a new release that you choose to download.
+connection of its own, and a new version is a new release that you choose to download. The
+privacy policy that the Microsoft Store links to is [`PRIVACY.md`](PRIVACY.md).
 
 ## Roadmap
 
@@ -378,7 +400,8 @@ Several other tools fix wrong-layout typing as well, among them
 GitHub وشغّله؛ يُثبَّت للمستخدم الحالي دون صلاحيات المسؤول، ويبدأ مع ويندوز ما لم تُلغِ ذلك من
 الإعدادات. النسخة غير موقّعة رقميًا بعد، لذلك قد تعرض ويندوز رسالة «Windows protected your PC»؛
 اختر More info ثم Run anyway، وتحقق من الملف بمجموع SHA-256 المنشور مع الإصدار. التوقيع الرقمي عبر
-برنامج SignPath Foundation مخطَّط له حين يصبح المستودع عامًا. للتثبيت من المصدر اتبع قسم Install
+برنامج SignPath Foundation مخطَّط له حين يصبح المستودع عامًا. وسيتوفر صح أيضًا على
+Microsoft Store بعد اجتياز مراجعة المتجر، موقّعًا من Microsoft ومع تحديثات تلقائية. للتثبيت من المصدر اتبع قسم Install
 أعلاه، والمساهمات مرحّب بها، ولا سيما نماذج النصوص المعطوبة من برامج حقيقية.
 
 </div>
