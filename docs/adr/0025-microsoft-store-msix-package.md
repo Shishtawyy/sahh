@@ -73,8 +73,11 @@ Windows 10 1903 and later, files that already exist are changed in place.
   not reasonable for three calls. WinRT is loaded only in a packaged run.
 - Each WinRT call runs on a short-lived thread in the multithreaded apartment with a timeout of
   ten seconds, because blocking on a WinRT operation from the single-threaded apartment of the Qt
-  thread is not supported. A WinRT failure is an `OSError`, which the adapter turns into
-  `StartupRegistrationError`.
+  thread is not supported. Every failure on that thread, including an import error from a
+  build without the projection and a state value this version does not know, reaches the caller
+  as an `OSError`, which the adapter turns into `StartupRegistrationError`; the tray logs it and
+  keeps running. A request to enable the task that leaves it off is a failure too, not a
+  success.
 
 ### 3. Files under package virtualization
 
