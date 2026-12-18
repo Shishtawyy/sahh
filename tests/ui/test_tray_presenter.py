@@ -7,7 +7,9 @@ from sahh.core.hotkey import DEFAULT_LAYOUT_SWAP_HOTKEY, Hotkey, Modifier
 from sahh.core.layout import KeyboardLayout, KeyStroke
 from sahh.ui.presenters.history import RECENT_FIXES_TEXT
 from sahh.ui.presenters.tray import (
+    ABOUT_TEXT,
     FIX_CLIPBOARD_TEXT,
+    REPORT_BUG_TEXT,
     SETTINGS_TEXT,
     MenuItemViewModel,
     SystemTheme,
@@ -206,3 +208,38 @@ def test_fix_clipboard_without_a_handler_does_nothing() -> None:
         view=FakeTrayView(), theme_source=FakeThemeSource(SystemTheme.LIGHT), on_quit=lambda: None
     )
     presenter.request_fix_clipboard()
+
+
+def test_about_and_report_a_bug_are_disabled_until_they_are_configured() -> None:
+    view = FakeTrayView()
+    presenter = TrayPresenter(view=view, theme_source=FakeThemeSource(), on_quit=lambda: None)
+
+    presenter.start()
+
+    assert view.latest.about_item == MenuItemViewModel(text=ABOUT_TEXT, enabled=False)
+    assert view.latest.report_bug_item == MenuItemViewModel(text=REPORT_BUG_TEXT, enabled=False)
+
+
+def test_configured_about_and_report_a_bug_are_enabled_and_forwarded() -> None:
+    view = FakeTrayView()
+    calls: list[str] = []
+    presenter = TrayPresenter(view=view, theme_source=FakeThemeSource(), on_quit=lambda: None)
+    presenter.configure_about(lambda: calls.append("about"))
+    presenter.configure_report_bug(lambda: calls.append("bug"))
+
+    presenter.start()
+    presenter.request_about()
+    presenter.request_report_bug()
+
+    assert view.latest.about_item.enabled
+    assert view.latest.report_bug_item.enabled
+    assert calls == ["about", "bug"]
+
+
+def test_requests_without_a_callback_do_nothing() -> None:
+    presenter = TrayPresenter(
+        view=FakeTrayView(), theme_source=FakeThemeSource(), on_quit=lambda: None
+    )
+
+    presenter.request_about()
+    presenter.request_report_bug()

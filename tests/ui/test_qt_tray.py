@@ -122,6 +122,8 @@ def test_qt_tray_view_renders_menu_without_standalone_change_hotkey_and_triggers
             "Fix clipboard",
             "Recent fixes",
             "Settings\u2026",
+            "About Sahh\u2026",
+            "Report a bug\u2026",
             "Quit",
         ]
         assert "Change hotkey\u2026" not in [action.text() for action in items]
@@ -131,6 +133,8 @@ def test_qt_tray_view_renders_menu_without_standalone_change_hotkey_and_triggers
             fix_clipboard_action,
             recent_action,
             settings_action,
+            _about_action,
+            _report_bug_action,
             quit_action,
         ) = items
         assert not header_action.isEnabled()
@@ -729,3 +733,26 @@ def test_run_tray_wires_clipboard_repair_into_the_tray_prompt_and_settings(
     assert closed == ["closed"]
     assert watcher.on_change is None
     assert registered == {}
+
+
+def test_qt_tray_view_forwards_about_and_report_a_bug(qapp: QApplication) -> None:
+    _ = qapp
+    calls: list[str] = []
+    view = QtTrayView()
+    presenter = TrayPresenter(view=view, theme_source=FakeThemeSource(), on_quit=lambda: None)
+    presenter.configure_about(lambda: calls.append("about"))
+    presenter.configure_report_bug(lambda: calls.append("bug"))
+    presenter.start()
+    view.set_about_handler(presenter.request_about)
+    view.set_report_bug_handler(presenter.request_report_bug)
+    try:
+        by_text = {action.text(): action for action in view.menu.actions()}
+        assert by_text["About Sahh\u2026"].isEnabled()
+        assert by_text["Report a bug\u2026"].isEnabled()
+
+        by_text["About Sahh\u2026"].trigger()
+        by_text["Report a bug\u2026"].trigger()
+
+        assert calls == ["about", "bug"]
+    finally:
+        view.close()

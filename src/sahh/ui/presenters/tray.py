@@ -21,6 +21,8 @@ FIX_CLIPBOARD_TEXT = "Fix clipboard"
 # Qt menus show the text after a tab in the shortcut column.
 SHORTCUT_SEPARATOR = "\t"
 SETTINGS_TEXT = "Settings\u2026"
+ABOUT_TEXT = "About Sahh\u2026"
+REPORT_BUG_TEXT = "Report a bug\u2026"
 QUIT_TEXT = "Quit"
 
 
@@ -76,6 +78,8 @@ class TrayViewModel:
     fix_clipboard_item: MenuItemViewModel
     recent_fixes_item: MenuItemViewModel
     settings_item: MenuItemViewModel
+    about_item: MenuItemViewModel
+    report_bug_item: MenuItemViewModel
     quit_item: MenuItemViewModel
 
 
@@ -121,6 +125,8 @@ class TrayPresenter:
         self._on_quit = on_quit
         self._on_open_settings = on_open_settings
         self._on_fix_clipboard: Callable[[], None] | None = None
+        self._on_about: Callable[[], None] | None = None
+        self._on_report_bug: Callable[[], None] | None = None
         self._clipboard_hotkey: Hotkey | None = None
         self._header_text = (
             version_label if version_label is not None else format_version_label(PRODUCT_NAME)
@@ -148,6 +154,14 @@ class TrayPresenter:
         """Enable Fix clipboard before ``start``; without it the item stays disabled."""
         self._on_fix_clipboard = on_fix_clipboard
 
+    def configure_about(self, on_about: Callable[[], None]) -> None:
+        """Enable About before ``start``; without it the item stays disabled."""
+        self._on_about = on_about
+
+    def configure_report_bug(self, on_report_bug: Callable[[], None]) -> None:
+        """Enable Report a bug before ``start``; without it the item stays disabled."""
+        self._on_report_bug = on_report_bug
+
     def set_clipboard_hotkey(self, hotkey: Hotkey | None) -> None:
         """Update the clipboard repair hotkey shown beside Fix clipboard and re-render."""
         self._clipboard_hotkey = hotkey
@@ -157,6 +171,16 @@ class TrayPresenter:
         """Handle the Fix clipboard menu action."""
         if self._on_fix_clipboard is not None:
             self._on_fix_clipboard()
+
+    def request_about(self) -> None:
+        """Handle the About menu action."""
+        if self._on_about is not None:
+            self._on_about()
+
+    def request_report_bug(self) -> None:
+        """Handle the Report a bug menu action."""
+        if self._on_report_bug is not None:
+            self._on_report_bug()
 
     def request_open_settings(self) -> None:
         """Handle the Settings menu action."""
@@ -180,6 +204,10 @@ class TrayPresenter:
             ),
             recent_fixes_item=MenuItemViewModel(text=RECENT_FIXES_TEXT, enabled=True),
             settings_item=MenuItemViewModel(text=SETTINGS_TEXT, enabled=True),
+            about_item=MenuItemViewModel(text=ABOUT_TEXT, enabled=self._on_about is not None),
+            report_bug_item=MenuItemViewModel(
+                text=REPORT_BUG_TEXT, enabled=self._on_report_bug is not None
+            ),
             quit_item=MenuItemViewModel(text=QUIT_TEXT, enabled=True),
         )
         self._view.render(model)

@@ -102,6 +102,8 @@ class QtTrayView:
         self._quit_handler: Callable[[], None] | None = None
         self._settings_handler: Callable[[], None] | None = None
         self._fix_clipboard_handler: Callable[[], None] | None = None
+        self._about_handler: Callable[[], None] | None = None
+        self._report_bug_handler: Callable[[], None] | None = None
         self._history_handlers: HistoryHandlers | None = None
         self._current_icon_path: Path | None = None
         # QSystemTrayIcon.setContextMenu does not take ownership of the QMenu, so the view
@@ -118,6 +120,10 @@ class QtTrayView:
         self._recent_fixes_action: QAction = self._menu.addMenu(self._recent_fixes_menu)
         self._settings_action: QAction = self._menu.addAction("")
         self._settings_action.triggered.connect(self._handle_open_settings)
+        self._about_action: QAction = self._menu.addAction("")
+        self._about_action.triggered.connect(self._handle_about)
+        self._report_bug_action: QAction = self._menu.addAction("")
+        self._report_bug_action.triggered.connect(self._handle_report_bug)
         self._menu.addSeparator()
         self._quit_action: QAction = self._menu.addAction("")
         self._quit_action.triggered.connect(self._handle_quit)
@@ -155,6 +161,14 @@ class QtTrayView:
         """Set the callback invoked when the Settings action triggers."""
         self._settings_handler = handler
 
+    def set_about_handler(self, handler: Callable[[], None]) -> None:
+        """Set the callback invoked when the About action triggers."""
+        self._about_handler = handler
+
+    def set_report_bug_handler(self, handler: Callable[[], None]) -> None:
+        """Set the callback invoked when the Report a bug action triggers."""
+        self._report_bug_handler = handler
+
     def set_fix_clipboard_handler(self, handler: Callable[[], None]) -> None:
         """Set the callback invoked when the Fix clipboard action triggers."""
         self._fix_clipboard_handler = handler
@@ -180,6 +194,10 @@ class QtTrayView:
         self._recent_fixes_action.setEnabled(model.recent_fixes_item.enabled)
         self._settings_action.setText(model.settings_item.text)
         self._settings_action.setEnabled(model.settings_item.enabled)
+        self._about_action.setText(_escape_mnemonic(model.about_item.text))
+        self._about_action.setEnabled(model.about_item.enabled)
+        self._report_bug_action.setText(_escape_mnemonic(model.report_bug_item.text))
+        self._report_bug_action.setEnabled(model.report_bug_item.enabled)
         self._quit_action.setText(model.quit_item.text)
         self._quit_action.setEnabled(model.quit_item.enabled)
 
@@ -273,6 +291,14 @@ class QtTrayView:
     def _handle_open_settings(self) -> None:
         if self._settings_handler is not None:
             self._settings_handler()
+
+    def _handle_about(self) -> None:
+        if self._about_handler is not None:
+            self._about_handler()
+
+    def _handle_report_bug(self) -> None:
+        if self._report_bug_handler is not None:
+            self._report_bug_handler()
 
     def _handle_quit(self) -> None:
         if self._quit_handler is not None:
