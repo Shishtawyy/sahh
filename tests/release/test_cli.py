@@ -4,7 +4,13 @@ from pathlib import Path
 import pytest
 
 from tools.release.cli import EXIT_FAILURE, EXIT_OK, main
-from tools.release.version import installer_name, project_version, windows_file_version
+from tools.release.version import (
+    installer_name,
+    msix_name,
+    msix_version,
+    project_version,
+    windows_file_version,
+)
 
 
 def _run(*argv: str) -> tuple[int, str, str]:
@@ -77,3 +83,11 @@ def test_an_unwritable_checksum_target_is_reported_not_raised(tmp_path: Path) ->
 
     assert status == EXIT_FAILURE
     assert err.startswith("release: error: ")
+
+
+def test_msix_version_prints_the_package_version() -> None:
+    assert _run("msix-version") == (EXIT_OK, f"{msix_version(project_version())}\n", "")
+
+
+def test_msix_name_prints_the_package_the_workflow_uploads() -> None:
+    assert _run("msix-name") == (EXIT_OK, f"{msix_name(project_version())}\n", "")
