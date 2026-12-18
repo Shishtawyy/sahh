@@ -17,7 +17,9 @@
   <img src="assets/demo-repair.png" width="880" alt="Before and after: an official notice, a contract clause and an invoice line copied from a system-generated PDF (fixture tests/fixtures/documents/reportlab-amiri__pdfminer.txt) show their letters in reverse order and in the wrong shapes. After sahh repair they read correctly: يرجى إحضار أصل بطاقة الرقم القومي وصورة منها عند التوجه إلى الفرع. يلتزم الطرف الثاني بتسليم الأعمال كاملة خلال ثلاثين يوما من تاريخ توقيع العقد. إجمالي الفاتورة 450 جنيها شاملة ضريبة القيمة المضافة.">
 </p>
 
-<!-- Tray demo: add an animated GIF of the tray repairing the clipboard here. -->
+<p align="center">
+  <img src="assets/demo/sahh-demo.gif" width="880" alt="Animated illustration: text typed on the English layout, hgsghl ugd;l, becomes السلام عليكم after Ctrl+ذ; then Arabic copied from a PDF is offered for repair, Fix is clicked and the sentence pastes correctly.">
+</p>
 
 Sahh (صح, Arabic for "correct") fixes Arabic text that arrives broken from PDFs and design
 tools, text typed with the wrong keyboard layout, and Arabic that games and older applications
@@ -170,6 +172,10 @@ layout to the one the text is now in. Pressed again on the converted text, the h
 it; Ctrl+Z in the application undoes the paste. The conversion needs the Arabic (101) and US
 English layouts to be installed.
 
+<p align="center">
+  <img src="assets/demo/sahh-wrong-layout.gif" width="720" alt="Animated illustration: hgsghl ugd;l is selected, Ctrl+ذ is pressed, and the text becomes السلام عليكم while the keyboard switches to Arabic.">
+</p>
+
 ### Clipboard repair
 
 Sahh watches the clipboard without polling and checks copied text for the damage a PDF leaves:
@@ -189,6 +195,10 @@ a password manager's copies, is never inspected.
 every mode. Pressed again on its own result, it restores the original. Undo puts back everything
 that was copied, not only the text.
 
+<p align="center">
+  <img src="assets/demo/sahh-clipboard-repair.gif" width="720" alt="Animated illustration: a sentence copied from a PDF reaches the clipboard broken, the Clipboard repair prompt offers Fix, and after Fix the sentence pastes correctly into an editor.">
+</p>
+
 ### Input box
 
 Games and older applications that cannot shape Arabic show it as separate letters in reverse
@@ -201,6 +211,10 @@ support, and **shape only** keeps the logical order for programs that reorder te
 shape it. The clipboard is restored afterwards. Where a program ignores the paste, the shaped
 text stays on the clipboard and a notification says so. Exclusive full-screen games may hide
 the box; borderless windowed mode works.
+
+<p align="center">
+  <img src="assets/demo/sahh-input-box.gif" width="720" alt="Animated illustration: in a game chat, Arabic shows as separate reversed letters; Ctrl+Shift+ذ opens the Sahh input box, a sentence is typed, and Enter puts it in the chat with joined letters.">
+</p>
 
 ### Recent fixes
 
