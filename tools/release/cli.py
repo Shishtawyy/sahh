@@ -3,7 +3,8 @@
 Usage:
     uv run python -m tools.release version
     uv run python -m tools.release check-tag TAG
-    uv run python -m tools.release package FOLDER OUTPUT_DIR
+    uv run python -m tools.release file-version
+    uv run python -m tools.release installer-name
     uv run python -m tools.release checksums -o FILE FILE...
 """
 
@@ -12,10 +13,14 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TextIO
 
-from tools.release.archive import build_archive
 from tools.release.checksums import checksum_lines
 from tools.release.errors import ReleaseError
-from tools.release.version import check_tag, project_version
+from tools.release.version import (
+    check_tag,
+    installer_name,
+    project_version,
+    windows_file_version,
+)
 
 EXIT_OK = 0
 EXIT_FAILURE = 1
@@ -45,8 +50,13 @@ def _check_tag(arguments: argparse.Namespace, _out: TextIO) -> int:
     return EXIT_OK
 
 
-def _package(arguments: argparse.Namespace, out: TextIO) -> int:
-    out.write(f"{build_archive(arguments.folder, arguments.output_dir, project_version())}\n")
+def _file_version(_arguments: argparse.Namespace, out: TextIO) -> int:
+    out.write(f"{'.'.join(str(part) for part in windows_file_version(project_version()))}\n")
+    return EXIT_OK
+
+
+def _installer_name(_arguments: argparse.Namespace, out: TextIO) -> int:
+    out.write(f"{installer_name(project_version())}\n")
     return EXIT_OK
 
 
@@ -63,10 +73,12 @@ def _parser() -> argparse.ArgumentParser:
     check = commands.add_parser("check-tag", help="fail unless TAG names the project version")
     check.add_argument("tag")
     check.set_defaults(handler=_check_tag)
-    package = commands.add_parser("package", help="zip a one-folder build")
-    package.add_argument("folder", type=Path)
-    package.add_argument("output_dir", type=Path)
-    package.set_defaults(handler=_package)
+    commands.add_parser("file-version", help="print the four-part file version").set_defaults(
+        handler=_file_version
+    )
+    commands.add_parser("installer-name", help="print the installer file name").set_defaults(
+        handler=_installer_name
+    )
     checksums = commands.add_parser("checksums", help="write SHA-256 checksums")
     checksums.add_argument("-o", "--output", type=Path, required=True)
     checksums.add_argument("files", nargs="+", type=Path)

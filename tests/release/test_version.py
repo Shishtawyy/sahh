@@ -6,8 +6,8 @@ from sahh.version import installed_version
 from tools.release.errors import ReleaseError
 from tools.release.version import (
     PROJECT_FILE,
-    archive_name,
     check_tag,
+    installer_name,
     project_version,
     release_tag,
     windows_file_version,
@@ -49,9 +49,9 @@ def test_the_version_is_written_once() -> None:
     assert 'dynamic = ["version"]' not in PYPROJECT
 
 
-def test_the_tag_and_the_archive_follow_the_version() -> None:
+def test_the_tag_and_the_installer_follow_the_version() -> None:
     assert release_tag("0.1.0") == "v0.1.0"
-    assert archive_name("0.1.0") == "Sahh-0.1.0-windows-x64.zip"
+    assert installer_name("0.1.0") == "Sahh-0.1.0-setup.exe"
 
 
 def test_a_matching_tag_passes() -> None:

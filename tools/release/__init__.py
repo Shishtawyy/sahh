@@ -1,1 +1,1 @@
-"""Release tooling: version, archive, checksums and the build checks (docs/adr/0022)."""
+"""Release tooling: version, installer name, checksums and the build checks (docs/adr/0022)."""

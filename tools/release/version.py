@@ -9,7 +9,6 @@ from tools.release.errors import ReleaseError
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 PROJECT_FILE = REPOSITORY_ROOT / "pyproject.toml"
 PRODUCT_NAME = "Sahh"
-PLATFORM_LABEL = "windows-x64"
 TAG_PREFIX = "v"
 FILE_VERSION_PARTS = 4
 _NUMERIC_VERSION = re.compile(r"\d+(?:\.\d+){0,3}")
@@ -39,16 +38,19 @@ def release_tag(version: str) -> str:
     return f"{TAG_PREFIX}{version}"
 
 
-def archive_name(version: str) -> str:
-    """Return the file name of the Windows archive of ``version``."""
-    return f"{PRODUCT_NAME}-{version}-{PLATFORM_LABEL}.zip"
+def installer_name(version: str) -> str:
+    """Return the file name of the Windows installer of ``version``.
+
+    The installer script names its output the same way; a test keeps the two equal.
+    """
+    return f"{PRODUCT_NAME}-{version}-setup.exe"
 
 
 def check_tag(tag: str, version: str) -> None:
     """Fail unless ``tag`` is exactly the tag of ``version``.
 
     A mismatch means the tag was pushed before the version was raised, or the other way round,
-    and the archive would carry a version its release page does not name.
+    and the installer would carry a version its release page does not name.
 
     Raises:
         ReleaseError: If ``tag`` differs from ``release_tag(version)``.
