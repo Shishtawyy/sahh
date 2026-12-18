@@ -98,3 +98,11 @@ def test_the_smoke_test_and_the_installer_script_agree_on_the_application_id() -
     assert inno is not None
     assert powershell is not None
     assert inno.group(1) == powershell.group(1)
+
+
+def test_derived_names_carry_no_carriage_return_from_the_windows_console() -> None:
+    # Python writes CRLF on Windows; a stray carriage return would end up in the file names.
+    text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    derived = re.findall(r'echo "(?:VERSION|FILE_VERSION|INSTALLER_NAME)=.*"', text)
+    assert len(derived) == 3
+    assert all("tr -d '\\r'" in line for line in derived)
