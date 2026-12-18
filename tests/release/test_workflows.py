@@ -105,6 +105,54 @@ def test_the_smoke_test_and_the_installer_script_agree_on_the_application_id() -
 def test_derived_names_carry_no_carriage_return_from_the_windows_console() -> None:
     # Python writes CRLF on Windows; a stray carriage return would end up in the file names.
     text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
-    derived = re.findall(r'echo "(?:VERSION|FILE_VERSION|INSTALLER_NAME)=.*"', text)
-    assert len(derived) == 3
+    derived = re.findall(r'echo "[A-Z_]+=\$\(.*"', text)
+    assert len(derived) == 6
     assert all("tr -d '\\r'" in line for line in derived)
+
+
+UPLOAD_ARTIFACT = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2"
+MSIX_SMOKE_TEST = REPOSITORY_ROOT / "release" / "windows" / "smoke-test-msix.ps1"
+
+
+def test_the_msix_is_packed_with_makeappx_from_the_pinned_windows_sdk() -> None:
+    text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+
+    assert re.search(r'^\s+WINDOWS_SDK_VERSION: "10\.0\.\d+\.0"$', text, re.MULTILINE)
+    assert "makeappx.exe" in text
+    pack = re.search(r"& \$makeappx pack [^\n]*", text)
+    assert pack is not None
+    # /nv would skip the schema validation of the manifest.
+    assert "/nv" not in pack.group()
+    assert "msix-layout --source dist/sahh --output dist/msix-layout" in text
+
+
+def test_the_msix_is_registered_tested_and_removed_in_windows_powershell() -> None:
+    text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    register = text.index("smoke-test-msix.ps1 -Action Register")
+    tests = text.index("$env:SAHH_FROZEN_DIST = (Resolve-Path dist/msix-layout).Path")
+    remove = text.index("smoke-test-msix.ps1 -Action Remove")
+
+    assert text.index("& $makeappx pack") < register < tests < remove
+    for step in (register, remove):
+        assert "shell: powershell" in text[text.rindex("- name:", 0, step) : step]
+    assert "if: env.MSIX_REGISTERED == 'true'" in text[text.rindex("- name:", 0, remove) : remove]
+
+
+def test_the_msix_is_an_artifact_and_never_a_release_asset() -> None:
+    text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+    create = text.partition("gh release create")[2]
+
+    assert f"uses: {UPLOAD_ARTIFACT}" in text
+    assert "path: dist/msix/${{ env.MSIX_NAME }}" in text
+    assert "if-no-files-found: error" in text
+    assert ".msix" not in create
+    assert "MSIX" not in create
+
+
+def test_the_msix_smoke_test_uses_the_reserved_package_name() -> None:
+    text = MSIX_SMOKE_TEST.read_text(encoding="utf-8")
+
+    assert "$PackageName = 'Shishtawy.Sahh'" in text
+    assert "LocalCache\\Local\\Sahh\\sahh-tray.log" in text
+    assert "Add-AppxPackage -Register" in text
+    assert "Remove-AppxPackage" in text

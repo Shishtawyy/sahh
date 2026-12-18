@@ -114,3 +114,7 @@ def test_msix_layout_of_a_missing_build_fails_and_says_why(tmp_path: Path) -> No
 
     assert status == EXIT_FAILURE
     assert "sahh-tray.exe" in err
+
+
+def test_msix_family_name_prints_the_folder_name_windows_uses() -> None:
+    assert _run("msix-family-name") == (EXIT_OK, "Shishtawy.Sahh_he0xfcvnwrxk6\n", "")
