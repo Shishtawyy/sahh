@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-from sahh.core.links import ISSUES_NEW_URL, RELEASES_URL, bug_report_url
+from sahh.core.links import GITHUB_UPDATES, ISSUES_NEW_URL, UpdateChannel, bug_report_url
 from sahh.core.ports import Notifier, UrlOpener
 
 PRODUCT_NAME = "Sahh"
@@ -12,10 +12,6 @@ TAGLINE = "Repairs Arabic-script text offline, from the system tray."
 UNKNOWN_VERSION = "unknown"
 CHECK_FOR_UPDATES_TEXT = "Check for updates"
 CLOSE_ABOUT_TEXT = "Close"
-UPDATE_NOTE = (
-    "Sahh makes no network requests and never checks for updates itself. "
-    "Check for updates opens the releases page in your browser."
-)
 BROWSER_FAILED_TEMPLATE = "The browser did not open. Open {url} yourself."
 
 
@@ -50,10 +46,15 @@ def _open_or_notify(opener: UrlOpener, notifier: Notifier, url: str, shown_url: 
 
 
 class AboutPresenter:
-    """Shows the version and opens the releases page on request."""
+    """Shows the version and opens the update page of the copy's channel on request."""
 
     def __init__(
-        self, view: AboutView, opener: UrlOpener, notifier: Notifier, version: str | None
+        self,
+        view: AboutView,
+        opener: UrlOpener,
+        notifier: Notifier,
+        version: str | None,
+        updates: UpdateChannel = GITHUB_UPDATES,
     ) -> None:
         """Create a presenter for the About window.
 
@@ -62,7 +63,9 @@ class AboutPresenter:
             opener: Opens the releases page in the default browser.
             notifier: Tells the user when the browser does not open.
             version: The installed version, or ``None`` if it cannot be read.
+            updates: The GitHub releases for the installer, the Store for the Store copy.
         """
+        self._updates = updates
         self._view = view
         self._opener = opener
         self._notifier = notifier
@@ -76,7 +79,7 @@ class AboutPresenter:
                 product_name=PRODUCT_NAME,
                 version_text=f"Version {self._version}",
                 tagline=TAGLINE,
-                update_note=UPDATE_NOTE,
+                update_note=self._updates.note,
                 check_for_updates_text=CHECK_FOR_UPDATES_TEXT,
                 close_text=CLOSE_ABOUT_TEXT,
             )
@@ -84,8 +87,9 @@ class AboutPresenter:
         self._view.present()
 
     def check_for_updates(self) -> None:
-        """Open the releases page; the user compares versions there."""
-        _open_or_notify(self._opener, self._notifier, RELEASES_URL, RELEASES_URL)
+        """Open the update page of the copy's channel; the user compares versions there."""
+        url = self._updates.url
+        _open_or_notify(self._opener, self._notifier, url, url)
 
 
 class BugReportPresenter:
