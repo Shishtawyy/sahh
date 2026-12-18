@@ -14,6 +14,16 @@ TRANSPARENT_CATEGORIES = frozenset({"Mn", "Me", "Cf"})
 LIGATURE_LENGTH = 2
 
 
+class ShapingMode(StrEnum):
+    """How shaped text is laid out for the receiving application."""
+
+    SHAPE_AND_REVERSE = "shape_and_reverse"
+    """Visual order, for engines that implement neither shaping nor bidi."""
+
+    SHAPE_ONLY = "shape_only"
+    """Logical order, for engines that implement bidi but not shaping."""
+
+
 class JoiningType(StrEnum):
     """Unicode joining type (Joining_Type property, UAX #44) of a character."""
 

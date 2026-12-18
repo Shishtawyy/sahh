@@ -10,6 +10,7 @@ from hypothesis import strategies as st
 from sahh.adapters.settings import TomlSettingsStore
 from sahh.core.hotkey import (
     DEFAULT_CLIPBOARD_REPAIR_HOTKEY,
+    DEFAULT_INPUT_BOX_HOTKEY,
     DEFAULT_LAYOUT_SWAP_HOTKEY,
     VALID_KEYS,
     Hotkey,
@@ -17,6 +18,7 @@ from sahh.core.hotkey import (
 )
 from sahh.core.policy import ClipboardMode, ConfidencePolicy
 from sahh.core.settings import AppSettings
+from sahh.core.shaping import ShapingMode
 from sahh.errors import InvalidConfidenceError
 
 
@@ -207,6 +209,59 @@ def test_an_integer_threshold_is_read_as_a_number(tmp_path: Path) -> None:
     assert TomlSettingsStore(path).load().clipboard_auto_fix_threshold == 1.0
 
 
+def test_input_box_defaults_follow_the_design() -> None:
+    settings = AppSettings()
+    assert settings.input_box_hotkey == DEFAULT_INPUT_BOX_HOTKEY
+    assert str(DEFAULT_INPUT_BOX_HOTKEY) == "Ctrl+Shift+Backquote"
+    assert settings.input_box_mode is ShapingMode.SHAPE_AND_REVERSE
+
+
+def test_a_file_without_the_input_box_settings_keeps_their_defaults(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        "schema_version = 1\nlayout_swap_hotkey = 'Ctrl+Alt+K'\nclipboard_mode = 'off'\n",
+        encoding="utf-8",
+    )
+    assert TomlSettingsStore(path).load() == AppSettings(
+        layout_swap_hotkey=Hotkey(Modifier.CTRL | Modifier.ALT, "K"),
+        clipboard_mode=ClipboardMode.OFF,
+    )
+
+
+@pytest.mark.parametrize(
+    ("line", "key"),
+    [
+        ("input_box_hotkey = 'Hyper+I'", "input_box_hotkey"),
+        ("input_box_hotkey = 9", "input_box_hotkey"),
+        ("input_box_mode = 'reverse_only'", "input_box_mode"),
+        ("input_box_mode = 4", "input_box_mode"),
+    ],
+)
+def test_an_invalid_input_box_setting_falls_back_to_its_own_default_alone(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, line: str, key: str
+) -> None:
+    valid_lines = [
+        "schema_version = 1",
+        "layout_swap_hotkey = 'Ctrl+Alt+K'",
+        "input_box_hotkey = 'Ctrl+Alt+I'",
+        "input_box_mode = 'shape_only'",
+    ]
+    lines = [entry for entry in valid_lines if not entry.startswith(f"{key} = ")] + [line]
+    path = tmp_path / "settings.toml"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with caplog.at_level(logging.WARNING):
+        loaded = TomlSettingsStore(path).load()
+
+    expected = AppSettings(
+        layout_swap_hotkey=Hotkey(Modifier.CTRL | Modifier.ALT, "K"),
+        input_box_hotkey=Hotkey(Modifier.CTRL | Modifier.ALT, "I"),
+        input_box_mode=ShapingMode.SHAPE_ONLY,
+    )
+    assert loaded == replace(expected, **{key: getattr(AppSettings(), key)})
+    assert key in caplog.text
+
+
 HOTKEYS = st.builds(
     Hotkey,
     st.sampled_from(
@@ -227,6 +282,8 @@ UNIT = st.floats(min_value=0.0, max_value=1.0, allow_nan=False)
         clipboard_auto_fix_threshold=UNIT,
         clipboard_repair_hotkey=HOTKEYS,
         start_with_windows=st.booleans(),
+        input_box_hotkey=HOTKEYS,
+        input_box_mode=st.sampled_from(ShapingMode),
     )
 )
 def test_every_setting_survives_a_save_and_a_load(settings: AppSettings) -> None:
