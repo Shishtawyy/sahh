@@ -1,8 +1,8 @@
 name: Release
 
 # A pushed v* tag runs the gate, builds the Windows installer, tests a silent install and
-# uninstall and creates a draft release. The draft is published by hand. A manual run does everything except create the draft,
-# which checks the build on a runner before a tag is pushed.
+# uninstall and creates a draft release. The draft is published by hand. A manual run does
+# everything except create the draft, which checks the build on a runner before a tag is pushed.
 on:
   push:
     tags: ["v*"]
@@ -82,9 +82,9 @@ jobs:
       - name: Names derived from the project version
         run: |
           {
-            echo "VERSION=$(uv run --group release python -m tools.release version)"
-            echo "FILE_VERSION=$(uv run --group release python -m tools.release file-version)"
-            echo "INSTALLER_NAME=$(uv run --group release python -m tools.release installer-name)"
+            echo "VERSION=$(uv run --group release python -m tools.release version | tr -d '\r')"
+            echo "FILE_VERSION=$(uv run --group release python -m tools.release file-version | tr -d '\r')"
+            echo "INSTALLER_NAME=$(uv run --group release python -m tools.release installer-name | tr -d '\r')"
           } >> "$GITHUB_ENV"
       - name: Pin Inno Setup
         shell: pwsh
