@@ -33,6 +33,7 @@ from sahh.core.hotkey_manager import LayoutHotkeyController
 from sahh.core.input_box import InputBoxDependencies, InputBoxService
 from sahh.core.input_box_hotkey import InputBoxHotkeyController
 from sahh.core.layout_fix import LayoutFixDependencies, LayoutFixService
+from sahh.core.links import GITHUB_UPDATES, STORE_UPDATES, UpdateChannel
 from sahh.core.pack_registry import (
     DirectoryPackSource,
     LanguagePackRegistry,
@@ -120,6 +121,7 @@ class DesktopRuntime:
     startup: StartupService | None = None
     input_box_service: InputBoxService | None = None
     input_box_hotkey_controller: InputBoxHotkeyController | None = None
+    update_channel: UpdateChannel = GITHUB_UPDATES
 
 
 def build_services(pack_directories: Sequence[Path] = ()) -> Services:
@@ -409,6 +411,8 @@ if sys.platform == "win32":
             controller.stop()
             clipboard.close()
 
+        packaged = has_package_identity(Win32PackageIdentityApi())
+
         return DesktopRuntime(
             settings_store=settings_store,
             history=history,
@@ -420,7 +424,7 @@ if sys.platform == "win32":
             clipboard_repair=None if repair is None else repair.service,
             clipboard_hotkey_controller=None if repair is None else repair.controller,
             startup=select_startup(
-                packaged=has_package_identity(Win32PackageIdentityApi()),
+                packaged=packaged,
                 run_key=Win32RunKeyApi(),
                 startup_task=lambda: WinRtStartupTaskApi(STARTUP_TASK_ID),
                 executable=sys.executable,
@@ -429,6 +433,7 @@ if sys.platform == "win32":
             ),
             input_box_service=None if input_box is None else input_box.service,
             input_box_hotkey_controller=None if input_box is None else input_box.controller,
+            update_channel=STORE_UPDATES if packaged else GITHUB_UPDATES,
         )
 else:
 

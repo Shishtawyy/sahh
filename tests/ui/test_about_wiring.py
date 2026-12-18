@@ -1,10 +1,11 @@
 from pathlib import Path
 
+import pytest
 from PySide6.QtWidgets import QApplication
 
 from sahh.bootstrap import DesktopHooks, DesktopRuntime, Services
 from sahh.core.history import FixHistory
-from sahh.core.links import RELEASES_URL, bug_report_url
+from sahh.core.links import GITHUB_UPDATES, STORE_UPDATES, UpdateChannel, bug_report_url
 from sahh.core.settings import AppSettings
 from sahh.ui.about_window import QtAboutWindow
 from sahh.ui.app import EXIT_OK, TrayOptions, run_tray
@@ -29,7 +30,10 @@ class _Opener:
         return True
 
 
-def test_about_and_report_a_bug_are_wired_into_the_tray(qapp: QApplication, tmp_path: Path) -> None:
+@pytest.mark.parametrize("updates", [GITHUB_UPDATES, STORE_UPDATES])
+def test_about_and_report_a_bug_are_wired_into_the_tray(
+    qapp: QApplication, tmp_path: Path, updates: UpdateChannel
+) -> None:
     _ = qapp
     opener = _Opener()
     tray_views: list[QtTrayView] = []
@@ -45,6 +49,7 @@ def test_about_and_report_a_bug_are_wired_into_the_tray(qapp: QApplication, tmp_
             display_layout=None,
             dispatch_native_message=None,
             close=lambda: None,
+            update_channel=updates,
         )
 
     def drive(application: QApplication) -> int:
@@ -74,5 +79,5 @@ def test_about_and_report_a_bug_are_wired_into_the_tray(qapp: QApplication, tmp_
 
     assert opener.opened == [
         bug_report_url(installed_version() or "unknown", "Windows-Test-1"),
-        RELEASES_URL,
+        updates.url,
     ]

@@ -5,9 +5,12 @@ from hypothesis import strategies as st
 
 from sahh.core.links import (
     BUG_REPORT_TEMPLATE,
+    GITHUB_UPDATES,
     ISSUES_NEW_URL,
     RELEASES_URL,
     REPOSITORY_URL,
+    STORE_PRODUCT_ID,
+    STORE_UPDATES,
     bug_report_url,
     percent_encode,
 )
@@ -50,3 +53,14 @@ def test_any_version_text_reads_back_unchanged(version: str, windows: str) -> No
 
     assert query["version"] == [version]
     assert query["windows"] == [windows]
+
+
+def test_the_store_update_channel_opens_the_store_page_of_the_reserved_product() -> None:
+    assert STORE_UPDATES.url == f"ms-windows-store://pdp/?productid={STORE_PRODUCT_ID}"
+    assert STORE_PRODUCT_ID == "9NZ1MNM1587S"
+    assert "Microsoft Store" in STORE_UPDATES.note
+
+
+def test_the_github_update_channel_opens_the_releases_page() -> None:
+    assert GITHUB_UPDATES.url == RELEASES_URL
+    assert "no network" in GITHUB_UPDATES.note.lower()

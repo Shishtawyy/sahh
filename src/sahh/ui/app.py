@@ -197,7 +197,7 @@ def _run_configured_shell(
         )
         presenter.configure_hotkey(_build_hotkey_binding(runtime))
         _connect_fix_clipboard(runtime, presenter, view)
-        about_window = _connect_about_and_bug_report(presenter, view, active)
+        about_window = _connect_about_and_bug_report(presenter, view, active, runtime)
         view.set_quit_handler(presenter.request_quit)
         view.set_settings_handler(presenter.request_open_settings)
         _connect_history(view, history_presenter)
@@ -330,12 +330,12 @@ def _connect_history(view: QtTrayView, history_presenter: HistoryMenuPresenter) 
 
 
 def _connect_about_and_bug_report(
-    presenter: TrayPresenter, view: QtTrayView, active: TrayOptions
+    presenter: TrayPresenter, view: QtTrayView, active: TrayOptions, runtime: DesktopRuntime
 ) -> QtAboutWindow:
     opener = active.url_opener if active.url_opener is not None else QtUrlOpener()
     version = installed_version()
     about_window = QtAboutWindow()
-    about_presenter = AboutPresenter(about_window, opener, view, version)
+    about_presenter = AboutPresenter(about_window, opener, view, version, runtime.update_channel)
     about_window.bind_presenter(about_presenter)
     bug_presenter = BugReportPresenter(opener, view, version, active.windows_version())
     presenter.configure_about(about_presenter.open)

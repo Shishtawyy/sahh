@@ -1,6 +1,12 @@
 from dataclasses import dataclass, field
 
-from sahh.core.links import RELEASES_URL, bug_report_url
+from sahh.core.links import (
+    GITHUB_UPDATES,
+    RELEASES_URL,
+    STORE_UPDATES,
+    UpdateChannel,
+    bug_report_url,
+)
 from sahh.ui.presenters.about import (
     ABOUT_TITLE,
     BROWSER_FAILED_TEMPLATE,
@@ -42,10 +48,10 @@ class FakeAboutView:
 
 
 def _about(
-    version: str | None = "0.1.0", succeeds: bool = True
+    version: str | None = "0.1.0", succeeds: bool = True, updates: UpdateChannel = GITHUB_UPDATES
 ) -> tuple[AboutPresenter, FakeAboutView, FakeUrlOpener, FakeNotifier]:
     view, opener, notifier = FakeAboutView(), FakeUrlOpener(succeeds=succeeds), FakeNotifier()
-    return AboutPresenter(view, opener, notifier, version), view, opener, notifier
+    return AboutPresenter(view, opener, notifier, version, updates), view, opener, notifier
 
 
 def test_open_renders_the_version_and_shows_the_window() -> None:
@@ -83,6 +89,16 @@ def test_check_for_updates_opens_the_releases_page_and_nothing_else() -> None:
 
     assert opener.opened == [RELEASES_URL]
     assert notifier.shown == []
+
+
+def test_the_store_copy_opens_its_store_page_and_says_updates_come_from_the_store() -> None:
+    presenter, view, opener, _ = _about(updates=STORE_UPDATES)
+
+    presenter.open()
+    presenter.check_for_updates()
+
+    assert opener.opened == [STORE_UPDATES.url]
+    assert view.rendered[-1].update_note == STORE_UPDATES.note
 
 
 def test_a_browser_that_does_not_open_is_reported_with_the_address() -> None:
