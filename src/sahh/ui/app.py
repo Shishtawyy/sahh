@@ -21,7 +21,12 @@ from sahh.bootstrap import (
 )
 from sahh.core.hotkey import Hotkey
 from sahh.core.ports import UrlOpener
-from sahh.errors import PlatformError, SahhError, StartupRegistrationError
+from sahh.errors import (
+    PlatformError,
+    SahhError,
+    StartupBlockedError,
+    StartupRegistrationError,
+)
 from sahh.ui.about_window import QtAboutWindow
 from sahh.ui.clipboard_settings_section import QtClipboardRepairSection
 from sahh.ui.general_settings_section import QtGeneralSection
@@ -374,6 +379,9 @@ def _apply_startup_setting(runtime: DesktopRuntime) -> None:
     enabled = runtime.settings_store.load().start_with_windows
     try:
         runtime.startup.apply(enabled=enabled)
+    except StartupBlockedError as error:
+        # The user's choice in Task Manager or a policy wins, at every start; nothing failed.
+        logger.info("the sign-in entry is left as set outside Sahh: %s", error)
     except StartupRegistrationError as error:
         # A sign-in entry that cannot change is not worth stopping the tray for.
         logger.warning("cannot update the sign-in entry: %s", error)

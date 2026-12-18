@@ -8,7 +8,7 @@ from sahh.bootstrap import DesktopHooks, DesktopRuntime, Services
 from sahh.core.history import FixHistory
 from sahh.core.settings import AppSettings
 from sahh.core.startup import StartupService
-from sahh.errors import StartupRegistrationError
+from sahh.errors import StartupBlockedError, StartupRegistrationError
 from sahh.ui.app import EXIT_OK, TrayOptions, run_tray
 from sahh.ui.general_settings_section import QtGeneralSection
 from sahh.ui.settings_window import QtSettingsWindow
@@ -91,6 +91,21 @@ def test_a_registry_failure_at_startup_is_logged_and_the_tray_still_runs(
 
     assert status == EXIT_OK
     assert "access denied" in caplog.text
+
+
+def test_an_entry_the_user_turned_off_elsewhere_is_logged_without_a_warning(
+    qapp: QApplication, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _ = qapp
+    registry = FakeStartupRegistry(error=StartupBlockedError("turned off in Task Manager"))
+    options = _options(tmp_path, AppSettings(), StartupService(registry, COMMAND))
+
+    with caplog.at_level(logging.INFO):
+        status = run_tray(["sahh-tray"], options)
+
+    assert status == EXIT_OK
+    blocked = [record for record in caplog.records if "Task Manager" in record.getMessage()]
+    assert [record.levelno for record in blocked] == [logging.INFO]
 
 
 def test_the_settings_window_ends_with_the_general_section(
