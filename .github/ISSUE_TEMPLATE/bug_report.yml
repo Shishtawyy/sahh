@@ -62,9 +62,11 @@ body:
     attributes:
       label: Log (optional)
       description: |
-        Drag the log file into this box if it helps. Its path is
-        `%LOCALAPPDATA%\Sahh\sahh-tray.log`. The log records fixers, confidence values and
-        lengths, never the text you copy or select. Open it and check it before you attach it.
-        Report a bug never attaches it for you.
+        Drag the log file into this box if it helps. The installer version writes it to
+        `%LOCALAPPDATA%\Sahh\sahh-tray.log`. The Microsoft Store version writes it to
+        `%LOCALAPPDATA%\Packages\Shishtawy.Sahh_he0xfcvnwrxk6\LocalCache\Local\Sahh\sahh-tray.log`,
+        unless the installer version ran on the same account before. The log records fixers,
+        confidence values and lengths, never the text you copy or select. Open it and check it
+        before you attach it. Report a bug never attaches it for you.
     validations:
       required: false
