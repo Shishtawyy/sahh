@@ -26,11 +26,15 @@ from sahh.ui.about_window import QtAboutWindow
 from sahh.ui.clipboard_settings_section import QtClipboardRepairSection
 from sahh.ui.general_settings_section import QtGeneralSection
 from sahh.ui.icons import app_icon_path
+from sahh.ui.input_box import QtInputBox
+from sahh.ui.input_box_settings_section import QtInputBoxSection
 from sahh.ui.logging_setup import APP_DATA_DIR_NAME, configure_tray_logging
 from sahh.ui.presenters.about import AboutPresenter, BugReportPresenter
 from sahh.ui.presenters.clipboard_settings import ClipboardRepairSectionPresenter
 from sahh.ui.presenters.general_settings import GeneralSectionPresenter
 from sahh.ui.presenters.history import HistoryMenuPresenter
+from sahh.ui.presenters.input_box import InputBoxPresenter
+from sahh.ui.presenters.input_box_settings import InputBoxSectionPresenter
 from sahh.ui.presenters.repair_prompt import RepairPromptPresenter
 from sahh.ui.presenters.settings import (
     SettingsWindowPresenter,
@@ -137,6 +141,7 @@ def _run_configured_shell(
     view = QtTrayView()
     picker = QtTargetLayoutPicker()
     prompt_view, prompt_presenter = _build_repair_prompt(view)
+    input_box_view, input_box_presenter = _build_input_box()
     runtime = active.runtime_factory(
         services,
         DesktopHooks(
@@ -145,6 +150,7 @@ def _run_configured_shell(
             target_picker=picker,
             platform=active.platform,
             repair_prompt=prompt_presenter,
+            input_box=input_box_presenter,
         ),
     )
     native_filter = (
@@ -192,12 +198,9 @@ def _run_configured_shell(
         _connect_history(view, history_presenter)
         presenter.start()
         view.show()
-        # Register the startup hotkey only after the tray icon is visible so any registration
+        # Register the hotkeys only after the tray icon is visible so any registration
         # conflict notification can be displayed by the platform tray.
-        if runtime.hotkey_controller is not None:
-            presenter.set_active_hotkey(runtime.hotkey_controller.start())
-        _start_clipboard_repair(runtime, presenter, view)
-        _apply_startup_setting(runtime)
+        _start_runtime(runtime, presenter, view)
         logger.info("sahh-tray started")
 
         runner = active.run_loop if active.run_loop is not None else _exec_application
@@ -206,6 +209,8 @@ def _run_configured_shell(
         if native_filter is not None:
             application.removeNativeEventFilter(native_filter)
         runtime.close()
+        input_box_view.close()
+        input_box_view.deleteLater()
         prompt_view.close()
         prompt_view.deleteLater()
         _discard(settings_window)
@@ -213,6 +218,15 @@ def _run_configured_shell(
         view.close()
         if qt_theme_source is not None:
             qt_theme_source.close()
+
+
+def _start_runtime(runtime: DesktopRuntime, presenter: TrayPresenter, view: QtTrayView) -> None:
+    if runtime.hotkey_controller is not None:
+        presenter.set_active_hotkey(runtime.hotkey_controller.start())
+    _start_clipboard_repair(runtime, presenter, view)
+    _apply_startup_setting(runtime)
+    if runtime.input_box_hotkey_controller is not None:
+        runtime.input_box_hotkey_controller.start()
 
 
 def _discard(window: QWidget | None) -> None:
@@ -238,6 +252,13 @@ def _build_repair_prompt(view: QtTrayView) -> tuple[QtRepairPrompt, RepairPrompt
     return prompt_view, prompt_presenter
 
 
+def _build_input_box() -> tuple[QtInputBox, InputBoxPresenter]:
+    box_view = QtInputBox()
+    box_presenter = InputBoxPresenter(box_view)
+    box_view.bind_presenter(box_presenter)
+    return box_view, box_presenter
+
+
 def _build_settings_window(
     runtime: DesktopRuntime,
     on_layout_hotkey_changed: Callable[[Hotkey | None], None],
@@ -245,9 +266,10 @@ def _build_settings_window(
 ) -> tuple[QtSettingsWindow, SettingsWindowPresenter]:
     wrong_layout_section = QtWrongLayoutSection(display_layout=runtime.display_layout)
     clipboard_section = QtClipboardRepairSection(display_layout=runtime.display_layout)
+    input_box_section = QtInputBoxSection(display_layout=runtime.display_layout)
     general_section = QtGeneralSection()
     settings_window = QtSettingsWindow(
-        sections=(wrong_layout_section, clipboard_section, general_section)
+        sections=(wrong_layout_section, clipboard_section, input_box_section, general_section)
     )
     wrong_layout_presenter = WrongLayoutSectionPresenter(
         view=wrong_layout_section,
@@ -265,6 +287,13 @@ def _build_settings_window(
         on_hotkey_changed=on_clipboard_hotkey_changed,
     )
     clipboard_section.bind_presenter(clipboard_presenter)
+    input_box_presenter = InputBoxSectionPresenter(
+        view=input_box_section,
+        settings_store=runtime.settings_store,
+        hotkey_rebinder=runtime.input_box_hotkey_controller,
+        display_layout=runtime.display_layout,
+    )
+    input_box_section.bind_presenter(input_box_presenter)
     general_presenter = GeneralSectionPresenter(
         view=general_section,
         settings_store=runtime.settings_store,
@@ -273,7 +302,12 @@ def _build_settings_window(
     general_section.bind_presenter(general_presenter)
     settings_presenter = SettingsWindowPresenter(
         window=settings_window,
-        sections=(wrong_layout_presenter, clipboard_presenter, general_presenter),
+        sections=(
+            wrong_layout_presenter,
+            clipboard_presenter,
+            input_box_presenter,
+            general_presenter,
+        ),
     )
     return settings_window, settings_presenter
 

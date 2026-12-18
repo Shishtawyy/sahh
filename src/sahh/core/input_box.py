@@ -120,7 +120,7 @@ class InputBoxService:
         )
 
         # Suspension keeps clipboard repair from offering or undoing the temporary shaped write
-        # while leaving clipboard monitoring active during typing (docs/adr/0021, docs/adr/0022).
+        # while leaving clipboard monitoring active during typing (docs/adr/0021, docs/adr/0024).
         with self._deps.suspend_clipboard_repair():
             try:
                 self._paste_or_fallback(record, mode, origin)
