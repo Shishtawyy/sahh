@@ -3,6 +3,8 @@ name: Release
 # A pushed v* tag runs the gate, builds the Windows installer, tests a silent install and
 # uninstall and creates a draft release. The draft is published by hand. A manual run does
 # everything except create the draft, which checks the build on a runner before a tag is pushed.
+# The same job packs the Microsoft Store MSIX, registers and removes it in developer mode, and
+# uploads it as a workflow artifact for Partner Center; an unsigned MSIX is never a release asset.
 on:
   push:
     tags: ["v*"]
@@ -69,6 +71,8 @@ jobs:
       # The runner image carries an Inno Setup of its own; the step below uses it only if it is
       # this version and installs this one otherwise, so a changed image cannot change the build.
       INNO_SETUP_VERSION: "6.7.1"
+      # MakeAppx comes from this Windows SDK of the runner image; the pack step fails without it.
+      WINDOWS_SDK_VERSION: "10.0.26100.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,6 +89,9 @@ jobs:
             echo "VERSION=$(uv run --group release python -m tools.release version | tr -d '\r')"
             echo "FILE_VERSION=$(uv run --group release python -m tools.release file-version | tr -d '\r')"
             echo "INSTALLER_NAME=$(uv run --group release python -m tools.release installer-name | tr -d '\r')"
+            echo "MSIX_VERSION=$(uv run --group release python -m tools.release msix-version | tr -d '\r')"
+            echo "MSIX_NAME=$(uv run --group release python -m tools.release msix-name | tr -d '\r')"
+            echo "MSIX_FAMILY_NAME=$(uv run --group release python -m tools.release msix-family-name | tr -d '\r')"
           } >> "$GITHUB_ENV"
       - name: Pin Inno Setup
         shell: pwsh
@@ -119,6 +126,17 @@ jobs:
           "ISCC=$($inno.Path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Build the application
         run: uv run --group release pyinstaller --noconfirm --clean release/windows/sahh.spec
+      - name: Lay out the Store package
+        run: uv run --group release python -m tools.release msix-layout --source dist/sahh --output dist/msix-layout
+      - name: Pack the Store package
+        shell: pwsh
+        run: |
+          $makeappx = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin\$env:WINDOWS_SDK_VERSION\x64\makeappx.exe"
+          if (-not (Test-Path $makeappx)) { throw "Windows SDK $env:WINDOWS_SDK_VERSION has no makeappx.exe on this runner" }
+          New-Item -ItemType Directory -Force dist/msix | Out-Null
+          # Packing validates the manifest against the schema; the Store signs the package.
+          & $makeappx pack /d dist/msix-layout /p "dist/msix/$env:MSIX_NAME" /o
+          if ($LASTEXITCODE -ne 0) { throw "MakeAppx failed with exit code $LASTEXITCODE" }
       - name: Build the installer
         shell: pwsh
         run: |
@@ -146,6 +164,27 @@ jobs:
       - name: Silent uninstall
         shell: pwsh
         run: ./release/windows/smoke-test-installer.ps1 -Action Uninstall -Installer (Resolve-Path "dist/release/$env:INSTALLER_NAME").Path -Version $env:VERSION
+      # Windows PowerShell 5.1 runs the Appx cmdlets natively; PowerShell 7 reaches them through
+      # a compatibility session that fails on some images.
+      - name: Register the Store package
+        shell: powershell
+        run: ./release/windows/smoke-test-msix.ps1 -Action Register -Layout dist/msix-layout -FamilyName $env:MSIX_FAMILY_NAME -Version $env:MSIX_VERSION -SetAsideUnpackagedData
+      - name: Test the Store package layout
+        shell: pwsh
+        run: |
+          $env:SAHH_FROZEN_DIST = (Resolve-Path dist/msix-layout).Path
+          uv run --group release pytest tests/release/test_frozen_build.py --no-cov -rs -p no:cacheprovider
+          if ($LASTEXITCODE -ne 0) { throw "the frozen-build tests failed against the package layout" }
+      - name: Remove the Store package
+        if: env.MSIX_REGISTERED == 'true'
+        shell: powershell
+        run: ./release/windows/smoke-test-msix.ps1 -Action Remove -Layout dist/msix-layout -FamilyName $env:MSIX_FAMILY_NAME -Version $env:MSIX_VERSION
+      - name: Upload the Store package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sahh-msix-${{ env.VERSION }}
+          path: dist/msix/${{ env.MSIX_NAME }}
+          if-no-files-found: error
       - name: Create the draft release
         if: github.ref_type == 'tag'
         env:

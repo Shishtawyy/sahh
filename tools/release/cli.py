@@ -7,6 +7,7 @@ Usage:
     uv run python -m tools.release installer-name
     uv run python -m tools.release msix-version
     uv run python -m tools.release msix-name
+    uv run python -m tools.release msix-family-name
     uv run python -m tools.release msix-layout --source DIR --output DIR
     uv run python -m tools.release checksums -o FILE FILE...
 """
@@ -18,7 +19,7 @@ from typing import TextIO
 
 from tools.release.checksums import checksum_lines
 from tools.release.errors import ReleaseError
-from tools.release.msix import build_layout
+from tools.release.msix import build_layout, package_family_name
 from tools.release.version import (
     check_tag,
     installer_name,
@@ -76,6 +77,11 @@ def _msix_name(_arguments: argparse.Namespace, out: TextIO) -> int:
     return EXIT_OK
 
 
+def _msix_family_name(_arguments: argparse.Namespace, out: TextIO) -> int:
+    out.write(f"{package_family_name()}\n")
+    return EXIT_OK
+
+
 def _msix_layout(arguments: argparse.Namespace, out: TextIO) -> int:
     build_layout(arguments.source, arguments.output, msix_version(project_version()))
     out.write(f"{arguments.output}\n")
@@ -106,6 +112,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands.add_parser("msix-name", help="print the MSIX package file name").set_defaults(
         handler=_msix_name
+    )
+    commands.add_parser("msix-family-name", help="print the package family name").set_defaults(
+        handler=_msix_family_name
     )
     layout = commands.add_parser("msix-layout", help="write the folder MakeAppx packs")
     layout.add_argument("--source", type=Path, required=True, help="the PyInstaller build")
