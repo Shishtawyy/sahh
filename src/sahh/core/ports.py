@@ -241,3 +241,32 @@ class SettingsStore(Protocol):
     def save(self, settings: AppSettings) -> None:
         """Persist ``settings``."""
         ...
+
+
+@runtime_checkable
+class StartupRegistry(Protocol):
+    """The per-user entry that starts the application when the user signs in."""
+
+    def command(self) -> str | None:
+        """Return the stored command line, or ``None`` if there is no entry.
+
+        Raises:
+            StartupRegistrationError: If the entry cannot be read.
+        """
+        ...
+
+    def set_command(self, command: str) -> None:
+        """Create or replace the entry so that it runs ``command``.
+
+        Raises:
+            StartupRegistrationError: If the entry cannot be written.
+        """
+        ...
+
+    def remove(self) -> None:
+        """Delete the entry; nothing happens if there is none.
+
+        Raises:
+            StartupRegistrationError: If the entry cannot be deleted.
+        """
+        ...

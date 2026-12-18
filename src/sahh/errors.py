@@ -139,6 +139,10 @@ class HotkeyRegistrationError(PlatformError):
     """Raised when a global hotkey cannot be registered."""
 
 
+class StartupRegistrationError(PlatformError):
+    """Raised when the entry that starts the application at sign-in cannot be read or changed."""
+
+
 class InputInjectionError(PlatformError):
     """Raised when synthesized keyboard input does not reach the focused window.
 
