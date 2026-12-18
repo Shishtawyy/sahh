@@ -144,7 +144,7 @@ class PackagedStartupRegistry:
         Raises:
             StartupBlockedError: If the user or a policy turned the task off; Windows keeps
                 that choice, and only the user can change it, in Task Manager or Settings.
-            StartupRegistrationError: If Windows refuses the call.
+            StartupRegistrationError: If Windows refuses the call or leaves the task off.
         """
         del command
         try:
@@ -155,6 +155,9 @@ class PackagedStartupRegistry:
             raise StartupBlockedError(TURNED_OFF_BY_USER)
         if state == StartupTaskState.DISABLED_BY_POLICY:
             raise StartupBlockedError(TURNED_OFF_BY_POLICY)
+        if state not in _ENABLED_STATES:
+            message = f"Windows left the startup task off (state {state.name})"
+            raise StartupRegistrationError(message)
 
     def remove(self) -> None:
         """Disable the task; nothing happens if it is not enabled.

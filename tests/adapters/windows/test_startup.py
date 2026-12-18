@@ -95,10 +95,15 @@ class FakeStartupTaskApi:
     """StartupTask double whose request_enable follows the rules Windows applies."""
 
     def __init__(
-        self, state: StartupTaskState = StartupTaskState.DISABLED, error: OSError | None = None
+        self,
+        state: StartupTaskState = StartupTaskState.DISABLED,
+        error: OSError | None = None,
+        *,
+        stays_off: bool = False,
     ) -> None:
         self.current = state
         self.error = error
+        self.stays_off = stays_off
         self.calls: list[str] = []
 
     def state(self) -> StartupTaskState:
@@ -109,7 +114,7 @@ class FakeStartupTaskApi:
         self._fail_if_asked()
         self.calls.append("enable")
         # Windows never re-enables a task the user or a policy turned off.
-        if self.current == StartupTaskState.DISABLED:
+        if self.current == StartupTaskState.DISABLED and not self.stays_off:
             self.current = StartupTaskState.ENABLED
         return self.current
 
@@ -193,6 +198,15 @@ def test_a_task_turned_off_outside_sahh_is_reported_not_overridden(
         PackagedStartupRegistry(api).set_command(STARTUP_TASK_ID)
 
     assert api.current == state
+
+
+def test_a_task_windows_leaves_off_is_a_failure_not_a_success() -> None:
+    api = FakeStartupTaskApi(stays_off=True)
+
+    with pytest.raises(StartupRegistrationError, match="left the startup task off") as caught:
+        PackagedStartupRegistry(api).set_command(STARTUP_TASK_ID)
+
+    assert not isinstance(caught.value, StartupBlockedError)
 
 
 def test_a_task_enabled_by_policy_cannot_be_removed() -> None:
