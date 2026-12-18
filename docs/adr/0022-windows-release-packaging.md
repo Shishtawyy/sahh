@@ -1,6 +1,7 @@
 # 0022. Windows release packaging
 
-- **Status:** Accepted
+- **Status:** Accepted; the zip, its checksum and its smoke test are superseded by
+  [ADR 0023](0023-installer-startup-and-links-without-network-code.md)
 - **Date:** 2026-12-16
 
 ## Context
