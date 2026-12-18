@@ -30,6 +30,7 @@
 AppId={{8F838313-48B0-409B-ADA6-CB893F0A2B06}
 AppName={#AppName}
 AppVerName={#AppName}
+UninstallDisplayName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Shishtawyy
 AppPublisherURL={#RepositoryUrl}
