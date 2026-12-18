@@ -48,13 +48,15 @@ name a language pack, so that language data stays in packs.
 | `history` | `FixHistory`, `RecordedFix` and `FixTarget`: the last 20 fixes, their timestamps and whether each went to the clipboard or was pasted in place, in memory only (ADR 0006, ADR 0021) |
 | `undo` | `UndoService`: restores the original of a clipboard fix still in place, or copies the original or fixed text of any recorded fix |
 | `hotkey` | `Hotkey` and `Modifier`: platform-neutral global hotkeys parsed from text such as `Ctrl+Alt+F` or `Ctrl+Backquote`, with layout-aware display formatting |
-| `settings` | `AppSettings`: user preferences such as the wrong-layout global hotkey (ADR 0017), the layout switch after conversion (ADR 0018), and the clipboard mode, thresholds and repair hotkey (ADR 0021) |
+| `settings` | `AppSettings`: user preferences such as the wrong-layout global hotkey (ADR 0017), the layout switch after conversion (ADR 0018), and the clipboard mode, thresholds and repair hotkey (ADR 0021), and the input box hotkey and mode (ADR 0024) |
 | `hotkey_manager` | `LayoutHotkeyController`: loads, registers and live-rebinds the global wrong-layout hotkey without restarting |
 | `clipboard_hotkey` | `ClipboardRepairHotkeyController`: the same for the clipboard repair hotkey, on its own setting |
+| `input_box_hotkey` | `InputBoxHotkeyController`: the same for the input box hotkey, on its own setting |
+| `input_box` | `InputBoxService`: Qt-free input box flow; captures the focused window, shapes the submitted text in the configured mode, pastes it through a clipboard snapshot with clipboard repair suspended, and leaves the text on the clipboard when focus or paste fails (ADR 0024) |
 | `clipboard_repair` | `ClipboardRepairService`: Qt-free clipboard repair; ignores Sahh's own writes, offers (Ask first) or applies (Auto-fix) the fix by the settings' policy, offers undo, and runs the manual fix in any mode (ADR 0021) |
 | `clipboard_snapshot` | `ClipboardSnapshot` and `ClipboardEntry`: every clipboard format as `(format id, format name, bytes)`, with no platform types (ADR 0020) |
 | `layout_fix` | `LayoutFixService`: Qt-free wrong-layout conversion flow (waiting for the hotkey's keys to be released, saving the whole clipboard, copy, undo, source detection with active-layout tie-breaker, target selection, conversion, paste, restoring the clipboard and switching the layout; ADR 0018, ADR 0020) |
-| `ports` | `ClipboardBackend`, `ClipboardWatcher`, `RepairPrompt` and its `RepairNotice`, `HotkeyBackend`, `InputInjector`, `KeyStateReader`, `LayoutProvider`, `LayoutSwitcher`, `FocusTracker`, `TargetLayoutPicker`, `Notifier` and `SettingsStore`, implemented by adapters and UI views |
+| `ports` | `ClipboardBackend`, `ClipboardWatcher`, `RepairPrompt` and its `RepairNotice`, `HotkeyBackend`, `InputInjector`, `KeyStateReader`, `LayoutProvider`, `LayoutSwitcher`, `FocusTracker`, `TargetLayoutPicker`, `InputBox`, `Notifier` and `SettingsStore`, implemented by adapters and UI views |
 
 Registries never fail on a broken plugin or pack. They log a warning and record a `Rejection`,
 so one bad installation cannot disable the others.
@@ -144,12 +146,16 @@ Model-View-Presenter (ADR 0002, ADR 0016):
 | `presenters.general_settings` | Qt-free `GeneralSectionPresenter` saving Start with Windows immediately and applying it |
 | `presenters.clipboard_settings` | Qt-free `ClipboardRepairSectionPresenter` saving the clipboard mode, thresholds in percent and hotkey immediately |
 | `presenters.settings` | Qt-free `SettingsWindowPresenter` and `WrongLayoutSectionPresenter` applying settings immediately through `SettingsStore` |
+| `presenters.input_box` | Qt-free `InputBoxPresenter` implementing `InputBox`: open, submit with Enter, cancel with Esc |
+| `presenters.input_box_settings` | Qt-free `InputBoxSectionPresenter` saving the input box hotkey and mode immediately |
 | `presenters.hotkey_recorder` | Qt-free `HotkeyRecorderPresenter` and view model validating captured key combinations |
 | `presenters.target_picker` | Qt-free `TargetPickerPresenter` and view model for multi-layout target selection |
 | `qt` | `QtThemeSource` over `QStyleHints.colorScheme`, `QtNativeHotkeyFilter` forwarding native `MSG` addresses to the adapter callback, and `QtTrayView` over `QSystemTrayIcon` and `QMenu` (including the on-demand `Recent fixes` submenu) |
 | `hotkey_recorder` | Reusable `QtHotkeyRecorderWidget` reading physical virtual keys across layouts |
 | `settings_window` | Single-instance `QtSettingsWindow` and `QtWrongLayoutSection` structured as independent sections |
 | `clipboard_settings_section` | `QtClipboardRepairSection`: mode, Ask first and Auto-fix thresholds, and the Fix clipboard hotkey |
+| `input_box` | `QtInputBox`: frameless, always-on-top box near the cursor; Shift+Enter adds a line break |
+| `input_box_settings_section` | `QtInputBoxSection`: the input box hotkey and mode |
 | `general_settings_section` | `QtGeneralSection`: Start Sahh with Windows, applied through `StartupService` |
 | `about_window` | `QtAboutWindow`: version, Check for updates and Close |
 | `url_opener` | `QtUrlOpener` over `QDesktopServices.openUrl`; the only way Sahh reaches a web address |

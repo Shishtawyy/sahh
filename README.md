@@ -34,7 +34,7 @@ Linux. See [Install](#install).
 | An invoice line copied from a PDF generated with reportlab, extracted with pdfminer.six | <span dir="rtl">.ﺔﻓﺎﻀﻤﻟﺍ ﺔﻤﻴﻘﻟﺍ ﺔﺒﻳﺮﺿ ﺔﻠﻣﺎﺷ ﺎﻬﻴﻨﺟ 450 ﺓﺭﻮﺗﺎﻔﻟﺍ ﻲﻟﺎﻤﺟﺇ</span> | <span dir="rtl">إجمالي الفاتورة 450 جنيها شاملة ضريبة القيمة المضافة.</span> |
 | An official notice written in Word, converted to PDF by LibreOffice, extracted with pdfminer.six | <span dir="rtl">.عرفلا ىلإ هجوتلا دنع اهنم ةروصو يموقلا مقرلا ةقاطب لصأ راضحإ ىجري</span> | <span dir="rtl">يرجى إحضار أصل بطاقة الرقم القومي وصورة منها عند التوجه إلى الفرع.</span> |
 | A greeting typed with the US layout active instead of Arabic (101) | `hgsghl ugd;l` | السلام عليكم |
-| The same greeting in a game that cannot shape Arabic, shown disconnected and left to right | ﻡﻙﻱﻝﻉ ﻡﺍﻝﺱﻝﺍ | `ﻢﻜﻴﻠﻋ ﻡﻼﺴﻟﺍ`: joined forms stored in visual order, which the game shows as السلام عليكم (planned) |
+| The same greeting in a game that cannot shape Arabic, shown disconnected and left to right | ﻡﻙﻱﻝﻉ ﻡﺍﻝﺱﻝﺍ | `ﻢﻜﻴﻠﻋ ﻡﻼﺴﻟﺍ`: joined forms stored in visual order, which the game shows as السلام عليكم |
 
 The PDF rows are real extractor output and real `sahh repair` output. In the second, the letters
 carry no shaping, so their order is read from Arabic letter statistics; a line is reordered only
@@ -88,7 +88,8 @@ the threshold is left untouched.
 | Settings window for the modes, thresholds and hotkeys, and Start with Windows | Available |
 | Per-user Windows installer, with an entry in Settings, Apps and an uninstaller | Available |
 | About with a link to the releases page, and Report a bug with the versions filled in | Available |
-| Pre-shaping for games and applications without Arabic support | Planned |
+| Pre-shaping input box for games and applications without Arabic support | Available |
+| Paste shaped: pre-shaping the selection in place | Planned |
 | Tray application for Linux (X11 and Wayland) | Planned |
 | Code-signed Windows builds, through the SignPath Foundation program | Planned |
 | Persian and Urdu language packs | Planned |
@@ -147,7 +148,7 @@ On Windows, `uv run sahh-tray` starts the tray application from a source checkou
 ## Using the tray application
 
 The tray menu holds the version, the wrong-layout hotkey, **Fix clipboard**, **Recent fixes**,
-**Settings**, **About**, **Report a bug** and **Quit**.
+**Settings**, **About**, **Report a bug** and **Quit**. The input box opens by its hotkey only.
 
 ### Wrong-layout fix
 
@@ -178,6 +179,19 @@ a password manager's copies, is never inspected.
 every mode. Pressed again on its own result, it restores the original. Undo puts back everything
 that was copied, not only the text.
 
+### Input box
+
+Games and older applications that cannot shape Arabic show it as separate letters in reverse
+order. Press **Ctrl+Shift+ذ** (Ctrl+Shift+Backquote on a US keyboard) to open a small box near
+the cursor, type normally, and press **Enter**: Sahh returns to the previous window and pastes
+the text as joined letter forms. **Shift+Enter** adds a line break, and each line is shaped on
+its own; **Esc** closes the box without pasting. The mode is set in Settings: **shape and
+reverse** (the default) stores the text in visual order for programs with no right-to-left
+support, and **shape only** keeps the logical order for programs that reorder text but cannot
+shape it. The clipboard is restored afterwards. Where a program ignores the paste, the shaped
+text stays on the clipboard and a notification says so. Exclusive full-screen games may hide
+the box; borderless windowed mode works.
+
 ### Recent fixes
 
 **Recent fixes** in the tray menu lists the last 20 fixes. Each offers **Copy original** and
@@ -189,7 +203,7 @@ in memory and is cleared when Sahh quits.
 
 **Settings** opens a window with one section per feature: the wrong-layout hotkey and whether
 the layout is switched after a conversion, the clipboard repair mode, both thresholds and the
-Fix clipboard hotkey, and under General whether Sahh starts with Windows. Changes apply at once.
+Fix clipboard hotkey, the input box hotkey and mode, and under General whether Sahh starts with Windows. Changes apply at once.
 
 ### Start with Windows
 
@@ -298,8 +312,8 @@ connection of its own, and a new version is a new release that you choose to dow
 
 ## Roadmap
 
-Release 0.1 brings the Windows tray application and its installer. Next come pre-shaping for
-games and applications without Arabic support, the tray application on Linux, code-signed
+Release 0.1 brings the Windows tray application, its input box and its installer. Next come
+paste shaped for the selection in place, the tray application on Linux, code-signed
 Windows builds and package-manager manifests, then Persian and Urdu packs and a command palette. The full plan, with scope and delivery order, is in
 [`docs/design.md`](docs/design.md).
 
@@ -336,7 +350,7 @@ does not exist yet.
 | Tool | Platforms | What it does | What Sahh adds |
 |---|---|---|---|
 | [arafix](https://github.com/bio-colab/arafix) | Python 3.9 or later library and command line; browser demo | Repairs Arabic text extracted from PDFs in visual order, encoded as presentation forms or damaged by encoding errors, and reads native PDFs | Clipboard repair from the tray in any application, with Ask first and Undo |
-| [python-arabic-reshaper](https://github.com/mpcabd/python-arabic-reshaper) | Python 3 library, pure Python | Replaces Arabic letters with their presentation forms for software that cannot shape Arabic, usually with python-bidi for the order | Shaping and reordering from the tray in any application (planned), and repair of text that was already shaped and reversed |
+| [python-arabic-reshaper](https://github.com/mpcabd/python-arabic-reshaper) | Python 3 library, pure Python | Replaces Arabic letters with their presentation forms for software that cannot shape Arabic, usually with python-bidi for the order | Shaping and reordering from the input box in any application, and repair of text that was already shaped and reversed |
 | [Kright](https://github.com/walteryaron/Kright) | macOS 13 or later and Windows 10 or later, tray application | Fixes text typed in the wrong keyboard layout, in place, by global hotkey, using the installed layouts | Arabic as a first-class pair, and restoring every clipboard format, images and files included |
 
 Several other tools fix wrong-layout typing as well, among them
@@ -357,7 +371,7 @@ Several other tools fix wrong-layout typing as well, among them
 **صح** أداة تعمل دون اتصال بالإنترنت إطلاقًا ولا تحتوي على أي شيفرة شبكية: تطبيق في شريط
 المهام لنظام ويندوز، وأداة سطر أوامر لويندوز ولينكس. تصلح النص العربي المنسوخ من ملفات PDF
 وبرامج التصميم حين يظهر مقلوبًا ومقطّع الحروف، وتحوّل النص المكتوب بلغة لوحة المفاتيح الخطأ.
-تجهيز النص متصل الحروف للألعاب والبرامج التي لا تدعم العربية قيد التخطيط. لا يُطبَّق الإصلاح إلا
+وتجهّز النص متصل الحروف للألعاب والبرامج التي لا تدعم العربية من خلال مربع كتابة صغير يُفتح باختصار. لا يُطبَّق الإصلاح إلا
 عند ثقة كافية.
 
 النسخة 0.1 متاحة لنظام ويندوز: نزّل ملف التثبيت `Sahh-0.1.0-setup.exe` من صفحة الإصدارات في
