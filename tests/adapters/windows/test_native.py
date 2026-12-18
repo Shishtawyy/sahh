@@ -38,12 +38,15 @@ if sys.platform == "win32":
         Win32InputApi,
         Win32LayoutApi,
         Win32MessageWaitApi,
+        Win32PackageIdentityApi,
         Win32RunKeyApi,
+        WinRtStartupTaskApi,
         build_native_msg_buffer,
         extract_clipboard_update_window,
         extract_wm_hotkey_id,
         resolve_focused_window,
     )
+    from sahh.adapters.windows.startup import STARTUP_TASK_ID
     from sahh.adapters.windows.waiting import SentMessagePumpingSleeper
     from sahh.errors import InputInjectionError
 
@@ -381,3 +384,11 @@ if sys.platform == "win32":
 
     def test_deleting_a_missing_run_value_is_not_an_error() -> None:
         Win32RunKeyApi().delete_value(f"SahhTest-{uuid.uuid4().hex}")
+
+    def test_a_test_process_has_no_package_identity() -> None:
+        assert Win32PackageIdentityApi().current_package_full_name() is None
+
+    def test_the_startup_task_needs_package_identity() -> None:
+        # Outside a package Windows has no manifest to find the task in, and refuses.
+        with pytest.raises(OSError):  # noqa: PT011
+            WinRtStartupTaskApi(STARTUP_TASK_ID).state()

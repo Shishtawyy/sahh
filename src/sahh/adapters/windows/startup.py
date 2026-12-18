@@ -1,8 +1,16 @@
-"""The per-user Run entry that starts the application when the user signs in."""
+"""The entries that start the application when the user signs in.
 
+An installed copy uses a value of the per-user Run key. A copy started from the MSIX package
+uses the StartupTask its manifest declares: the registry writes of a packaged process go to a
+private per-package hive, so a Run value it wrote would never reach Windows (docs/adr/0025).
+"""
+
+from collections.abc import Callable
+from enum import IntEnum
 from typing import Protocol
 
-from sahh.errors import StartupRegistrationError
+from sahh.core.startup import StartupService, launch_command
+from sahh.errors import StartupBlockedError, StartupRegistrationError
 
 # The value lives under HKCU\Software\Microsoft\Windows\CurrentVersion\Run, which Windows reads
 # at sign-in without administrator rights. The installer's uninstaller deletes the same name.
@@ -63,3 +71,134 @@ class WindowsStartupRegistry:
             self._api.delete_value(RUN_VALUE_NAME)
         except OSError as error:
             raise _failure(DELETE, error) from error
+
+
+# The TaskId of the desktop:StartupTask in release/windows/msix/AppxManifest.xml.
+STARTUP_TASK_ID = "SahhStartup"
+ENABLE = "enable"
+DISABLE = "disable"
+READ_STATE = "read the state of"
+TURNED_OFF_BY_USER = (
+    "Start with Windows was turned off in Task Manager or in Settings, Apps, Startup; "
+    "turn Sahh on there"
+)
+TURNED_OFF_BY_POLICY = "Start with Windows is turned off by a policy on this device"
+TURNED_ON_BY_POLICY = "Start with Windows is turned on by a policy on this device"
+
+
+class StartupTaskState(IntEnum):
+    """States of a StartupTask, with the values of ``Windows.ApplicationModel.StartupTaskState``."""
+
+    DISABLED = 0
+    DISABLED_BY_USER = 1
+    ENABLED = 2
+    DISABLED_BY_POLICY = 3
+    ENABLED_BY_POLICY = 4
+
+
+_ENABLED_STATES = frozenset({StartupTaskState.ENABLED, StartupTaskState.ENABLED_BY_POLICY})
+
+
+class StartupTaskApi(Protocol):
+    """The StartupTask of the running package.
+
+    Methods raise ``OSError`` when Windows refuses, for example without package identity.
+    """
+
+    def state(self) -> StartupTaskState:
+        """Return the current state of the task."""
+        ...
+
+    def request_enable(self) -> StartupTaskState:
+        """Ask Windows to enable the task and return the state it is in afterwards."""
+        ...
+
+    def disable(self) -> None:
+        """Disable the task."""
+        ...
+
+
+def _task_failure(action: str, error: OSError) -> StartupRegistrationError:
+    message = f"cannot {action} the startup task: {error}"
+    return StartupRegistrationError(message)
+
+
+class PackagedStartupRegistry:
+    """``StartupRegistry`` over the StartupTask of the MSIX package.
+
+    The manifest names the executable, so the command of this entry is the task id: it reads
+    back as the id while the task is enabled.
+    """
+
+    def __init__(self, api: StartupTaskApi) -> None:
+        """Create a registry backed by ``api``."""
+        self._api = api
+
+    def command(self) -> str | None:
+        """Return the task id while the task is enabled, otherwise ``None``."""
+        return STARTUP_TASK_ID if self._state() in _ENABLED_STATES else None
+
+    def set_command(self, command: str) -> None:
+        """Enable the task; ``command`` is the task id and is not stored anywhere.
+
+        Raises:
+            StartupBlockedError: If the user or a policy turned the task off; Windows keeps
+                that choice, and only the user can change it, in Task Manager or Settings.
+            StartupRegistrationError: If Windows refuses the call.
+        """
+        del command
+        try:
+            state = self._api.request_enable()
+        except OSError as error:
+            raise _task_failure(ENABLE, error) from error
+        if state == StartupTaskState.DISABLED_BY_USER:
+            raise StartupBlockedError(TURNED_OFF_BY_USER)
+        if state == StartupTaskState.DISABLED_BY_POLICY:
+            raise StartupBlockedError(TURNED_OFF_BY_POLICY)
+
+    def remove(self) -> None:
+        """Disable the task; nothing happens if it is not enabled.
+
+        Raises:
+            StartupBlockedError: If a policy keeps the task enabled.
+            StartupRegistrationError: If Windows refuses the call.
+        """
+        state = self._state()
+        if state == StartupTaskState.ENABLED_BY_POLICY:
+            raise StartupBlockedError(TURNED_ON_BY_POLICY)
+        if state != StartupTaskState.ENABLED:
+            return
+        try:
+            self._api.disable()
+        except OSError as error:
+            raise _task_failure(DISABLE, error) from error
+
+    def _state(self) -> StartupTaskState:
+        try:
+            return self._api.state()
+        except OSError as error:
+            raise _task_failure(READ_STATE, error) from error
+
+
+def select_startup(
+    *,
+    packaged: bool,
+    run_key: RunKeyApi,
+    startup_task: Callable[[], StartupTaskApi],
+    executable: str,
+    frozen: bool,
+) -> StartupService:
+    """Return the startup service for how the running copy was installed.
+
+    Args:
+        packaged: Whether the process has package identity (it was started from the MSIX).
+        run_key: The per-user Run key, used by a copy the installer put on disk.
+        startup_task: Builds the StartupTask binding; only called for a packaged process.
+        executable: Path of the running executable.
+        frozen: Whether the process is a PyInstaller build rather than a run from source.
+    """
+    if packaged:
+        return StartupService(PackagedStartupRegistry(startup_task()), STARTUP_TASK_ID)
+    return StartupService(
+        WindowsStartupRegistry(run_key), launch_command(executable, frozen=frozen)
+    )

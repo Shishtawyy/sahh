@@ -22,6 +22,7 @@ if TYPE_CHECKING:
         SettingsStore,
         TargetLayoutPicker,
     )
+    from sahh.core.startup import StartupService
 
 from sahh.adapters.settings import TomlSettingsStore
 from sahh.core.clipboard_hotkey import ClipboardRepairHotkeyController
@@ -40,7 +41,6 @@ from sahh.core.pack_registry import (
 )
 from sahh.core.script import TextDirection
 from sahh.core.shaping import ShapingMode
-from sahh.core.startup import StartupService
 from sahh.core.undo import UndoService
 from sahh.errors import PackSelectionError, SahhError
 from sahh.fixers.layout_swap import LayoutConversion
@@ -211,14 +211,16 @@ if sys.platform == "win32":
         Win32InputApi,
         Win32LayoutApi,
         Win32MessageWaitApi,
+        Win32PackageIdentityApi,
         Win32RunKeyApi,
+        WinRtStartupTaskApi,
         extract_clipboard_update_window,
         extract_wm_hotkey_id,
     )
-    from sahh.adapters.windows.startup import WindowsStartupRegistry
+    from sahh.adapters.windows.package import has_package_identity
+    from sahh.adapters.windows.startup import STARTUP_TASK_ID, select_startup
     from sahh.adapters.windows.waiting import SentMessagePumpingSleeper
     from sahh.core.clipboard_repair import ClipboardRepairDependencies
-    from sahh.core.startup import launch_command
 
     @dataclass(frozen=True, slots=True)
     class _ClipboardRepairParts:
@@ -417,10 +419,13 @@ if sys.platform == "win32":
             close=close,
             clipboard_repair=None if repair is None else repair.service,
             clipboard_hotkey_controller=None if repair is None else repair.controller,
-            startup=StartupService(
-                WindowsStartupRegistry(Win32RunKeyApi()),
+            startup=select_startup(
+                packaged=has_package_identity(Win32PackageIdentityApi()),
+                run_key=Win32RunKeyApi(),
+                startup_task=lambda: WinRtStartupTaskApi(STARTUP_TASK_ID),
+                executable=sys.executable,
                 # PyInstaller sets sys.frozen; a source run would register the interpreter.
-                launch_command(sys.executable, frozen=bool(getattr(sys, "frozen", False))),
+                frozen=bool(getattr(sys, "frozen", False)),
             ),
             input_box_service=None if input_box is None else input_box.service,
             input_box_hotkey_controller=None if input_box is None else input_box.controller,

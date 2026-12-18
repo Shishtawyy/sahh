@@ -14,12 +14,16 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
+    from winrt.windows.applicationmodel import StartupTask
+
 if sys.platform == "win32":
     import ctypes
+    import threading
     import winreg
     from ctypes import wintypes
 
     from sahh.adapters.windows.input import VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RWIN, KeyEvent
+    from sahh.adapters.windows.startup import StartupTaskState
     from sahh.errors import InputInjectionError
 
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -41,6 +45,10 @@ if sys.platform == "win32":
     KEYBOARD_LAYOUTS_REG_PATH = r"SYSTEM\CurrentControlSet\Control\Keyboard Layouts"
     LAYOUT_ID_VALUE_NAME = "Layout Id"
     RUN_KEY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    ERROR_SUCCESS = 0
+    ERROR_INSUFFICIENT_BUFFER = 122
+    # Long enough for Windows to answer on a loaded machine, short enough not to hold the start.
+    STARTUP_TASK_TIMEOUT_SECONDS = 10.0
     # These virtual keys sit on the extended part of the keyboard; without the flag the
     # system reads them as their left-hand or numeric-keypad twins.
     EXTENDED_KEYS = frozenset({VK_LWIN, VK_RWIN, VK_RCONTROL, VK_RMENU})
@@ -106,6 +114,13 @@ if sys.platform == "win32":
     _global_unlock = _bind(_kernel32, "GlobalUnlock", wintypes.BOOL, wintypes.HGLOBAL)
     _global_free = _bind(_kernel32, "GlobalFree", wintypes.HGLOBAL, wintypes.HGLOBAL)
     _global_size = _bind(_kernel32, "GlobalSize", ctypes.c_size_t, wintypes.HGLOBAL)
+    _get_current_package_full_name = _bind(
+        _kernel32,
+        "GetCurrentPackageFullName",
+        wintypes.LONG,
+        ctypes.POINTER(wintypes.UINT),
+        wintypes.LPWSTR,
+    )
     _register_hot_key = _bind(
         _user32,
         "RegisterHotKey",
@@ -502,6 +517,87 @@ if sys.platform == "win32":
                     winreg.DeleteValue(key, name)
             except FileNotFoundError:
                 return
+
+    class Win32PackageIdentityApi:
+        """``PackageIdentityApi`` over kernel32."""
+
+        def current_package_full_name(self) -> str | None:
+            """Return the full name of this process's package, or ``None`` without one."""
+            length = wintypes.UINT(0)
+            # The first call only measures; a packaged process reports a short buffer.
+            status = _get_current_package_full_name(ctypes.byref(length), None)
+            if status != ERROR_INSUFFICIENT_BUFFER:
+                return None
+            buffer = ctypes.create_unicode_buffer(length.value)
+            status = _get_current_package_full_name(ctypes.byref(length), buffer)
+            return buffer.value if status == ERROR_SUCCESS else None
+
+    class WinRtStartupTaskApi:
+        """``StartupTaskApi`` over ``Windows.ApplicationModel.StartupTask`` through PyWinRT.
+
+        Each call runs on a short-lived thread in the multithreaded apartment: blocking on a
+        WinRT operation from the single-threaded apartment of the Qt thread is not supported.
+        """
+
+        def __init__(
+            self, task_id: str, timeout_seconds: float = STARTUP_TASK_TIMEOUT_SECONDS
+        ) -> None:
+            """Bind the task named ``task_id`` in the package manifest."""
+            self._task_id = task_id
+            self._timeout_seconds = timeout_seconds
+
+        def state(self) -> StartupTaskState:
+            """Return the current state of the task."""
+            return StartupTaskState(self._call(lambda task: int(task.state)))
+
+        def request_enable(self) -> StartupTaskState:
+            """Ask Windows to enable the task and return its state afterwards."""
+            return StartupTaskState(self._call(lambda task: int(task.request_enable_async().get())))
+
+        def disable(self) -> None:
+            """Disable the task."""
+
+            def disable(task: StartupTask) -> int:
+                task.disable()
+                return int(StartupTaskState.DISABLED)
+
+            self._call(disable)
+
+        def _call(self, action: Callable[[StartupTask], int]) -> int:
+            results: list[int] = []
+            failures: list[OSError] = []
+
+            def work() -> None:
+                # Imported here so that only a packaged run loads the WinRT runtime.
+                from winrt.runtime import (  # noqa: PLC0415
+                    ApartmentType,
+                    init_apartment,
+                    uninit_apartment,
+                )
+                from winrt.windows.applicationmodel import StartupTask  # noqa: PLC0415
+
+                init_apartment(ApartmentType.MULTI_THREADED)
+                try:
+                    # WinRT hands back null for an id the manifest does not declare.
+                    task: StartupTask | None = StartupTask.get_async(self._task_id).get()
+                    if task is None:
+                        message = f"the package declares no startup task {self._task_id!r}"
+                        raise FileNotFoundError(message)
+                    results.append(action(task))
+                except OSError as error:
+                    failures.append(error)
+                finally:
+                    uninit_apartment()
+
+            worker = threading.Thread(target=work, name="sahh-startup-task", daemon=True)
+            worker.start()
+            worker.join(self._timeout_seconds)
+            if worker.is_alive():
+                message = f"the startup task did not answer within {self._timeout_seconds} s"
+                raise TimeoutError(message)
+            if failures:
+                raise failures[0]
+            return results[0]
 
     class Win32FocusApi:
         """``FocusApi`` over user32."""

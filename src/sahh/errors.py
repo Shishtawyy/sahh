@@ -143,6 +143,10 @@ class StartupRegistrationError(PlatformError):
     """Raised when the entry that starts the application at sign-in cannot be read or changed."""
 
 
+class StartupBlockedError(StartupRegistrationError):
+    """Raised when the user or a policy turned the sign-in entry off or on outside Sahh."""
+
+
 class InputInjectionError(PlatformError):
     """Raised when synthesized keyboard input does not reach the focused window.
 
