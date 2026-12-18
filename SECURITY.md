@@ -10,9 +10,8 @@ Security fixes go into the latest release and into the `main` branch.
 | `main` | Yes |
 | Older releases | No |
 
-Release builds are not code-signed yet. Verify a download against the SHA-256 checksum on the
-release page before running it; the steps are in the
-[README](README.md#windows).
+Release builds are not code-signed yet. Verify the installer against the SHA-256 checksum on the
+release page before running it; the steps are in the [README](README.md#windows).
 
 ## Reporting a vulnerability
 
@@ -34,7 +33,11 @@ Sahh contains no network code, so the relevant risks are local:
 - clipboard or selected text written to a log, a file or any other place than the clipboard,
   the pasted text and the in-memory history of the tray application;
 - a restore that leaves the clipboard different from what the user copied;
-- a release archive that does not match its published checksum, or a build that contains code
-  that is not in the tagged source;
+- an installer that does not match its published checksum, or a build that contains code that is
+  not in the tagged source;
+- a startup entry or an uninstaller that touches anything but Sahh's own files and its own
+  per-user `Run` value;
+- a request that Sahh itself makes over the network: the package has none, and the About window
+  and Report a bug only hand an address to the default browser;
 - vulnerabilities in dependencies, which CI audits with pip-audit on every pull request and
   push to `main`.
