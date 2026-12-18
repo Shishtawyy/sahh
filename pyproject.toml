@@ -23,6 +23,10 @@ classifiers = [
 dependencies = [
     "pyside6-essentials>=6.8,<7",
     "python-bidi>=0.6,<1",
+    # StartupTask of the MSIX package (docs/adr/0025). The projection is pure Python; the
+    # runtime is the native part. Neither is installed outside Windows.
+    "winrt-runtime>=4.2,<5; sys_platform == 'win32'",
+    "winrt-Windows.ApplicationModel>=4!10.0.26100.0,<4!11; sys_platform == 'win32'",
 ]
 
 [project.urls]
@@ -177,6 +181,12 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 # uharfbuzz ships no type information; its use is confined to tools.brand.wordmark.
 module = ["uharfbuzz", "uharfbuzz.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# PyWinRT installs only on Windows, where its stubs are checked; elsewhere, including
+# mypy --platform win32 on Linux, the package is absent.
+module = ["winrt", "winrt.*"]
 ignore_missing_imports = true
 
 
