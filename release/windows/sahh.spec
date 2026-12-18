@@ -41,6 +41,16 @@ UNUSED_QT_MODULES = [
 # Qt plugins that load the Qt network library and that the application never uses: the TUIO
 # touch input plugin and the VNC platform plugin. Without them the library is not bundled either.
 UNUSED_QT_BINARIES = ("qt6network", "qtuiotouchplugin", "qvnc")
+# Files the Qt Widgets tray never loads, left out to keep the installer and the package small
+# (docs/adr/0026): software OpenGL (opengl32sw.dll, about 20 MB) and the Direct3D shader compiler
+# serve Qt Quick and OpenGL rendering; Qt's own translations are unused while the interface is
+# English only; the SVG icon engine, TLS backends and network information plugins are never
+# loaded. The frozen-build tests check that none of them is bundled and that the tray still runs.
+UNUSED_QT_FILES = ("opengl32sw", "d3dcompiler")
+UNUSED_QT_FOLDERS = ("translations", "iconengines", "tls", "networkinformation")
+# The tray icons are .ico files, so qico is the only image format plugin the application needs.
+IMAGE_FORMATS_FOLDER = "imageformats"
+KEPT_IMAGE_FORMAT = "qico"
 
 if not APP_ICON.is_file():
     raise SystemExit(f"missing application icon: {APP_ICON}")
@@ -107,12 +117,22 @@ tray_analysis = Analysis([str(SPEC_DIRECTORY / "entry_tray.py")], **shared)
 cli_analysis = Analysis([str(SPEC_DIRECTORY / "entry_cli.py")], **shared)
 
 
+def is_unused(destination):
+    path = destination.replace("\\", "/").lower()
+    parts = path.split("/")
+    name = parts[-1]
+    if "pyside6" not in parts:
+        return any(marker in path for marker in UNUSED_QT_BINARIES)
+    return (
+        any(marker in path for marker in UNUSED_QT_BINARIES)
+        or any(marker in name for marker in UNUSED_QT_FILES)
+        or any(folder in parts[:-1] for folder in UNUSED_QT_FOLDERS)
+        or (IMAGE_FORMATS_FOLDER in parts[:-1] and KEPT_IMAGE_FORMAT not in name)
+    )
+
+
 def without_unused(entries):
-    return [
-        entry
-        for entry in entries
-        if not any(marker in entry[0].lower() for marker in UNUSED_QT_BINARIES)
-    ]
+    return [entry for entry in entries if not is_unused(entry[0])]
 
 
 # Symlinks to a library, which PyInstaller adds on POSIX hosts, sit with the data entries.
