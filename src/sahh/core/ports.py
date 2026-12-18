@@ -222,6 +222,23 @@ class TargetLayoutPicker(Protocol):
 
 
 @runtime_checkable
+class InputBox(Protocol):
+    """Always-on-top text box near the cursor for typing text to pre-shape and paste."""
+
+    def open(
+        self,
+        on_submit: Callable[[str], None],
+        on_cancel: Callable[[], None],
+    ) -> None:
+        """Open an empty input box or focus the existing one; call one callback on close."""
+        ...
+
+    def close(self) -> None:
+        """Close the input box if open, without calling ``on_submit`` or ``on_cancel``."""
+        ...
+
+
+@runtime_checkable
 class Notifier(Protocol):
     """Non-intrusive desktop notifications shown from the system tray."""
 

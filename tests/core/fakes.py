@@ -205,3 +205,50 @@ class FakeStartupRegistry:
     def _fail_if_asked(self) -> None:
         if self.error is not None:
             raise self.error
+
+
+@dataclass
+class FakeInputBox:
+    """In-memory ``InputBox`` double recording open calls and simulating submit or cancel."""
+
+    is_open: bool = False
+    open_calls: int = 0
+    close_calls: int = 0
+    _on_submit: Callable[[str], None] | None = None
+    _on_cancel: Callable[[], None] | None = None
+
+    def open(
+        self,
+        on_submit: Callable[[str], None],
+        on_cancel: Callable[[], None],
+    ) -> None:
+        self.open_calls += 1
+        self.is_open = True
+        self._on_submit = on_submit
+        self._on_cancel = on_cancel
+
+    def close(self) -> None:
+        self.close_calls += 1
+        self.is_open = False
+        self._on_submit = None
+        self._on_cancel = None
+
+    def submit(self, text: str) -> None:
+        """Close the box first, as the view does, then deliver ``text``."""
+        assert self.is_open, "input box is not open"
+        assert self._on_submit is not None
+        callback = self._on_submit
+        self.is_open = False
+        self._on_submit = None
+        self._on_cancel = None
+        callback(text)
+
+    def cancel(self) -> None:
+        """Close the box first, as the view does, then signal cancellation."""
+        assert self.is_open, "input box is not open"
+        assert self._on_cancel is not None
+        callback = self._on_cancel
+        self.is_open = False
+        self._on_submit = None
+        self._on_cancel = None
+        callback()
