@@ -5,6 +5,7 @@ uses the StartupTask its manifest declares: the registry writes of a packaged pr
 private per-package hive, so a Run value it wrote would never reach Windows (docs/adr/0025).
 """
 
+import threading
 from collections.abc import Callable
 from enum import IntEnum
 from typing import Protocol
@@ -97,6 +98,56 @@ class StartupTaskState(IntEnum):
 
 
 _ENABLED_STATES = frozenset({StartupTaskState.ENABLED, StartupTaskState.ENABLED_BY_POLICY})
+WORKER_THREAD_NAME = "sahh-startup-task"
+
+
+def startup_task_state(value: int) -> StartupTaskState:
+    """Return the state Windows reported as ``value``.
+
+    Raises:
+        OSError: If ``value`` is not a state this version knows, so that a state added by a
+            later Windows reads as a failed call rather than ending the program.
+    """
+    try:
+        return StartupTaskState(value)
+    except ValueError as error:
+        message = f"unknown startup task state {value}"
+        raise OSError(message) from error
+
+
+def call_in_worker(work: Callable[[], int], *, timeout_seconds: float) -> int:
+    """Run ``work`` on a short-lived daemon thread and return its result.
+
+    Every failure reaches the caller as ``OSError``, the one error the StartupTask port names:
+    the work loads a native runtime whose errors are not all ``OSError``, and an error the
+    caller did not expect would end the tray at start.
+
+    Raises:
+        OSError: If ``work`` raises; an ``OSError`` unchanged, anything else chained to one.
+        TimeoutError: If ``work`` does not finish within ``timeout_seconds``.
+    """
+    results: list[int] = []
+    failures: list[OSError] = []
+
+    def run() -> None:
+        try:
+            results.append(work())
+        except OSError as error:
+            failures.append(error)
+        except Exception as error:  # noqa: BLE001 - re-raised on the calling thread below.
+            failure = OSError(str(error))
+            failure.__cause__ = error
+            failures.append(failure)
+
+    worker = threading.Thread(target=run, name=WORKER_THREAD_NAME, daemon=True)
+    worker.start()
+    worker.join(timeout_seconds)
+    if worker.is_alive():
+        message = f"the startup task did not answer within {timeout_seconds} s"
+        raise TimeoutError(message)
+    if failures:
+        raise failures[0]
+    return results[0]
 
 
 class StartupTaskApi(Protocol):

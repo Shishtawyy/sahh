@@ -18,12 +18,15 @@ if TYPE_CHECKING:
 
 if sys.platform == "win32":
     import ctypes
-    import threading
     import winreg
     from ctypes import wintypes
 
     from sahh.adapters.windows.input import VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RWIN, KeyEvent
-    from sahh.adapters.windows.startup import StartupTaskState
+    from sahh.adapters.windows.startup import (
+        StartupTaskState,
+        call_in_worker,
+        startup_task_state,
+    )
     from sahh.errors import InputInjectionError
 
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -548,11 +551,13 @@ if sys.platform == "win32":
 
         def state(self) -> StartupTaskState:
             """Return the current state of the task."""
-            return StartupTaskState(self._call(lambda task: int(task.state)))
+            return startup_task_state(self._call(lambda task: int(task.state)))
 
         def request_enable(self) -> StartupTaskState:
             """Ask Windows to enable the task and return its state afterwards."""
-            return StartupTaskState(self._call(lambda task: int(task.request_enable_async().get())))
+            return startup_task_state(
+                self._call(lambda task: int(task.request_enable_async().get()))
+            )
 
         def disable(self) -> None:
             """Disable the task."""
@@ -564,10 +569,7 @@ if sys.platform == "win32":
             self._call(disable)
 
         def _call(self, action: Callable[[StartupTask], int]) -> int:
-            results: list[int] = []
-            failures: list[OSError] = []
-
-            def work() -> None:
+            def work() -> int:
                 # Imported here so that only a packaged run loads the WinRT runtime.
                 from winrt.runtime import (  # noqa: PLC0415
                     ApartmentType,
@@ -583,21 +585,11 @@ if sys.platform == "win32":
                     if task is None:
                         message = f"the package declares no startup task {self._task_id!r}"
                         raise FileNotFoundError(message)
-                    results.append(action(task))
-                except OSError as error:
-                    failures.append(error)
+                    return action(task)
                 finally:
                     uninit_apartment()
 
-            worker = threading.Thread(target=work, name="sahh-startup-task", daemon=True)
-            worker.start()
-            worker.join(self._timeout_seconds)
-            if worker.is_alive():
-                message = f"the startup task did not answer within {self._timeout_seconds} s"
-                raise TimeoutError(message)
-            if failures:
-                raise failures[0]
-            return results[0]
+            return call_in_worker(work, timeout_seconds=self._timeout_seconds)
 
     class Win32FocusApi:
         """``FocusApi`` over user32."""
