@@ -97,7 +97,8 @@ the threshold is left untouched.
 | Pre-shaping input box for games and applications without Arabic support | Available |
 | Paste shaped: pre-shaping the selection in place | Planned |
 | Tray application for Linux (X11 and Wayland) | Planned |
-| Code-signed Windows builds, through the SignPath Foundation program | Planned |
+| Signed Windows build, through the Microsoft Store | Available |
+| Code-signed GitHub installer | Possibly later |
 | Persian and Urdu language packs | Planned |
 
 ## Install
@@ -133,10 +134,11 @@ menu shortcut and an entry in Settings, Apps. Nothing leaves the machine.
 3. Run the installer and keep **Start Sahh** ticked on the last page. The icon appears in the
    notification area.
 
-**Version 0.1.0 is not code-signed yet.** When the installer starts, Windows SmartScreen shows
-"Windows protected your PC". Choose **More info**, then **Run anyway**. The checksum from step 2
-is what shows that the file is the one published on the release page. Signing through the
-[SignPath Foundation](https://signpath.org/) program is planned once the repository is public.
+**The GitHub installer is not code-signed.** When it starts, Windows SmartScreen shows "Windows
+protected your PC". Choose **More info**, then **Run anyway**. The checksum from step 2 is what
+shows that the file is the one published on the release page. The signed option is the
+[Microsoft Store](#microsoft-store-recommended) version, which Microsoft signs. Signing the
+installer may come later.
 
 Sahh starts with Windows by default, which can be turned off in Settings, General. To remove it,
 use Settings, Apps, Sahh in Windows. The uninstaller stops a running Sahh and removes the Start
@@ -356,8 +358,9 @@ privacy policy that the Microsoft Store links to is [`PRIVACY.md`](PRIVACY.md).
 ## Roadmap
 
 Release 0.1 brings the Windows tray application, its input box and its installer. Next come
-paste shaped for the selection in place, the tray application on Linux, code-signed
-Windows builds and package-manager manifests, then Persian and Urdu packs and a command palette. The full plan, with scope and delivery order, is in
+paste shaped for the selection in place, the tray application on Linux and package-manager
+manifests, then Persian and Urdu packs and a command palette; signing the GitHub installer may
+follow. The full plan, with scope and delivery order, is in
 [`docs/design.md`](docs/design.md).
 
 ## How Sahh is built
@@ -423,8 +426,8 @@ Several other tools fix wrong-layout typing as well, among them
 ملف التثبيت `Sahh-0.1.0-setup.exe` من صفحة الإصدارات في GitHub وتشغّله؛ يُثبَّت للمستخدم الحالي دون
 صلاحيات المسؤول، ويبدأ مع ويندوز ما لم تُلغِ ذلك من الإعدادات. ملف التثبيت غير موقّع رقميًا بعد،
 لذلك قد تعرض ويندوز رسالة «Windows protected your PC»؛ اختر More info ثم Run anyway، وتحقق من الملف
-بمجموع SHA-256 المنشور مع الإصدار. التوقيع الرقمي عبر برنامج SignPath Foundation مخطَّط له حين يصبح
-المستودع عامًا. للتثبيت من المصدر اتبع قسم Install
+بمجموع SHA-256 المنشور مع الإصدار. النسخة الموقّعة هي نسخة المتجر، وقد يُوقَّع ملف التثبيت لاحقًا.
+للتثبيت من المصدر اتبع قسم Install
 أعلاه، والمساهمات مرحّب بها، ولا سيما نماذج النصوص المعطوبة من برامج حقيقية.
 
 </div>

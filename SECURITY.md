@@ -10,8 +10,9 @@ Security fixes go into the latest release and into the `main` branch.
 | `main` | Yes |
 | Older releases | No |
 
-Release builds are not code-signed yet. Verify the installer against the SHA-256 checksum on the
-release page before running it; the steps are in the [README](README.md#windows).
+The installer on the GitHub release page is not code-signed; the Microsoft Store version is
+signed by Microsoft. Verify the installer against the SHA-256 checksum on the release page before
+running it; the steps are in the [README](README.md#windows-installer).
 
 ## Reporting a vulnerability
 
