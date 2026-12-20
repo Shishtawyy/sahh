@@ -8,6 +8,10 @@
 <p align="center">Offline repair for broken Arabic-script text: a Windows tray application and a command-line tool for Windows and Linux.</p>
 
 <p align="center">
+  <a href="https://apps.microsoft.com/detail/9NZ1MNM1587S?mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft"/></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/Shishtawyy/sahh/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Shishtawyy/sahh/ci.yml?branch=main&label=CI" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1E2A5A" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/python-3.11%2B-1E2A5A" alt="Python 3.11 or newer">
@@ -98,11 +102,24 @@ the threshold is left untouched.
 
 ## Install
 
-### Windows
+### Microsoft Store (recommended)
 
-The release is an installer for 64-bit Windows 10 and 11. It installs for the current user, so
-it asks for no administrator rights, and it puts Sahh in `%LOCALAPPDATA%\Programs\Sahh` with a
-Start menu shortcut and an entry in Settings, Apps. Nothing leaves the machine.
+Sahh is published on the Microsoft Store as Store ID `9NZ1MNM1587S`. Install it from its
+[Store page](https://apps.microsoft.com/detail/9NZ1MNM1587S?mode=direct). The Store version is
+signed by Microsoft, so SmartScreen shows no warning, and the Store installs updates. It is the
+same application as the installer below; it differs in where Windows keeps its files and how it
+starts with Windows, as described below
+([ADR 0025](docs/adr/0025-microsoft-store-msix-package.md)). Use one version or the other, not
+both.
+
+<a href="https://apps.microsoft.com/detail/9NZ1MNM1587S?mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft"/></a>
+
+### Windows installer
+
+The installer from the GitHub release is the second option, for machines without the Microsoft
+Store. It is an installer for 64-bit Windows 10 and 11. It installs for the current user, so it
+asks for no administrator rights, and it puts Sahh in `%LOCALAPPDATA%\Programs\Sahh` with a Start
+menu shortcut and an entry in Settings, Apps. Nothing leaves the machine.
 
 1. Download `Sahh-0.1.0-setup.exe` and `SHA256SUMS.txt` from the
    [latest release](https://github.com/Shishtawyy/sahh/releases/latest).
@@ -127,16 +144,6 @@ with Windows entry; the settings and the log stay in the per-user application da
 `Sahh`.
 
 The installation also holds `sahh.exe`, the [command-line tool](#command-line) described below.
-
-### Microsoft Store
-
-Sahh is being submitted to the Microsoft Store as Store ID `9NZ1MNM1587S`. Once it passes
-certification it installs from its [Store page](https://apps.microsoft.com/detail/9NZ1MNM1587S),
-signed by Microsoft, so SmartScreen shows no warning, and the Store installs updates. The Store
-version is the same application; it differs in where Windows keeps its files and how it starts
-with Windows, as described below
-([ADR 0025](docs/adr/0025-microsoft-store-msix-package.md)). Use one version or the other, not
-both.
 
 ### From source
 
@@ -410,12 +417,14 @@ Several other tools fix wrong-layout typing as well, among them
 وتجهّز النص متصل الحروف للألعاب والبرامج التي لا تدعم العربية من خلال مربع كتابة صغير يُفتح باختصار. لا يُطبَّق الإصلاح إلا
 عند ثقة كافية.
 
-النسخة 0.1 متاحة لنظام ويندوز: نزّل ملف التثبيت `Sahh-0.1.0-setup.exe` من صفحة الإصدارات في
-GitHub وشغّله؛ يُثبَّت للمستخدم الحالي دون صلاحيات المسؤول، ويبدأ مع ويندوز ما لم تُلغِ ذلك من
-الإعدادات. النسخة غير موقّعة رقميًا بعد، لذلك قد تعرض ويندوز رسالة «Windows protected your PC»؛
-اختر More info ثم Run anyway، وتحقق من الملف بمجموع SHA-256 المنشور مع الإصدار. التوقيع الرقمي عبر
-برنامج SignPath Foundation مخطَّط له حين يصبح المستودع عامًا. وسيتوفر صح أيضًا على
-Microsoft Store بعد اجتياز مراجعة المتجر، موقّعًا من Microsoft ومع تحديثات تلقائية. للتثبيت من المصدر اتبع قسم Install
+النسخة 0.1 متاحة لنظام ويندوز، والطريقة الموصى بها هي تثبيتها من
+[Microsoft Store](https://apps.microsoft.com/detail/9NZ1MNM1587S?mode=direct): نسخة المتجر موقّعة
+من Microsoft فلا تظهر معها رسالة SmartScreen، والمتجر يتولّى تحديثها. ويمكنك بدلًا من ذلك أن تنزّل
+ملف التثبيت `Sahh-0.1.0-setup.exe` من صفحة الإصدارات في GitHub وتشغّله؛ يُثبَّت للمستخدم الحالي دون
+صلاحيات المسؤول، ويبدأ مع ويندوز ما لم تُلغِ ذلك من الإعدادات. ملف التثبيت غير موقّع رقميًا بعد،
+لذلك قد تعرض ويندوز رسالة «Windows protected your PC»؛ اختر More info ثم Run anyway، وتحقق من الملف
+بمجموع SHA-256 المنشور مع الإصدار. التوقيع الرقمي عبر برنامج SignPath Foundation مخطَّط له حين يصبح
+المستودع عامًا. للتثبيت من المصدر اتبع قسم Install
 أعلاه، والمساهمات مرحّب بها، ولا سيما نماذج النصوص المعطوبة من برامج حقيقية.
 
 </div>

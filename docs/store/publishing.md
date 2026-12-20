@@ -1,9 +1,10 @@
 # Publishing to the Microsoft Store
 
-Sahh is reserved in Partner Center as package `Shishtawy.Sahh`, publisher
+Sahh is published on the Microsoft Store as package `Shishtawy.Sahh`, publisher
 `CN=9743A341-1F21-4640-B65C-5FCF540AF089`, publisher display name Shishtawy, Store ID
-`9NZ1MNM1587S`. The release workflow builds an unsigned MSIX with that identity; the Store signs
-it after certification ([ADR 0025](../adr/0025-microsoft-store-msix-package.md)). The MSIX is a
+`9NZ1MNM1587S`; version 0.1.0 is live on its
+[Store page](https://apps.microsoft.com/detail/9NZ1MNM1587S). The release workflow builds an
+unsigned MSIX with that identity; the Store signs it after certification ([ADR 0025](../adr/0025-microsoft-store-msix-package.md)). The MSIX is a
 workflow artifact only: unsigned, it cannot be installed by users, so it is never attached to a
 GitHub release.
 
@@ -15,8 +16,8 @@ GitHub release.
    "Register the Store package" step shows no warning; if it does, the package was built and
    validated but not started, and the notes of that run say why.
 2. **Create a submission.** In [Partner Center](https://partner.microsoft.com/dashboard), open
-   Apps and games, Sahh, and choose **Start your submission** (later releases: **Update** on the
-   last submission).
+   Apps and games, Sahh, and choose **Update** on the last submission. (The first submission,
+   for 0.1.0, used **Start your submission**.)
 3. **Pricing and availability.** Free, all markets, public visibility. Leave the release date as
    "as soon as possible after certification" unless the GitHub release should go first.
 4. **Properties.** Category Productivity. Leave the product declarations unticked unless one is
