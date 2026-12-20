@@ -113,7 +113,7 @@ script letters. Details and known limitations are recorded in ADR 0008.
 | Bilingual UI | The interface follows the OS language: Arabic with right-to-left layout on Arabic systems, English otherwise. |
 | Accessible | Every action is reachable by keyboard; every control carries an accessible name in both languages; verified with NVDA and Orca. |
 | Distribution | Portable executable, installer, Microsoft Store (MSIX, ADR 0025), winget and Scoop on Windows; AppImage, pipx and Flathub on Linux. |
-| Signed binaries | Windows builds are signed through the SignPath Foundation programme for open-source projects. |
+| Signed binaries | The Microsoft Store build is signed by Microsoft. Signing the GitHub installer, for example through the SignPath Foundation programme for open-source projects, is optional and may come later. |
 
 ## 4. Architecture
 
